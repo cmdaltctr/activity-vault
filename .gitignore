@@ -1,0 +1,25 @@
+# Private activity data: never commit
+*.fit
+*.FIT
+*.db
+*.db-*
+*.sqlite*
+data/
+backups/
+
+# Build output
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+
+# macOS and editors
+.DS_Store
+.env
+.env.*
+.privacy-deny
+*.log
+
+# Synthetic test fixtures are allowed (made by scripts/make-fixtures.mjs)
+!fixtures/fit/*.fit
+!fixtures/fit/*.zip
