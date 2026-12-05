@@ -1,0 +1,36 @@
+# Technical Decision Records (TDRs)
+
+TDRs record findings: workarounds, bugs, watch or FIT quirks, and build or signing problems.
+They answer "why is X broken, and how do we handle it?".
+For decisions about direction (stack, storage, data model, privacy, distribution), see the [ADR index](../adr/README.md).
+
+## TDR or ADR?
+
+| TDR                                             | ADR                                   |
+| ----------------------------------------------- | ------------------------------------- |
+| How to make one tool or device behave correctly | Which stack or structure to use       |
+| Watch, FIT, macOS or WebKit quirks              | Framework and language choices        |
+| Debugging findings with a root cause            | Data model, storage and privacy rules |
+| Build, signing and release problems             | Distribution and update model         |
+
+## Index
+
+| ID                                          | Title                                                                | Status   | Date       |
+| ------------------------------------------- | -------------------------------------------------------------------- | -------- | ---------- |
+| [001](./001-fat-chflags-warning-on-copy.md) | `cp -p` from the FAT watch volume prints harmless `chflags` warnings | Accepted | 2026-12-05 |
+
+## How to add a TDR
+
+1. Copy [`TEMPLATE.md`](./TEMPLATE.md) to `NNN-short-title.md`. Use the next free three-digit number. Check other branches for the same number.
+2. Fill in every section. Use only synthetic values: no serials, names, positions or home paths.
+3. Add one row to the index above. Do not rewrite other rows.
+4. Write the TDR in the same PR as the code (`AGENTS.md` section 9).
+
+## Status values
+
+- **Proposed:** written, not yet agreed.
+- **Accepted:** agreed and in force.
+- **Superseded:** replaced by a later TDR. Link it.
+- **Deprecated:** no longer relevant.
+
+Never rewrite an accepted TDR. Write a new one that supersedes it.

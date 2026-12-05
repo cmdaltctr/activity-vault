@@ -6,10 +6,10 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
 ## 1. Repo and decision records (PR 1)
 
-- [ ] 1.1 Run `scripts/check-privacy.mjs` (task 2.5 writes it; for this first commit use the same patterns with `grep`), then make the initial commit of docs, OpenSpec, LICENSE and README on `main`. Then create the branch `chore/bootstrap`. Verify: `git log` and `git branch --show-current`
-- [ ] 1.2 Create `docs/adr/` with a template and index. Write ADR-001 Tauri v2, ADR-002 SQLite over Turso, ADR-003 `@garmin/fitsdk` over `fitparser`, and ADR-004 one database and hash-named archive per profile. Verify: each follows the template and links `docs/research.md`
-- [ ] 1.3 Write ADR-005 MapLibre and OpenFreeMap, ADR-006 uPlot, ADR-007 ad-hoc signing, ADR-008 stdio MCP mode with access levels and an allowlist authorizer, and ADR-009 GitHub Releases updater with a tag-only semantic-release. Verify: `docs/adr/README.md` indexes all 9
-- [ ] 1.4 Create `docs/tdr/` with a template and index. Write TDR-001 for the FAT `chflags` warning. Verify: the index lists it
+- [x] 1.1 Run `scripts/check-privacy.mjs` (task 2.5 writes it; for this first commit use the same patterns with `grep`), then make the initial commit of docs, OpenSpec, LICENSE and README on `main`. Then create the branch `chore/bootstrap`. Verify: `git log` and `git branch --show-current`
+- [x] 1.2 Create `docs/adr/` with a template and index. Write ADR-001 Tauri v2, ADR-002 SQLite over Turso, ADR-003 `@garmin/fitsdk` over `fitparser`, and ADR-004 one database and hash-named archive per profile. Verify: each follows the template and links `docs/research.md`
+- [x] 1.3 Write ADR-005 MapLibre and OpenFreeMap, ADR-006 uPlot, ADR-007 ad-hoc signing, ADR-008 stdio MCP mode with access levels and an allowlist authorizer, and ADR-009 GitHub Releases updater with a tag-only semantic-release. Verify: `docs/adr/README.md` indexes all 9
+- [x] 1.4 Create `docs/tdr/` with a template and index. Write TDR-001 for the FAT `chflags` warning. Verify: the index lists it
 - [ ] 1.5 Create `docs/api/ipc.md`, `docs/api/mcp.md` and `docs/api/integrations.md`. Fill in the integrations: watch USB layout, FIT SDK, OpenFreeMap with the tested CSP, Garmin Connect export, GitHub Releases. Verify: every external system in the proposal's Impact is listed
 
 ## 2. Scaffold and tooling (PR 1)
