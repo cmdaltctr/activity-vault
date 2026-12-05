@@ -71,7 +71,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
   Verify: a manual run after the merge publishes v0.1.0 with `.dmg`, `.app.tar.gz`, `.sig` and `latest.json`
 
 - [ ] 3.5 Install v0.1.0 on the second Mac from the `.dmg` with "Open Anyway". Verify: it launches. Record any Gatekeeper behaviour in a TDR
-- [ ] 3.6 Add `scripts/release-local.sh` and the project skill `.agents/skills/release/SKILL.md`, covering the normal flow, the manual flow, rollback and failure symptoms. Verify: `release-local.sh --check` runs its preflight without building
+- [x] 3.6 Add `scripts/release-local.sh` and the project skill `.agents/skills/release/SKILL.md`, covering the normal flow, the manual flow, rollback and failure symptoms. Verify: `release-local.sh --check` runs its preflight without building
 - [ ] 3.7 Open PR 1 and merge it after CI and review. Then create `feat/add-mvp-activity-vault` from `main`
 
 ## 4. Core: profiles and storage (vault-core)
