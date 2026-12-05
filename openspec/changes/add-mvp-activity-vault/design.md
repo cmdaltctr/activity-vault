@@ -65,7 +65,7 @@ Rust  save_activity         -> (serial, time_created) exists -> record hash as d
 - **Zip safety:**
   - Zips, including nested zips, are extracted to `~/Library/Caches/dev.activityvault.desktop/import-<uuid>/` and then treated as a folder.
   - Every entry goes through `ZipFile::enclosed_name()`. Entries that point outside the folder are skipped.
-  - Limits: nesting depth 3, 50,000 entries, 4 GB uncompressed in total. Past a limit, the import stops with a clear error.
+  - Limits: nesting depth 3 (the chosen zip is level 1, so a zip inside a zip inside it is level 3), 50,000 entries, 4 GB uncompressed in total. Past a limit, the import stops with a clear error.
   - The temp folder is deleted at the end. Leftover `import-*` folders are deleted at launch.
 - Files on the watch are only opened for reading.
 
