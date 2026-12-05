@@ -14,7 +14,7 @@
 //
 // Findings never print the matched text: CI logs are public, and the match is the private part.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readlinkSync } from 'node:fs';
 
 const DENY_FILE = '.privacy-deny';
 const DENY_EXEMPT = new Set(['LICENSE']);
@@ -98,6 +98,20 @@ function nameFindings(label, path, denyList) {
   );
 }
 
+function isSymlink(path) {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+// Git stores a symlink as its target path, so scan that text (it may hold a home path).
+function workingTreeContent(path) {
+  if (isSymlink(path)) return Buffer.from(readlinkSync(path), 'utf8');
+  return readFileSync(path);
+}
+
 function scanWorkingTree(denyList) {
   const out = git(['ls-files', '-z', '--cached', '--others', '--exclude-standard']).toString(
     'utf8',
@@ -115,8 +129,8 @@ function scanWorkingTree(denyList) {
       return;
     }
     findings.push(...pathFindings(path).map((message) => `${path}: ${message}`));
-    if (!existsSync(path)) return; // deleted in the working tree
-    findings.push(...contentFindings(path, readFileSync(path), denyList));
+    if (!existsSync(path) && !isSymlink(path)) return; // deleted in the working tree
+    findings.push(...contentFindings(path, workingTreeContent(path), denyList));
   });
   return { findings, scanned: paths.length, unit: 'file(s)' };
 }
