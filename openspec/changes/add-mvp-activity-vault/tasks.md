@@ -76,7 +76,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
 ## 4. Core: profiles and storage (vault-core)
 
-- [ ] 4.1 Test-first: `paths.rs` resolves the data folder from the bundle-ID constant, plus a test that the constant matches `tauri.conf.json`. Verify: `cargo test`
+- [x] 4.1 Test-first: `paths.rs` resolves the data folder from the bundle-ID constant, plus a test that the constant matches `tauri.conf.json`. Verify: `cargo test`
 - [ ] 4.2 Test-first: `profiles.json`.
   - Atomic load and save, create, rename.
   - Trimmed names that are unique ignoring case, on both create and rename.
@@ -87,7 +87,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
   Verify: `cargo test`, then the mutation check
 
 - [ ] 4.3 Test-first: watch ownership (link, look up by unit ID, move only with a confirm flag). Verify: `cargo test`, then the mutation check
-- [ ] 4.4 Test-first: per-profile schema and open.
+- [x] 4.4 Test-first: per-profile schema and open.
   - `user_version`, a WAL pragma, `NOT NULL` duplicate key, `files.status`.
   - The MCP open: read-write without create, `query_only`, `busy_timeout`.
 

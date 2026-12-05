@@ -2,3 +2,15 @@
 //!
 //! This crate must not depend on `tauri` or `rmcp`. The Tauri commands and the MCP
 //! server are thin adapters over it.
+//!
+//! - [`paths`] finds the data and cache folders from the bundle ID.
+//! - [`domain`] holds the data types shared with the UI (exported to TypeScript by `ts-rs`).
+//! - [`db`] creates and opens a profile database, and encodes the stored time series.
+//! - [`error`] is the one error type. Its [`Error::kind`] gives the UI a stable code.
+
+pub mod db;
+pub mod domain;
+pub mod error;
+pub mod paths;
+
+pub use error::{Error, Result};
