@@ -23,6 +23,7 @@ Research is done and the stack is approved. A real-data test read all 72 files o
 - Read-only MCP server mode (`--mcp`), so an AI agent can explain a profile's data. It is off by default for each profile. GPS positions are shared only with explicit permission.
 
 **Out of scope for this change:**
+
 - Covered by the follow-up change `add-watch-backup-and-transfer`: full watch backup and restore, sending courses or workouts to the watch.
 - Deleting files from the watch.
 - MTP-only watches.
