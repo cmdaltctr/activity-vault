@@ -29,7 +29,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
   - Prettier 3 with `.prettierignore` (`src/ipc/bindings/`, `target/`, `dist/`, `CHANGELOG.md`). Default `rustfmt`.
   - Scripts: `lint`, `lint:fix`, `format`, `format:check`.
   - Verify: a deliberate `@tauri-apps/api/core` import in a feature file fails lint, a floating promise fails lint, and a badly formatted `.ts` and `.rs` file each fail `format:check`
-- [ ] 2.5 Add the check scripts and `npm run check`.
+- [x] 2.5 Add the check scripts and `npm run check`.
   - `scripts/check-file-length.mjs`: 500 lines (700 for tests), skips `src/ipc/bindings/`.
   - `scripts/check-privacy.mjs`: scans all tracked text files for home paths and emails, and for the values in a git-ignored `.privacy-deny` file (real watch serials, names). It flags tracked `.fit` (outside `fixtures/fit/`) or `.db` files. `LICENSE` is exempt from the name check.
   - `npm run gen:types` (ts-rs with `TS_RS_EXPORT_DIR`) and a drift check.
@@ -38,7 +38,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
   Verify: a 501-line dummy file, a dummy home-path line, a value from `.privacy-deny`, a stale binding, an unused exported function and a copied 30-line block each fail the check
 
-- [ ] 2.6 Add `scripts/make-fixtures.mjs`, writing to `fixtures/fit/`. It makes:
+- [x] 2.6 Add `scripts/make-fixtures.mjs`, writing to `fixtures/fit/`. It makes:
   - a synthetic walk with GPS and HR
   - an indoor ride with no distance
   - a pool swim (30 m pool, lengths, no GPS)
@@ -47,12 +47,12 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
   - a settings file
   - a damaged file
   - a 10,000-sample ride
-  - malicious zips (path traversal, depth 4, too many entries)
+  - malicious zips (path traversal, depth 4) and the depth-3 boundary zip. The 50,001-entry zip is about 4 MB, so the task 5.1 Rust test builds it in a temp folder at run time instead (zip writer as a dev-dependency feature)
 
   Allow `fixtures/fit/` in `.gitignore`. Verify: the decoder reads the valid files back
 
 - [x] 2.7 Set the CSP from design D8, the fewest-permission capabilities and ad-hoc signing. Verify: `npm run tauri build` produces a `.dmg` that opens on this Mac
-- [ ] 2.8 Add git hooks with lefthook and commitlint (`lefthook.yml`, `commitlint.config.js` with `@commitlint/config-conventional`; hooks install on `npm install`).
+- [x] 2.8 Add git hooks with lefthook and commitlint (`lefthook.yml`, `commitlint.config.js` with `@commitlint/config-conventional`; hooks install on `npm install`).
   - `pre-commit` (parallel, staged files only): Prettier and ESLint `--fix` with `stage_fixed`, `cargo fmt` on `.rs`, privacy check.
   - `commit-msg`: `commitlint --edit {1}`.
   - `pre-push`: `npm run check`.
@@ -62,7 +62,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 ## 3. Release pipeline (PR 1)
 
 - [ ] 3.1 Create the public GitHub repo (ask the owner first: this is outward-facing). Push `main` and `chore/bootstrap`. Put the full Releases URL in the README and the updater endpoint. Verify: the README renders and `scripts/check-privacy.mjs` passes on the whole history
-- [ ] 3.2 Generate the updater key pair with `tauri signer generate`. Store the private key and password as GitHub secrets and in a local file outside the repo. Put the public key in `tauri.conf.json`. Verify: the key never appears in git or logs
+- [x] 3.2 Generate the updater key pair with `tauri signer generate`. Store the private key and password as GitHub secrets and in a local file outside the repo. Put the public key in `tauri.conf.json`. Verify: the key never appears in git or logs
 - [ ] 3.3 Add `ci.yml` (pull requests, `macos-latest`, `npm run check`). Verify: the bootstrap PR runs green
 - [ ] 3.4 Add `release.yml` (`workflow_dispatch` only) as in design D12.
   - Job 1: semantic-release with `releaseRules` for refactor and revert. It pushes the tag only and outputs the version and notes.
@@ -100,7 +100,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 - [ ] 5.1 Test-first: source scanning.
   - The folder or zip is chosen through a `tauri-plugin-dialog` command.
   - Any case, sub-folders, nested zips extracted into a cache folder.
-  - `enclosed_name`, depth, entry and size limits.
+  - `enclosed_name`, depth (the chosen zip is level 1), entry and size limits.
   - Cleanup at the end, and of leftovers at launch.
 
   Verify: `cargo test` on fixtures including the malicious zips, then the mutation check
