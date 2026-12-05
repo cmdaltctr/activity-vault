@@ -17,7 +17,7 @@ Publish with GitHub Actions and update with `tauri-plugin-updater` and `tauri-pl
 - **`release.yml`**, manual (`workflow_dispatch`) until the MVP works (task 11.2), then also on push to `main`.
 - **Job 1:** semantic-release 26. `feat` gives a minor release. `fix`, `perf`, `refactor` and `revert` give a patch (custom `releaseRules`). Other types give none. It pushes tag `vX.Y.Z` only: no commit, no GitHub release (no git or github plugin). It outputs the version and notes.
 - **Job 2** (same workflow, only if job 1 released): check out the tag, run `scripts/bump-version.mjs` in the CI checkout only, then `tauri-action@v1` on `macos-latest` for `aarch64-apple-darwin`. It creates the release and uploads `.dmg`, `.app.tar.gz`, `.sig` and `latest.json` in one job.
-- **Feed:** `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`. The real URL is set in task 3.1. The public key is in `tauri.conf.json`.
+- **Feed:** `https://github.com/cmdaltctr/activity-vault/releases/latest/download/latest.json` (set in task 3.1). The public key is in `tauri.conf.json`.
 - **Updater key** (`TAURI_SIGNING_PRIVATE_KEY` and password): only in GitHub secrets and one local file outside the repo.
 - **Update guard:** after "Update and restart", Rust refuses new imports and rebuilds. Running work finishes, then the app installs and restarts.
 - **Fallback:** `scripts/release-local.sh <version>` when Actions cannot run.

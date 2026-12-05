@@ -79,8 +79,8 @@ default-src 'self'; connect-src ipc: http://ipc.localhost https://tiles.openfree
 
 ## GitHub Releases
 
-- **Repo:** `https://github.com/<owner>/<repo>`. Not known yet: set in task 3.1.
-- **Updater feed:** `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`, checked on every launch.
+- **Repo:** `https://github.com/cmdaltctr/activity-vault` (public, MIT).
+- **Updater feed:** `https://github.com/cmdaltctr/activity-vault/releases/latest/download/latest.json`, checked on every launch.
 - **Downloads:** each release holds `.dmg` (first install), `.app.tar.gz` and `.sig` (updater) and `latest.json`. Built for `aarch64-apple-darwin` by `tauri-action@v1`.
 - **Client:** `tauri-plugin-updater` and `tauri-plugin-process` 2.x. The public key is in `tauri.conf.json`. Decision: [ADR-009](../adr/009-github-releases-updater.md).
 - **Terms:** GitHub Actions and Releases are free for public repos on standard runners. App licence: MIT.

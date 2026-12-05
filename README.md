@@ -26,7 +26,7 @@ Planned next: full watch backup and restore, and sending courses and workouts to
 
 ## Install
 
-1. Download the latest `.dmg` from [Releases](../../releases).
+1. Download the latest `.dmg` from [Releases](https://github.com/cmdaltctr/activity-vault/releases).
 2. Open it and drag **Activity Vault** to **Applications**.
 3. Open the app. macOS blocks it the first time, because the app is not signed with a paid Apple Developer ID.
 4. Go to **System Settings > Privacy & Security** and click **Open Anyway**. You do this once.
