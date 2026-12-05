@@ -1,0 +1,35 @@
+# Git hooks (AGENTS.md section 13). `npm install` installs them through the `prepare` script.
+# Never bypass a hook: fix the cause instead.
+
+pre-commit:
+  parallel: true
+  jobs:
+    # ESLint and Prettier write the same files, so they run one after the other.
+    - name: eslint and prettier
+      group:
+        piped: true
+        jobs:
+          - name: eslint
+            glob: '*.{ts,tsx,js,mjs,cjs}'
+            run: npx eslint --fix --no-warn-ignored {staged_files}
+            stage_fixed: true
+          - name: prettier
+            run: npx prettier --write --ignore-unknown {staged_files}
+            stage_fixed: true
+    # rustfmt formats only the staged files (cargo fmt would format whole crates).
+    - name: rustfmt
+      glob: '*.rs'
+      run: rustfmt --edition 2024 {staged_files}
+      stage_fixed: true
+    - name: privacy
+      run: node scripts/check-privacy.mjs
+
+commit-msg:
+  jobs:
+    - name: commitlint
+      run: npx commitlint --edit {1}
+
+pre-push:
+  jobs:
+    - name: local CI
+      run: npm run check

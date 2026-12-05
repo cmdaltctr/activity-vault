@@ -52,7 +52,7 @@ None. This is the first change in the project.
 
 - **New code:** a Cargo workspace (`crates/vault-core/` for core logic, `src-tauri/` for the Tauri shell and MCP mode) and `src/` in React and TypeScript.
 - **Front-end dependencies:**
-  - `@tauri-apps/api` and `@tauri-apps/cli` 2.x, `@tauri-apps/plugin-dialog`, `@tauri-apps/plugin-updater` and `@tauri-apps/plugin-process`
+  - `@tauri-apps/api` and `@tauri-apps/cli` 2.x, `@tauri-apps/plugin-updater` and `@tauri-apps/plugin-process` (the dialog plugin is Rust only: the UI never opens a file dialog)
   - `react` 19, `@astryxdesign/core` and `@astryxdesign/theme-neutral` 0.7.19, `@stylexjs/stylex` 0.19
   - `@garmin/fitsdk` 21.x, `maplibre-gl` 6.x, `uplot` 1.6, `@tanstack/react-query`
 - **Rust dependencies:**
