@@ -15,9 +15,11 @@ For decisions about direction (stack, storage, data model, privacy, distribution
 
 ## Index
 
-| ID                                          | Title                                                                | Status   | Date       |
-| ------------------------------------------- | -------------------------------------------------------------------- | -------- | ---------- |
-| [001](./001-fat-chflags-warning-on-copy.md) | `cp -p` from the FAT watch volume prints harmless `chflags` warnings | Accepted | 2026-12-05 |
+| ID                                                    | Title                                                                | Status   | Date       |
+| ----------------------------------------------------- | -------------------------------------------------------------------- | -------- | ---------- |
+| [001](./001-fat-chflags-warning-on-copy.md)           | `cp -p` from the FAT watch volume prints harmless `chflags` warnings | Accepted | 2026-12-05 |
+| [002](./002-astryx-needs-inline-style-csp.md)         | Astryx needs `style-src 'unsafe-inline'` in the CSP                  | Accepted | 2026-12-05 |
+| [003](./003-typescript-6-and-tauri-mocks-in-tests.md) | TypeScript held at 6.0, and tests may import Tauri mocks             | Accepted | 2026-12-05 |
 
 ## How to add a TDR
 

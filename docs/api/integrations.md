@@ -54,16 +54,17 @@ The app makes only two kinds of network call: map tiles and styles (OpenFreeMap)
 
 ### Content Security Policy
 
-**Planned, to be confirmed by the build in task 2.7.** Task 2.7 sets the real CSP in `src-tauri/tauri.conf.json`; replace this block with the tested string then.
+Tested in task 2.7 (2026-12-05): set in `src-tauri/tauri.conf.json`, built with `npm run tauri build`, and opened from the `.dmg`.
 
 ```
-default-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://tiles.openfreemap.org; img-src 'self' blob: data: https://tiles.openfreemap.org; worker-src blob:; child-src blob:; object-src 'none'
+default-src 'self'; connect-src ipc: http://ipc.localhost https://tiles.openfreemap.org; img-src 'self' blob: data: https://tiles.openfreemap.org; style-src 'self' 'unsafe-inline'; worker-src blob:; child-src blob:
 ```
 
 - `ipc:` and `http://ipc.localhost` are needed for Tauri v2 commands (Tauri CSP docs).
 - MapLibre needs `blob:` workers and `blob:`/`data:` images (design D8).
-- No remote scripts or fonts. Tauri adds hashes for its own scripts at build time.
-- UNVERIFIED: whether Astryx (StyleX) or MapLibre needs inline styles (`style-src`). Task 2.7 checks this.
+- No remote scripts or fonts. Fonts are bundled files, covered by `default-src 'self'`. Tauri adds hashes for its own scripts at build time.
+- `style-src 'unsafe-inline'` is needed because Astryx adds `<style>` elements at runtime with no nonce option. See TDR-002.
+- Capabilities: the `main` window has an empty permission list. The UI calls no plugin and no core JavaScript API; folder and zip picking runs in Rust.
 - The updater runs in Rust, so GitHub needs no CSP entry.
 
 ## Garmin Connect export

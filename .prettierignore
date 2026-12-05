@@ -1,0 +1,13 @@
+src/ipc/bindings/
+target/
+dist/
+CHANGELOG.md
+src-tauri/gen/
+package-lock.json
+openspec/changes/archive/
+# Written and kept current by the Astryx CLI (do not edit)
+.agents/skills/astryx-project/
+.claude/skills/astryx-project/
+src/astryx-themes.ts
+# Local knowledge graph, ignored by git
+graphify-out/
