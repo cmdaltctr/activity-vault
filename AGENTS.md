@@ -210,7 +210,7 @@ Write the record in the same PR as the code. Link it from the OpenSpec design or
 - **Public repo, MIT licence.** Anything committed is public. `npm run check` runs `scripts/check-privacy.mjs` on every tracked file. It looks for home paths, emails, tracked `.fit` or `.db` files, and the private values listed in the git-ignored `.privacy-deny` file (watch serials, names). CI runs the same check without that file.
 - **Release flow:**
   - `release.yml` is manual (`workflow_dispatch`) until the MVP is done (task 11.2). After that it runs on each push to `main`.
-  - Job 1 runs semantic-release. `feat` gives a minor release. `fix`, `perf`, `refactor` and `revert` give a patch (custom `releaseRules`). Other types give no release.
+  - Job 1 runs semantic-release. A breaking change (`!` or a `BREAKING CHANGE` footer) gives a major release. `feat` gives a minor release. `fix`, `perf`, `refactor` and `revert` give a patch (custom `releaseRules`). Other types give no release.
   - semantic-release only pushes the tag. It makes no commit, so branch protection is not in the way.
   - Job 2 checks out the tag and runs `scripts/bump-version.mjs` (`package.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json`).
   - Then `tauri-action@v1` builds on `macos-latest`, creates the GitHub release and uploads `.dmg`, `.app.tar.gz`, `.sig` and `latest.json`.
@@ -228,7 +228,7 @@ Write the record in the same PR as the code. Link it from the OpenSpec design or
 - OpenSpec for non-trivial changes: propose, approve, apply, verify, archive. Prefer `openspec-update-change` over hand edits.
 - Branch `feat/<change-id>` (or `chore/<topic>` for the bootstrap) in this checkout. PR to `main`. CI (`ci.yml`) must pass. Conventional Commits.
 - **Git hooks (lefthook, installed by `npm install`):**
-  - `pre-commit`: Prettier and ESLint `--fix` on staged files, `cargo fmt` on staged `.rs` files, and the privacy check. Fixed files are re-staged.
+  - `pre-commit`: Prettier and ESLint `--fix` on staged files (fixed files are re-staged), a `rustfmt --check` on staged `.rs` files (run `cargo fmt` if it fails), and the privacy check.
   - `commit-msg`: commitlint. A wrong type means a wrong or missing release (section 12).
   - `pre-push`: `npm run check`. Nothing is pushed unless local CI passes.
   - Never bypass a hook (`--no-verify`, `LEFTHOOK=0`). Fix the cause instead.

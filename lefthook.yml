@@ -16,11 +16,11 @@ pre-commit:
           - name: prettier
             run: npx prettier --write --ignore-unknown {staged_files}
             stage_fixed: true
-    # rustfmt formats only the staged files (cargo fmt would format whole crates).
+    # rustfmt checks the staged files and fails instead of rewriting them: rustfmt also
+    # visits every `mod x;` child, so a rewrite could change unstaged work. Fix with cargo fmt.
     - name: rustfmt
       glob: '*.rs'
-      run: rustfmt --edition 2024 {staged_files}
-      stage_fixed: true
+      run: rustfmt --edition 2024 --check {staged_files}
     - name: privacy
       run: node scripts/check-privacy.mjs
 

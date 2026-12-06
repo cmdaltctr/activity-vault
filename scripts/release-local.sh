@@ -59,9 +59,10 @@ check_signing_key() {
     die "set TAURI_SIGNING_PRIVATE_KEY or TAURI_SIGNING_PRIVATE_KEY_PATH (the updater key)"
   fi
   ok "updater signing key found (not shown)"
-  if [[ -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD+set}" ]]; then
-    echo "  warning: TAURI_SIGNING_PRIVATE_KEY_PASSWORD is not set; the build fails if the key has a password"
-  fi
+  # Fail now, not after a long build. A key without a password needs the variable set to "".
+  [[ -n "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD+set}" ]] ||
+    die "set TAURI_SIGNING_PRIVATE_KEY_PASSWORD (use an empty value for a key without a password)"
+  ok "updater key password variable set (not shown)"
 }
 
 preflight() {

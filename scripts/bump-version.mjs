@@ -5,7 +5,15 @@
 // The release job runs this in its CI checkout only; the repo keeps 0.0.0.
 // Each edit changes one exact line and keeps the rest of the file as it is.
 // If an expected line is missing, nothing is written and the script fails.
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -85,9 +93,16 @@ function bumpTauriConf(text, version) {
   return replaceOnce(text, TOP_LEVEL_JSON_VERSION, version, 'src-tauri/tauri.conf.json');
 }
 
+// Write .tmp, fsync, rename (AGENTS.md section 5).
 function writeAtomic(path, text) {
   const tmp = `${path}.tmp`;
-  writeFileSync(tmp, text);
+  const fd = openSync(tmp, 'w');
+  try {
+    writeFileSync(fd, text);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
   renameSync(tmp, path);
 }
 
