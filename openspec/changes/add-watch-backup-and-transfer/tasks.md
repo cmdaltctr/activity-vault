@@ -31,7 +31,7 @@ Starts after `add-mvp-activity-vault` is merged. Follow `AGENTS.md`. Every watch
 
 - [x] 5.1 Test-first: course encoder (thinning to 1,000 points keeping first and last; name rules; round-trip decode: name, sport, lap distance, thinned point count, rising distance); verify Vitest, then StrykerJS on the encoder
 - [x] 5.2 Test-first: workout encoder (warm-up, repeat block, cool-down; 20-step limit; name rules; round trip gives the same steps and repeat count); verify Vitest, then StrykerJS
-- [ ] 5.3 "Send to watch as course" on the activity page and a small workout builder, both disabled with "Plug in your watch" when no owned watch is mounted; verify by hand on the Fenix 3 HR that the course and workout appear on the watch (synthetic test course and workout written to `GARMIN/NEWFILES` cleanly; pending Finder eject and watch-screen confirmation)
+- [x] 5.3 "Send to watch as course" on the activity page and a small workout builder, both disabled with "Plug in your watch" when no owned watch is mounted; verify by hand on the Fenix 3 HR that the course and workout appear on the watch (confirmed on Fenix 3 HR: `COURSES/GC6G1806.FIT` and `WORKOUTS/GC6G1807.FIT` appeared on the watch screen after ejecting)
 - [x] 5.4 Update `docs/api/ipc.md`; verify it lists every new command
 
 ## 6. Integration

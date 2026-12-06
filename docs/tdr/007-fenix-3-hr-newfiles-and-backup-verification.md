@@ -16,7 +16,7 @@ Live verification on a connected Garmin Fenix 3 HR (firmware 560, USB Mass Stora
    - `SETTINGS/SETTINGS.FIT` (`file_id.type = 2`), `SPORTS/*.FIT` (`type = 3`), Workouts (`type = 5`), Courses (`type = 6`), `LOCATION/LCTNS.FIT` (`type = 8`), and `RECORDS/RECORDS.FIT` (`type = 29`) all declare `InputToUnit` via `GARMIN/NEWFILES`.
    - Note that the Fenix 3 HR stores locations in singular `GARMIN/LOCATION/LCTNS.FIT`, so `vault-core` restore planning checks both `LOCATION` and `LOCATIONS`.
    - `TOTALS/TOTALS.FIT` (`file_id.type = 10`) is not listed as `InputToUnit` in `GarminDevice.xml`, so the watch may ignore `TOTALS.FIT` placed in `GARMIN/NEWFILES`.
-3. **Zero-mutation guarantee:** Writing a course (`AV Test Loop`, 431 bytes, 8.3 name `U12GMVYE.FIT`) and workout (`AV Test 2x1m`, 269 bytes, 8.3 name `U12IF6S0.FIT`) into `GARMIN/NEWFILES` left all 199 pre-existing watch files byte-for-byte identical on SHA-256 re-hash.
+3. **Zero-mutation guarantee and watch ingest:** Writing a course (`AV Test Loop`, 431 bytes, 8.3 name `U12GMVYE.FIT`) and workout (`AV Test 2x1m`, 269 bytes, 8.3 name `U12IF6S0.FIT`) into `GARMIN/NEWFILES` left all 199 pre-existing watch files byte-for-byte identical on SHA-256 re-hash. After unplugging the watch, the Fenix 3 HR processed `GARMIN/NEWFILES` into `COURSES/GC6G1806.FIT` and `WORKOUTS/GC6G1807.FIT`, and both items appeared on the watch screen cleanly.
 
 ## Decision
 
