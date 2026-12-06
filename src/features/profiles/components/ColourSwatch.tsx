@@ -14,12 +14,31 @@ function Disc(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+// The chosen swatch in a colour picker: a smaller disc inside a ring, so the choice shows
+// by shape as well as by the pressed background.
+function Ring(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 16 16" {...props}>
+      <circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" strokeWidth="2" />
+      <circle cx="8" cy="8" r="4" fill="currentColor" />
+    </svg>
+  );
+}
+
 interface ColourSwatchProps {
   /** A palette key, for example `blue`. */
   colour: string;
   size?: 'sm' | 'md' | 'lg';
+  /** Draws the swatch as a ring, for the chosen colour in a picker. */
+  isSelected?: boolean;
 }
 
-export function ColourSwatch({ colour, size = 'md' }: ColourSwatchProps) {
-  return <Icon icon={Disc} size={size} style={{ color: `var(${colourVar(colour)})` }} />;
+export function ColourSwatch({ colour, size = 'md', isSelected = false }: ColourSwatchProps) {
+  return (
+    <Icon
+      icon={isSelected ? Ring : Disc}
+      size={size}
+      style={{ color: `var(${colourVar(colour)})` }}
+    />
+  );
 }

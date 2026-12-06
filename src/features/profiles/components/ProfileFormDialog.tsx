@@ -5,7 +5,6 @@ import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { HStack, Layout, LayoutContent, LayoutFooter, VStack } from '@astryxdesign/core/Layout';
-import { RadioList, RadioListItem } from '@astryxdesign/core/RadioList';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -13,8 +12,8 @@ import { useState } from 'react';
 import type { Profile } from '../../../ipc/bindings/Profile';
 import { IpcError } from '../../../ipc/invoke';
 import { PROFILES_KEY } from '../hooks/use-profiles';
-import { nameProblem, PALETTE } from '../lib/profile-rules';
-import { ColourSwatch } from './ColourSwatch';
+import { nameProblem } from '../lib/profile-rules';
+import { ColourField } from './ColourField';
 
 interface ProfileFormDialogProps {
   title: string;
@@ -25,25 +24,6 @@ interface ProfileFormDialogProps {
   /** Sends the trimmed name and the colour key to Rust. */
   onSubmit: (name: string, colour: string) => Promise<Profile>;
   onSaved: (profile: Profile) => void;
-}
-
-function colourName(key: string): string {
-  return key.charAt(0).toUpperCase() + key.slice(1);
-}
-
-function ColourField({ value, onChange }: { value: string; onChange: (key: string) => void }) {
-  return (
-    <RadioList label="Colour" value={value} onChange={onChange} orientation="horizontal">
-      {PALETTE.map((key) => (
-        <RadioListItem
-          key={key}
-          value={key}
-          label={colourName(key)}
-          startContent={<ColourSwatch colour={key} size="sm" />}
-        />
-      ))}
-    </RadioList>
-  );
 }
 
 /** The form state, and Save: `invalid_input` goes under the name field, else to a banner. */
