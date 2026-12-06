@@ -20,13 +20,19 @@ export interface ImportCounts {
   skippedEntries: number;
 }
 
-/** The counts before the first file: the scan already found the duplicate files. */
+/** Why a file listed in `plan.unreadableFiles` failed. */
+const UNREADABLE_REASON = 'The file could not be read.';
+
+/**
+ * The counts before the first file: the scan already found the duplicate files, and the
+ * files it could not read (spec activity-import, "Damaged files do not stop an import").
+ */
 export function startCounts(plan: ImportPlan): ImportCounts {
   return {
     imported: 0,
     duplicates: plan.duplicateFiles,
     notActivity: 0,
-    failed: [],
+    failed: plan.unreadableFiles.map((name) => ({ name, reason: UNREADABLE_REASON })),
     skippedEntries: plan.skippedEntries,
   };
 }

@@ -423,6 +423,90 @@ fn a_damaged_zip_stops_the_import_and_cleans_up() {
 }
 
 #[test]
+fn an_entry_with_a_bad_checksum_is_reported_and_the_others_are_extracted() {
+    let sandbox = Sandbox::new();
+    let mut bytes = zip_bytes(&[
+        ("a.fit", b"first entry"),
+        ("b.fit", b"DAMAGED-ENTRY"),
+        ("c.fit", b"third entry"),
+    ]);
+    // Change one stored data byte of b.fit, so its CRC-32 no longer matches.
+    let at = bytes
+        .windows(13)
+        .position(|w| w == b"DAMAGED-ENTRY")
+        .unwrap();
+    bytes[at] = b'X';
+    let source = sandbox.root().join("export.zip");
+    write(&source, &bytes);
+
+    let scan = scan_source(&source, &sandbox.cache()).unwrap();
+    assert_eq!(names(&scan), ["a.fit", "c.fit"]);
+    assert_eq!(scan.damaged_entries(), ["b.fit"]);
+    assert_eq!(scan.skipped_entries(), 0);
+    // The partial copy of b.fit was deleted.
+    assert!(find_named(&sandbox.cache(), "b.fit").is_empty());
+}
+
+#[test]
+fn an_entry_with_a_broken_deflate_stream_is_reported_and_the_others_are_extracted() {
+    let sandbox = Sandbox::new();
+    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+    let deflated =
+        SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    for name in ["a.fit", "b.fit"] {
+        writer.start_file(name, deflated).unwrap();
+        writer.write_all(&[7; 64]).unwrap();
+    }
+    let mut bytes = writer.finish().unwrap().into_inner();
+    // The first data byte of b.fit: its local header is 30 bytes, then the name and extra field.
+    let name_at = bytes.windows(5).position(|w| w == b"b.fit").unwrap();
+    let header = name_at - 30;
+    let extra = usize::from(u16::from_le_bytes([bytes[header + 28], bytes[header + 29]]));
+    // Final block of the reserved type 3: the decoder refuses the stream at once.
+    bytes[name_at + 5 + extra] = 0b111;
+    let source = sandbox.root().join("export.zip");
+    write(&source, &bytes);
+
+    let scan = scan_source(&source, &sandbox.cache()).unwrap();
+    assert_eq!(names(&scan), ["a.fit"]);
+    assert_eq!(scan.damaged_entries(), ["b.fit"]);
+}
+
+/// A writer that refuses every write, like a full disk.
+struct FullDisk;
+
+impl Write for FullDisk {
+    fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+        Err(std::io::ErrorKind::StorageFull.into())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn copying_an_entry_counts_bytes_and_tells_read_errors_from_write_errors() {
+    let mut out = Vec::new();
+    let data = vec![3; 100_000];
+    let copied = copy_entry(&mut data.as_slice(), &mut out).unwrap();
+    assert_eq!((copied, out.len()), (Some(100_000), 100_000));
+    // A read error means a damaged entry; a write error stops the scan.
+    let mut damaged = std::io::Read::chain(&b"abc"[..], BrokenReader);
+    assert_eq!(copy_entry(&mut damaged, &mut Vec::new()).unwrap(), None);
+    let error = copy_entry(&mut &b"abc"[..], &mut FullDisk).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::StorageFull);
+}
+
+/// A reader whose data is damaged.
+struct BrokenReader;
+
+impl std::io::Read for BrokenReader {
+    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+        Err(std::io::ErrorKind::InvalidData.into())
+    }
+}
+
+#[test]
 fn a_chosen_file_must_be_a_zip() {
     let sandbox = Sandbox::new();
     let result = scan_source(&fixture("walk-gps-hr.fit"), &sandbox.cache());

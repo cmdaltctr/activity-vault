@@ -14,6 +14,7 @@ const PLAN: ImportPlan = {
   total: 4,
   newFiles: [file(0), file(1), file(2)],
   duplicateFiles: 1,
+  unreadableFiles: [],
   skippedEntries: 0,
 };
 
@@ -47,6 +48,20 @@ describe('runImport (task 5.5)', () => {
       total: 4,
       cancelled: false,
       counts: { imported: 3, duplicates: 1, notActivity: 0, failed: [], skippedEntries: 0 },
+    });
+  });
+
+  test('files the start could not read are in the failed count of the summary', async () => {
+    const plan = { ...PLAN, total: 5, unreadableFiles: ['bad.fit'] };
+    const steps = makeSteps({ start: () => Promise.resolve(plan) });
+    const outcome = await runImport(steps);
+    expect(outcome).toMatchObject({
+      kind: 'finished',
+      total: 5,
+      counts: {
+        imported: 3,
+        failed: [{ name: 'bad.fit', reason: 'The file could not be read.' }],
+      },
     });
   });
 

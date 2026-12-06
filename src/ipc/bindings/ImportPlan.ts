@@ -10,7 +10,7 @@ export type ImportPlan = {
  */
 sessionId: string, 
 /**
- * Every FIT file found. 0 means "No activity files were found".
+ * Every FIT file found, readable or not. 0 means "No activity files were found".
  */
 total: number, 
 /**
@@ -22,6 +22,11 @@ newFiles: Array<ImportFile>,
  * this import. Nothing is done with them.
  */
 duplicateFiles: number, 
+/**
+ * File names (never paths) of files that could not be read: unreadable files, and
+ * zip entries with damaged data. The summary counts them as failed.
+ */
+unreadableFiles: Array<string>, 
 /**
  * Zip entries skipped because they point outside the extraction folder or are symlinks.
  */

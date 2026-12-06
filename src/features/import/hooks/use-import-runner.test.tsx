@@ -24,6 +24,7 @@ const PLAN: ImportPlan = {
     { index: 1, name: 'b.fit', size: 1 },
   ],
   duplicateFiles: 1,
+  unreadableFiles: [],
   skippedEntries: 0,
 };
 

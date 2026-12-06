@@ -16,6 +16,7 @@ const PLAN: ImportPlan = {
   total: 5,
   newFiles: [],
   duplicateFiles: 3,
+  unreadableFiles: [],
   skippedEntries: 2,
 };
 
@@ -28,6 +29,13 @@ describe('counting files (spec activity-import, "Import progress and summary")',
       failed: [],
       skippedEntries: 2,
     });
+  });
+
+  test('files that could not be read count as failed from the start, with a reason', () => {
+    expect(startCounts({ ...PLAN, unreadableFiles: ['a.fit', 'b.fit'] }).failed).toEqual([
+      { name: 'a.fit', reason: 'The file could not be read.' },
+      { name: 'b.fit', reason: 'The file could not be read.' },
+    ]);
   });
 
   test('each result adds to its own count', () => {

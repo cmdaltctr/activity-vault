@@ -80,12 +80,40 @@ fn hashing_reports_progress_for_every_file() {
 }
 
 #[test]
-fn hashing_a_missing_file_fails() {
-    let source = Source::new(&[b"one"]);
+fn unreadable_files_are_reported_and_the_rest_are_planned() {
+    use std::os::unix::fs::PermissionsExt;
+    let profile = test_profile();
+    let source = Source::new(&[b"a", b"b", b"c", b"d"]);
     let candidates = source.candidates();
-    fs::remove_file(source.path("A.FIT")).unwrap();
+    // B cannot be opened; D is gone by the time it is hashed.
+    let b = source.path("B.FIT");
+    fs::set_permissions(&b, fs::Permissions::from_mode(0o000)).unwrap();
+    fs::remove_file(source.path("D.FIT")).unwrap();
+    let mut seen = Vec::new();
+    let hashed = hash_files(candidates, None, |p| seen.push((p.done, p.total)));
+    fs::set_permissions(&b, fs::Permissions::from_mode(0o644)).unwrap();
+
+    assert_eq!(seen, [(0, 4), (1, 4), (2, 4), (3, 4), (4, 4)]);
+    let session = ImportSession::plan(hashed.unwrap(), &profile.conn).unwrap();
+    let plan = session.summary();
+    assert_eq!(plan.total, 4);
+    assert_eq!(plan.unreadable_files, ["B.FIT", "D.FIT"]);
+    let names: Vec<&str> = plan.new_files.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["A.FIT", "C.FIT"]);
+    assert_eq!(session.read_file(plan.new_files[1].index).unwrap(), b"c");
+}
+
+#[test]
+fn hashing_fails_when_the_source_folder_is_gone() {
+    let source = Source::new(&[b"one", b"two"]);
+    let candidates = source.candidates();
+    // For example a watch unplugged after its files were listed.
+    fs::remove_dir_all(source.dir.path()).unwrap();
     let result = hash_files(candidates, None, |_| {});
-    assert!(matches!(result, Err(Error::Io(_))), "{result:?}");
+    match result {
+        Err(Error::Io(error)) => assert_eq!(error.kind(), std::io::ErrorKind::NotFound),
+        other => panic!("expected an Io error, got {other:?}"),
+    }
 }
 
 #[test]
@@ -268,6 +296,36 @@ fn a_zip_import_reads_extracted_files_and_finish_deletes_them() {
     assert_eq!(import_folders(&cache), 1);
     session.finish().unwrap();
     assert_eq!(import_folders(&cache), 0);
+}
+
+#[test]
+fn a_damaged_zip_entry_is_listed_as_unreadable() {
+    let profile = test_profile();
+    let work = tempfile::tempdir().unwrap();
+    // Stored (not compressed), so the test can change one data byte of 2.fit.
+    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+    let stored = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for (name, data) in [("1.fit", &b"one"[..]), ("2.fit", b"DAMAGED-ENTRY")] {
+        writer.start_file(name, stored).unwrap();
+        writer.write_all(data).unwrap();
+    }
+    let mut bytes = writer.finish().unwrap().into_inner();
+    let at = bytes
+        .windows(13)
+        .position(|w| w == b"DAMAGED-ENTRY")
+        .unwrap();
+    bytes[at] = b'X';
+    let zip_path = work.path().join("export.zip");
+    fs::write(&zip_path, bytes).unwrap();
+    let scan = scan_source(&zip_path, &work.path().join("cache")).unwrap();
+    let candidates = scan.candidates().to_vec();
+    let hashed = hash_files(candidates, Some(scan), |_| {}).unwrap();
+    let plan = ImportSession::plan(hashed, &profile.conn)
+        .unwrap()
+        .summary();
+    assert_eq!(plan.total, 2);
+    assert_eq!(plan.unreadable_files, ["2.fit"]);
+    assert_eq!(plan.new_files.len(), 1);
 }
 
 #[test]

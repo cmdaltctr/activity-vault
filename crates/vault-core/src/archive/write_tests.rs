@@ -95,6 +95,28 @@ fn a_read_only_archive_folder_fails_and_leaves_no_file() {
     assert!(all_files(dir.path()).is_empty());
 }
 
+/// Writes `BYTES` into an archive folder that can be written and searched but not opened
+/// (mode 0o311), so it cannot be fsynced. Creates the bucket folder first when `bucket_exists`.
+fn write_into_unopenable_archive(bucket_exists: bool) -> Result<PathBuf> {
+    let dir = archive_dir();
+    let sha = sha256_hex(BYTES);
+    if bucket_exists {
+        std::fs::create_dir(dir.path().join(&sha[..2])).unwrap();
+    }
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o311)).unwrap();
+    let result = write_archive(dir.path(), &sha, BYTES);
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+    result
+}
+
+#[test]
+fn a_new_bucket_folder_is_fsynced_into_the_archive_folder() {
+    // The archive folder is fsynced only when the bucket is new: the sync needs to open it.
+    let err = write_into_unopenable_archive(false).unwrap_err();
+    assert_eq!(err.kind(), "io");
+    write_into_unopenable_archive(true).unwrap();
+}
+
 #[test]
 fn a_leftover_tmp_file_from_a_crash_is_replaced() {
     let dir = archive_dir();

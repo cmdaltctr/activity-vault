@@ -20,7 +20,8 @@ export type SkipStatus = Extract<FileStatus, 'damaged' | 'not_activity'>;
 
 /**
  * Chooses the source (a Rust dialog for a folder or zip; the mounted watch for a unit ID),
- * then scans and hashes it. `onProgress` gets hashing progress. Resolves to `null` when the
+ * then scans and hashes it. `onProgress` gets hashing progress. Files it cannot read, and
+ * damaged zip entries, are listed in `unreadableFiles` and the rest go on. Resolves to `null` when the
  * user cancels the dialog. Rejects with kind `update_pending` once an update is queued, and
  * for a watch with `watch_owned`, `not_found` or `volume_access_denied`.
  */

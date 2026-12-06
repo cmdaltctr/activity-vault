@@ -5,7 +5,8 @@
 //! 1. The app finds the candidate files: [`super::scan::scan_source`] for a folder or zip, or
 //!    [`watch_candidates`] for a watch.
 //! 2. [`hash_files`] reads and hashes every candidate. It needs no database, so the app runs
-//!    it without holding the profile lock, and reports progress as it goes.
+//!    it without holding the profile lock, and reports progress as it goes. Files it cannot
+//!    read, and damaged zip entries, go to [`ImportPlan::unreadable_files`].
 //! 3. [`ImportSession::plan`] marks each file the profile has seen with any status, or that
 //!    repeats an earlier file of this import, as a duplicate file. Duplicate files are never
 //!    sent to the UI. [`ImportSession::summary`] lists the files the UI must handle.
@@ -79,13 +80,16 @@ pub struct ImportFile {
 pub struct ImportPlan {
     /// The session to pass to every later import call.
     pub session_id: String,
-    /// Every FIT file found. 0 means "No activity files were found".
+    /// Every FIT file found, readable or not. 0 means "No activity files were found".
     pub total: u32,
     /// The files the UI must handle, in order.
     pub new_files: Vec<ImportFile>,
     /// Files the profile has already seen (any status), or that repeat an earlier file of
     /// this import. Nothing is done with them.
     pub duplicate_files: u32,
+    /// File names (never paths) of files that could not be read: unreadable files, and
+    /// zip entries with damaged data. The summary counts them as failed.
+    pub unreadable_files: Vec<String>,
     /// Zip entries skipped because they point outside the extraction folder or are symlinks.
     pub skipped_entries: u32,
 }
@@ -94,14 +98,19 @@ pub struct ImportPlan {
 #[derive(Debug)]
 pub struct HashedFiles {
     files: Vec<(Candidate, String)>,
+    /// Names of the candidates that could not be read.
+    unreadable: Vec<String>,
     scan: Option<Scan>,
 }
 
 /// Reads and hashes every candidate, in order, calling `on_progress` before the first file
-/// and after each file.
+/// and after each file. A file that cannot be read is listed as unreadable and the others
+/// go on (spec activity-import "Damaged files do not stop an import").
 ///
 /// # Errors
-/// [`Error::Io`] when a file cannot be read. A dropped `scan` deletes its extraction folder.
+/// [`Error::Io`] when the folder of an unreadable file cannot be read either, for example
+/// when the watch was unplugged or macOS refuses access: the whole source is gone, so the
+/// import stops. A dropped `scan` deletes its extraction folder.
 pub fn hash_files(
     candidates: Vec<Candidate>,
     scan: Option<Scan>,
@@ -110,15 +119,30 @@ pub fn hash_files(
     let total = count(candidates.len());
     on_progress(ImportProgress { done: 0, total });
     let mut files = Vec::with_capacity(candidates.len());
-    for candidate in candidates {
-        let sha = sha256_file(&candidate.path)?;
-        files.push((candidate, sha));
-        on_progress(ImportProgress {
-            done: count(files.len()),
-            total,
-        });
+    let mut unreadable = Vec::new();
+    for (done, candidate) in (1..).zip(candidates) {
+        match sha256_file(&candidate.path) {
+            Ok(sha) => files.push((candidate, sha)),
+            Err(_) => {
+                check_folder_readable(&candidate.path)?;
+                unreadable.push(candidate.source_name);
+            }
+        }
+        on_progress(ImportProgress { done, total });
     }
-    Ok(HashedFiles { files, scan })
+    Ok(HashedFiles {
+        files,
+        unreadable,
+        scan,
+    })
+}
+
+/// Fails when the folder holding `path` cannot be listed: then no file in it can be read.
+fn check_folder_readable(path: &Path) -> Result<()> {
+    match path.parent() {
+        Some(folder) => fs::read_dir(folder).map(drop).map_err(Error::Io),
+        None => Ok(()),
+    }
 }
 
 /// The candidates of a watch import: the `.fit` files in its activity folder, by name.
@@ -171,6 +195,8 @@ struct SessionFile {
 pub struct ImportSession {
     id: Uuid,
     files: Vec<SessionFile>,
+    /// Damaged zip entries, then files that could not be read.
+    unreadable: Vec<String>,
     skipped_entries: u64,
     scan: Option<Scan>,
 }
@@ -182,6 +208,11 @@ impl ImportSession {
     /// [`Error::Sqlite`] when the seen-file query fails.
     pub fn plan(hashed: HashedFiles, conn: &Connection) -> Result<Self> {
         let skipped_entries = hashed.scan.as_ref().map_or(0, Scan::skipped_entries);
+        let mut unreadable = hashed
+            .scan
+            .as_ref()
+            .map_or_else(Vec::new, |scan| scan.damaged_entries().to_vec());
+        unreadable.extend(hashed.unreadable);
         let mut new_hashes = HashSet::new();
         let mut files = Vec::with_capacity(hashed.files.len());
         for (candidate, sha) in hashed.files {
@@ -202,6 +233,7 @@ impl ImportSession {
         Ok(Self {
             id: Uuid::new_v4(),
             files,
+            unreadable,
             skipped_entries,
             scan: hashed.scan,
         })
@@ -227,10 +259,11 @@ impl ImportSession {
             .collect();
         ImportPlan {
             session_id: self.id.hyphenated().to_string(),
-            total: count(self.files.len()),
+            total: count(self.files.len() + self.unreadable.len()),
             duplicate_files: count(self.files.len() - new_files.len()),
             new_files,
             skipped_entries: u32::try_from(self.skipped_entries).unwrap_or(u32::MAX),
+            unreadable_files: self.unreadable.clone(),
         }
     }
 

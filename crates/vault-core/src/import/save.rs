@@ -3,7 +3,8 @@
 //! The UI decodes each new file and sends the [`ParsedActivity`]; Rust then:
 //!
 //! 1. skips a file whose hash the profile has seen with any status ("duplicate file");
-//! 2. refuses source bytes that no longer hash to the hash found at scan time;
+//! 2. refuses source bytes that no longer hash to the hash found at scan time, and
+//!    streams whose columns differ in length;
 //! 3. records a file whose `(device_serial, time_created)` is already stored as
 //!    `duplicate_activity`, with no archive copy;
 //! 4. writes and verifies the archive copy;
@@ -75,6 +76,9 @@ pub fn save_activity(
                 .into(),
         ));
     }
+    // Refuse bad parsed data before anything is written, so no archive copy is left
+    // without its `files` row.
+    parsed.streams.check_lengths()?;
     let size = to_size(source.bytes.len())?;
     if activity_exists(conn, parsed.device_serial, parsed.time_created)? {
         insert_file(

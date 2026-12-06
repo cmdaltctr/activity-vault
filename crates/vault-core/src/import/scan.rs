@@ -16,12 +16,15 @@
 //!   - Limits ([`MAX_ZIP_DEPTH`], [`MAX_ZIP_ENTRIES`], [`MAX_EXTRACT_BYTES`]) apply to the
 //!     whole import. Bytes are counted as they are written: the declared size is not trusted.
 //!     Past a limit, the scan stops with [`Error::InvalidInput`].
+//! - **Damaged entries:** an entry whose data the zip reader refuses (for example a bad
+//!   checksum or a broken deflate stream) is deleted and listed in [`Scan::damaged_entries`].
+//!   The scan goes on. An error writing the extracted file stops it.
 //! - **Cleanup:** [`Scan::finish`], or dropping the [`Scan`], deletes the extraction folder.
 //!   A failed scan deletes it before it returns. [`clean_leftover_imports`] runs at launch.
 
 use std::ffi::OsStr;
 use std::fs::{self, File};
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
@@ -57,6 +60,7 @@ pub struct Candidate {
 pub struct Scan {
     candidates: Vec<Candidate>,
     skipped_entries: u64,
+    damaged_entries: Vec<String>,
     import_dir: Option<ImportDir>,
 }
 
@@ -72,6 +76,13 @@ impl Scan {
     #[must_use]
     pub fn skipped_entries(&self) -> u64 {
         self.skipped_entries
+    }
+
+    /// File names of zip entries whose data could not be read (for example a bad
+    /// checksum). Nothing of them was kept. The import summary lists them as failed.
+    #[must_use]
+    pub fn damaged_entries(&self) -> &[String] {
+        &self.damaged_entries
     }
 
     /// Deletes the extraction folder. Call it when the import ends.
@@ -145,6 +156,7 @@ fn scan_with_limits(source: &Path, cache_dir: &Path, limits: Limits) -> Result<S
         entries: 0,
         bytes: 0,
         skipped: 0,
+        damaged: Vec::new(),
         candidates: Vec::new(),
     };
     if fs::metadata(source)?.is_dir() {
@@ -160,6 +172,7 @@ fn scan_with_limits(source: &Path, cache_dir: &Path, limits: Limits) -> Result<S
     Ok(Scan {
         candidates: scanner.candidates,
         skipped_entries: scanner.skipped,
+        damaged_entries: scanner.damaged,
         import_dir: scanner.import_dir,
     })
 }
@@ -174,6 +187,7 @@ struct Scanner<'a> {
     entries: u64,
     bytes: u64,
     skipped: u64,
+    damaged: Vec<String>,
     candidates: Vec<Candidate>,
 }
 
@@ -288,6 +302,8 @@ impl Scanner<'_> {
     }
 
     /// Copies one entry, counting the bytes actually written against the size limit.
+    /// An entry whose data cannot be read (for example a bad checksum or a broken deflate
+    /// stream) is deleted and listed in `damaged`; the scan goes on.
     fn write_entry(&mut self, entry: &mut ZipFile<'_, File>, dest: &Path) -> Result<()> {
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent)?;
@@ -296,7 +312,13 @@ impl Scanner<'_> {
         let mut out = File::create(dest)?;
         // Read one byte past the allowance, so passing the limit is seen without
         // reading the rest of a large entry.
-        let written = io::copy(&mut entry.take(allowed.saturating_add(1)), &mut out)?;
+        let Some(written) = copy_entry(&mut entry.take(allowed.saturating_add(1)), &mut out)?
+        else {
+            drop(out);
+            fs::remove_file(dest)?;
+            self.damaged.push(file_name(dest));
+            return Ok(());
+        };
         self.bytes = self.bytes.saturating_add(written);
         if self.bytes > self.limits.bytes {
             return Err(Error::InvalidInput(
@@ -306,6 +328,24 @@ impl Scanner<'_> {
             ));
         }
         Ok(())
+    }
+}
+
+/// Copies `reader` into `out` and returns the bytes written. `Ok(None)` when reading fails:
+/// the entry's data is damaged (the zip reader refuses a bad checksum with `InvalidData` and
+/// a broken deflate stream with `InvalidInput`). A write error is returned: it stops the scan.
+fn copy_entry(reader: &mut impl Read, out: &mut impl Write) -> io::Result<Option<u64>> {
+    let mut buffer = [0; 64 * 1024];
+    let mut written = 0;
+    loop {
+        let Ok(read) = reader.read(&mut buffer) else {
+            return Ok(None);
+        };
+        if read == 0 {
+            return Ok(Some(written));
+        }
+        out.write_all(&buffer[..read])?;
+        written += read as u64;
     }
 }
 

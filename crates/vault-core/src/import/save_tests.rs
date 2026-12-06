@@ -403,6 +403,18 @@ fn a_bad_hash_is_refused_before_anything_is_written() {
 }
 
 #[test]
+fn inconsistent_streams_are_refused_before_the_archive_copy_is_written() {
+    let mut p = test_profile();
+    let mut parsed = outdoor_run(1, T0);
+    parsed.streams.heart_rate.pop();
+    let err = save(&mut p, b"bad streams", &parsed).unwrap_err();
+    assert_eq!(err.kind(), "invalid_input");
+    assert!(err.to_string().contains("heartRate"), "{err}");
+    assert_eq!(row_counts(&p.conn), [0; 5]);
+    assert_eq!(archive_files(&p.archive_dir), 0);
+}
+
+#[test]
 fn when_the_archive_write_fails_nothing_is_stored() {
     let mut p = test_profile();
     std::fs::create_dir_all(&p.archive_dir).unwrap();

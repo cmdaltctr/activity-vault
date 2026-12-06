@@ -9,7 +9,8 @@ use crate::{Error, Result};
 
 /// Copies `bytes` into the archive as `<sha[0..2]>/<sha>.fit` and confirms the copy.
 ///
-/// 1. Writes `<sha>.fit.tmp` in the target folder and fsyncs it.
+/// 1. Creates the bucket folder `<sha[0..2]>` if needed and then fsyncs the archive folder.
+///    Writes `<sha>.fit.tmp` in the bucket folder and fsyncs it.
 /// 2. Reads the copy back and checks its SHA-256 against `sha`.
 /// 3. Renames it to `<sha>.fit` and fsyncs the folder.
 ///
@@ -37,7 +38,12 @@ pub(crate) fn write_archive_with(
         return Ok(final_path);
     }
     let folder = archive_dir.join(&sha[..2]);
+    let is_new_folder = !folder.is_dir();
     std::fs::create_dir_all(&folder)?;
+    if is_new_folder {
+        // A new bucket's entry lives in the archive folder: sync it, or a crash can lose it.
+        File::open(archive_dir)?.sync_all()?;
+    }
     let tmp_path = folder.join(format!("{sha}.fit.tmp"));
     let result = write_verified(&tmp_path, sha, bytes, write)
         .and_then(|()| Ok(std::fs::rename(&tmp_path, &final_path)?));
