@@ -14,6 +14,10 @@ target/
 src-tauri/target/
 src-tauri/gen/
 
+# StrykerJS mutation testing output
+reports/
+.stryker-tmp/
+
 # macOS and editors
 .DS_Store
 .env

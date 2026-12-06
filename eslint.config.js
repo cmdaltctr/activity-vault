@@ -8,6 +8,8 @@ import tseslint from 'typescript-eslint';
 
 const tauriImportMessage =
   'Only src/ipc/ may import @tauri-apps/*. Use the typed wrappers in src/ipc/.';
+// The webview has no Node. Only tests (run by Vitest in Node) may import node:* modules.
+const nodeImportPattern = { regex: '^node:', message: 'App code runs in a webview without Node.' };
 
 export default defineConfig(
   {
@@ -18,6 +20,8 @@ export default defineConfig(
       'src-tauri/gen/',
       'src/ipc/bindings/',
       'coverage/',
+      'reports/',
+      '.stryker-tmp/',
     ],
   },
   {
@@ -37,7 +41,7 @@ export default defineConfig(
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: [{ regex: '^@tauri-apps/', message: tauriImportMessage }] },
+        { patterns: [{ regex: '^@tauri-apps/', message: tauriImportMessage }, nodeImportPattern] },
       ],
     },
   },
@@ -53,7 +57,9 @@ export default defineConfig(
   },
   {
     files: ['src/ipc/**'],
-    rules: { 'no-restricted-imports': 'off' },
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [nodeImportPattern] }],
+    },
   },
   {
     files: ['**/*.{js,mjs,cjs}'],

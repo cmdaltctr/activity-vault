@@ -10,3 +10,6 @@ openspec/changes/archive/
 src/astryx-themes.ts
 # Local knowledge graph, ignored by git
 graphify-out/
+# StrykerJS mutation testing output
+reports/
+.stryker-tmp/
