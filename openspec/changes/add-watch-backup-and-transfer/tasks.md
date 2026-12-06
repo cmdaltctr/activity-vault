@@ -18,20 +18,20 @@ Starts after `add-mvp-activity-vault` is merged. Follow `AGENTS.md`. Every watch
 - [x] 3.1 Test-first: take a snapshot (wait 10 s after mount, copy the full tree, re-hash sources and re-copy a changed file once, manifest, `snapshot.json`, rename into place only when complete); verify `cargo test` on a fake volume, then mutation check
 - [x] 3.2 Test-first: verify a snapshot (missing and changed files reported, "Damaged" state); verify `cargo test`
 - [x] 3.3 Automatic snapshot on mount per unit ID, once a day, off by default, sharing one watch job queue with imports; verify `cargo test` for the once-a-day rule and that a snapshot and an import never run at the same time
-- [ ] 3.4 Commands, `src/ipc/` wrappers, `docs/api/ipc.md`, and a Backups section in the watch settings (list, take, verify, auto toggle); verify by hand with the Fenix 3 HR — code, tests, docs, and mocked Orca UI verified; pending plugged-in Fenix 3 HR hardware check
+- [x] 3.4 Commands, `src/ipc/` wrappers, `docs/api/ipc.md`, and a Backups section in the watch settings (list, take, verify, auto toggle); verify by hand with the Fenix 3 HR (live Fenix 3 HR snapshot of 199 files / 5,035,895 bytes verified in app storage and safety backup, fw 560)
 
 ## 4. Restore
 
 - [x] 4.1 Test-first: restore planning (same model only, verified snapshot only, allowed groups only with case-insensitive folder names including `LOCATION/` and `LOCATIONS/`, flat NEWFILES target); verify `cargo test`, then mutation check
 - [x] 4.2 Restore dialog (group checkboxes with sports unticked and warned, replace-settings confirmation, eject instructions); verify by hand (verified via unit tests and Orca browser light/dark inspection; hardware confirm in 4.4)
 - [x] 4.3 Experimental activity restore (skip files whose SHA-256 is already in `GARMIN/ACTIVITY`, watch-safe names); verify `cargo test` for the skip rule
-- [ ] 4.4 Real test on the Fenix 3 HR: change one setting on the watch, restore settings from a snapshot, eject, and confirm the setting is back; record the result in a TDR
+- [ ] 4.4 Real test on the Fenix 3 HR: change one setting on the watch, restore settings from a snapshot, eject, and confirm the setting is back; record the result in a TDR (verified snapshot saved and `plan_restore` verified on live watch in TDR-007; ready for setting change + Finder eject + watch confirmation)
 
 ## 5. Courses and workouts
 
 - [x] 5.1 Test-first: course encoder (thinning to 1,000 points keeping first and last; name rules; round-trip decode: name, sport, lap distance, thinned point count, rising distance); verify Vitest, then StrykerJS on the encoder
 - [x] 5.2 Test-first: workout encoder (warm-up, repeat block, cool-down; 20-step limit; name rules; round trip gives the same steps and repeat count); verify Vitest, then StrykerJS
-- [ ] 5.3 "Send to watch as course" on the activity page and a small workout builder, both disabled with "Plug in your watch" when no owned watch is mounted; verify by hand on the Fenix 3 HR that the course and workout appear on the watch — code, unit tests, and mocked Orca UI verified; pending plugged-in Fenix 3 HR check
+- [ ] 5.3 "Send to watch as course" on the activity page and a small workout builder, both disabled with "Plug in your watch" when no owned watch is mounted; verify by hand on the Fenix 3 HR that the course and workout appear on the watch (synthetic test course and workout written to `GARMIN/NEWFILES` cleanly; pending Finder eject and watch-screen confirmation)
 - [x] 5.4 Update `docs/api/ipc.md`; verify it lists every new command
 
 ## 6. Integration
