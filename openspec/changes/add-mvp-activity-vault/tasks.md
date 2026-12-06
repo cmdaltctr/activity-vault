@@ -93,7 +93,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
   Verify: `cargo test` that the tables exist, an MCP connection refuses a write, an MCP open works on a closed WAL database with no `-shm`, and a version mismatch returns a typed error
 
-- [ ] 4.5 Commands and typed `src/ipc/` wrappers for profiles; update `docs/api/ipc.md`. The delete command closes the open connection before it calls `ProfileStore::delete`. Verify: a Vitest test with `mockIPC`
+- [x] 4.5 Commands and typed `src/ipc/` wrappers for profiles; update `docs/api/ipc.md`. The delete command closes the open connection before it calls `ProfileStore::delete`. Verify: a Vitest test with `mockIPC`
 
 ## 5. Core: import pipeline
 
@@ -137,7 +137,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
   Verify: `cargo test` on a fake volume; a test that the source bytes are unchanged after import; a test that a duplicate-activity file no longer counts as new
 
-- [ ] 5.7 Test-first: the staged rebuild in Rust (`begin_rebuild`, `insert_rebuilt`, `commit_rebuild`, `abort_rebuild`; design D13), driven by synthetic `ParsedActivity` values. Verify: `cargo test` that counts match, duplicates are skipped, an abort keeps the old database, and no `-wal`/`-shm` is left over. Then the mutation check
+- [x] 5.7 Test-first: the staged rebuild in Rust (`begin_rebuild`, `insert_rebuilt`, `commit_rebuild`, `abort_rebuild`; design D13), driven by synthetic `ParsedActivity` values. Verify: `cargo test` that counts match, duplicates are skipped, an abort keeps the old database, and no `-wal`/`-shm` is left over. Then the mutation check
 - [ ] 5.8 Rebuild runner in the UI (button in Settings, progress, result) using the shared decoder. Verify: Vitest with `mockIPC`
 - [ ] 5.9 Local-only test on the real backup.
   - Read `ACTIVITY_VAULT_REAL_DATA_DIR`.
@@ -155,7 +155,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 - [x] 6.2 Test-first: `get_activity` and `get_series` (decompress, thin to N points keeping min and max, drop positions on request). Verify: `cargo test`, then the mutation check
 - [x] 6.3 Test-first: totals per sport by local time for a month, a year or any date range (including the 00:30 UTC+8 case), and monthly distance per sport. Run under two `TZ` values. Verify: `cargo test`, then the mutation check
 - [x] 6.4 Test that the totals equal the sum of the filtered list. Verify: it passes
-- [ ] 6.5 Commands and `src/ipc/` wrappers for queries; update `docs/api/ipc.md`. Verify: Vitest with `mockIPC`
+- [x] 6.5 Commands and `src/ipc/` wrappers for queries; update `docs/api/ipc.md`. Verify: Vitest with `mockIPC`
 
 ## 7. Profile picker and shell UI
 
@@ -200,15 +200,15 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
 ## 10. Agent access (MCP)
 
-- [ ] 10.1 Test-first: access-level checks, and the series tool dropping positions in `stats`. Verify: `cargo test`, then the mutation check
-- [ ] 10.2 Test-first: the allowlist authorizer and the SQL tool.
+- [x] 10.1 Test-first: access-level checks, and the series tool dropping positions in `stats`. Verify: `cargo test`, then the mutation check
+- [x] 10.2 Test-first: the allowlist authorizer and the SQL tool.
   - `streams` is blocked in `stats`, with the "not shared" message.
   - `ATTACH`, `PRAGMA` and writes are refused.
   - One statement only, a 2 s time limit and a 500-row cap.
 
   Verify: `cargo test`, then the mutation check
 
-- [ ] 10.3 `--mcp` mode in `main.rs` with `rmcp` over stdio on `tokio`.
+- [x] 10.3 `--mcp` mode in `main.rs` with `rmcp` over stdio on `tokio`.
   - Tools: list_profiles, list_activities (with date range), get_activity, get_activity_series, get_totals (with date range), run_sql.
   - A new connection for each call. A version mismatch gives an error. Logs go to stderr only.
 
