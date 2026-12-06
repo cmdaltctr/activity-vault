@@ -61,9 +61,9 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
 ## 3. Release pipeline (PR 1)
 
-- [ ] 3.1 Create the public GitHub repo (ask the owner first: this is outward-facing). Push `main` and `chore/bootstrap`. Put the full Releases URL in the README and the updater endpoint. Verify: the README renders and `scripts/check-privacy.mjs` passes on the whole history
+- [x] 3.1 Create the public GitHub repo (ask the owner first: this is outward-facing). Push `main` and `chore/bootstrap`. Put the full Releases URL in the README and the updater endpoint. Verify: the README renders and `scripts/check-privacy.mjs` passes on the whole history
 - [x] 3.2 Generate the updater key pair with `tauri signer generate`. Store the private key and password as GitHub secrets and in a local file outside the repo. Put the public key in `tauri.conf.json`. Verify: the key never appears in git or logs
-- [ ] 3.3 Add `ci.yml` (pull requests, `macos-latest`, `npm run check`). Verify: the bootstrap PR runs green
+- [x] 3.3 Add `ci.yml` (pull requests, `macos-latest`, `npm run check`). Verify: the bootstrap PR runs green
 - [ ] 3.4 Add `release.yml` (`workflow_dispatch` only) as in design D12.
   - Job 1: semantic-release with `releaseRules` for refactor and revert. It pushes the tag only and outputs the version and notes.
   - Job 2: check out the tag, run `scripts/bump-version.mjs` (`package.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json`), then `tauri-action@v1` creates the release with all assets.
