@@ -1,16 +1,19 @@
-// The agent access section of Settings (task 10.4, spec agent-access "Access level per
-// profile" and "Connection instructions"): the level, the privacy note, and the setup
-// text for Claude Code and Claude Desktop with the app's real, quoted path.
+// The AI integration section of Settings (task 10.4, spec agent-access "Access level
+// per profile" and "Connection instructions"): an enable toggle that hides MCP setup
+// until turned on, permission levels, privacy notice, and tabbed client setup.
 import { Banner } from '@astryxdesign/core/Banner';
 import { CodeBlock } from '@astryxdesign/core/CodeBlock';
 import { VStack } from '@astryxdesign/core/Layout';
 import { RadioList, RadioListItem } from '@astryxdesign/core/RadioList';
-import { Heading, Text } from '@astryxdesign/core/Text';
+import { Switch } from '@astryxdesign/core/Switch';
+import { Tab, TabList } from '@astryxdesign/core/TabList';
+import { Text } from '@astryxdesign/core/Text';
+import { useState } from 'react';
 
 import type { Profile } from '../../../ipc/bindings/Profile';
 import { useAppInfo } from '../../updates/hooks/use-app-info';
 import { useAgentAccess } from '../hooks/use-agent-access';
-import { claudeCodeCommand, claudeDesktopEntry } from '../lib/mcp-setup';
+import { claudeCodeCommand, claudeDesktopEntry, openCodeEntry } from '../lib/mcp-setup';
 
 interface AgentAccessSectionProps {
   profile: Profile;
@@ -18,23 +21,62 @@ interface AgentAccessSectionProps {
   onChanged: (profile: Profile) => void;
 }
 
-function SetupText({ executablePath }: { executablePath: string }) {
+type SetupClientTab = 'opencode' | 'claude-code' | 'others';
+
+function SetupTabPanel({ tab, executablePath }: { tab: SetupClientTab; executablePath: string }) {
+  switch (tab) {
+    case 'opencode':
+      return (
+        <VStack gap={2}>
+          <Text type="supporting" color="secondary">
+            Add this entry to opencode.json or opencode.jsonc.
+          </Text>
+          <CodeBlock code={openCodeEntry(executablePath)} language="json" width="100%" />
+        </VStack>
+      );
+    case 'claude-code':
+      return (
+        <VStack gap={2}>
+          <Text type="supporting" color="secondary">
+            Run this once in Terminal.
+          </Text>
+          <CodeBlock
+            code={claudeCodeCommand(executablePath)}
+            language="bash"
+            isWrapped
+            width="100%"
+          />
+        </VStack>
+      );
+    case 'others':
+      return (
+        <VStack gap={2}>
+          <Text type="supporting" color="secondary">
+            Standard stdio MCP entry for Antigravity (AGY), Claude Desktop, Cursor and other MCP
+            clients.
+          </Text>
+          <CodeBlock code={claudeDesktopEntry(executablePath)} language="json" width="100%" />
+        </VStack>
+      );
+  }
+}
+
+function SetupTabs({ executablePath }: { executablePath: string }) {
+  const [tab, setTab] = useState<SetupClientTab>('opencode');
   return (
     <VStack gap={3}>
-      <Heading level={4} accessibilityLevel={3}>
-        Connect Claude Code
-      </Heading>
-      <Text type="supporting" color="secondary">
-        Run this once in Terminal.
-      </Text>
-      <CodeBlock code={claudeCodeCommand(executablePath)} language="bash" isWrapped width="100%" />
-      <Heading level={4} accessibilityLevel={3}>
-        Connect Claude Desktop
-      </Heading>
-      <Text type="supporting" color="secondary">
-        Add this entry to Claude Desktop’s claude_desktop_config.json, then restart Claude Desktop.
-      </Text>
-      <CodeBlock code={claudeDesktopEntry(executablePath)} language="json" width="100%" />
+      <TabList
+        value={tab}
+        hasDivider
+        onChange={(value) => {
+          setTab(value as SetupClientTab);
+        }}
+      >
+        <Tab value="opencode" label="OpenCode" />
+        <Tab value="claude-code" label="Claude Code" />
+        <Tab value="others" label="Others" />
+      </TabList>
+      <SetupTabPanel tab={tab} executablePath={executablePath} />
     </VStack>
   );
 }
@@ -42,35 +84,43 @@ function SetupText({ executablePath }: { executablePath: string }) {
 export function AgentAccessSection({ profile, onChanged }: AgentAccessSectionProps) {
   const access = useAgentAccess(profile, onChanged);
   const info = useAppInfo();
+  const isEnabled = access.level !== 'off';
+
   return (
     <VStack gap={4}>
-      <RadioList
-        label="Agent access"
-        isLabelHidden
-        value={access.level}
-        onChange={access.choose}
+      <Switch
+        label="Enable AI integration"
+        description="Off unless turned on for this profile."
+        value={isEnabled}
+        onChange={(checked) => {
+          access.choose(checked ? 'stats' : 'off');
+        }}
         {...(access.problem === null ? {} : { status: { type: 'error', message: access.problem } })}
-      >
-        <RadioListItem value="off" label="Off" description="No agent can read this profile." />
-        <RadioListItem
-          value="stats"
-          label="Stats only"
-          description="Activities, laps, totals and charts. No GPS positions or routes."
-        />
-        <RadioListItem
-          value="stats_routes"
-          label="Stats and routes"
-          description="Everything in Stats only, plus GPS positions and routes."
-        />
-      </RadioList>
-      <Banner
-        status="info"
-        collapsible={false}
-        title="Shared data leaves this Mac through the AI client"
-        description="Whatever an agent reads from this profile is sent to the company that runs its AI model (for example, Anthropic for Claude). Routes show where you live and move."
       />
-      {info.data && <SetupText executablePath={info.data.executablePath} />}
-      {info.isError && <Text>{info.error.message}</Text>}
+      {isEnabled && (
+        <>
+          <RadioList label="What AI tools can read" value={access.level} onChange={access.choose}>
+            <RadioListItem
+              value="stats"
+              label="Stats only"
+              description="Activities, laps, totals and charts. No GPS positions or routes."
+            />
+            <RadioListItem
+              value="stats_routes"
+              label="Stats and routes"
+              description="Everything in Stats only, plus GPS positions and routes."
+            />
+          </RadioList>
+          <Banner
+            status="info"
+            collapsible={false}
+            title="Shared data leaves this Mac through the AI client"
+            description="Whatever an agent reads from this profile is sent to the company that runs its AI model (for example, Anthropic for Claude). Routes show where you live and move."
+          />
+          {info.data && <SetupTabs executablePath={info.data.executablePath} />}
+          {info.isError && <Text>{info.error.message}</Text>}
+        </>
+      )}
     </VStack>
   );
 }

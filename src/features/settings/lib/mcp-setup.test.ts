@@ -1,7 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
 
-import { claudeCodeCommand, claudeDesktopEntry, isAgentAccess, shellQuote } from './mcp-setup';
+import {
+  claudeCodeCommand,
+  claudeDesktopEntry,
+  isAgentAccess,
+  openCodeEntry,
+  shellQuote,
+} from './mcp-setup';
 
 const APP = '/Applications/Activity Vault.app/Contents/MacOS/activity-vault';
 
@@ -61,6 +67,28 @@ describe('claudeDesktopEntry', () => {
 
   test('is indented for reading and pasting', () => {
     expect(claudeDesktopEntry(APP)).toContain('\n  "mcpServers": {\n');
+  });
+});
+
+describe('openCodeEntry', () => {
+  test('is an OpenCode local MCP entry with the executable path and --mcp', () => {
+    expect(JSON.parse(openCodeEntry(APP))).toEqual({
+      mcp: {
+        'activity-vault': {
+          type: 'local',
+          command: [APP, '--mcp'],
+          enabled: true,
+        },
+      },
+    });
+  });
+
+  test('preserves quotes and backslashes cleanly in command array', () => {
+    const path = '/Volumes/Data/Jo\'s "x" \\ Apps/activity-vault';
+    const entry = JSON.parse(openCodeEntry(path)) as {
+      mcp: Record<string, { command: string[] }>;
+    };
+    expect(entry.mcp['activity-vault']?.command).toEqual([path, '--mcp']);
   });
 });
 

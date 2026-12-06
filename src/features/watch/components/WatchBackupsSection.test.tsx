@@ -74,15 +74,18 @@ test('disables "Back up watch" with "Plug in your watch" when unmounted and wire
   });
 
   const onProfileChanged = vi.fn();
+  const accessWarning = 'Allow "Removable Volumes" for Activity Vault in System Settings.';
   const { container } = await render(
     <WatchBackupsSection
       profile={PROFILE}
       mountedWatches={[]}
+      watchProblem={accessWarning}
       onProfileChanged={onProfileChanged}
     />,
   );
   await settle();
 
+  expect(container.textContent).toContain(accessWarning);
   expect(container.textContent).toContain('Plug in your watch');
   const backupBtn = [...container.querySelectorAll('button')].find(
     (b) => b.textContent === 'Back up watch',

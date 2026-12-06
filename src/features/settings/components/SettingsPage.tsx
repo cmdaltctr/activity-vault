@@ -86,8 +86,8 @@ export function SettingsPage({
               {rebuild}
             </SettingsSection>
             <SettingsSection
-              title="Agent access"
-              description="What an AI agent can read from this profile through MCP. Off unless you turn it on."
+              title="AI integration"
+              description="Allow local AI clients to read this profile through MCP. Off unless you turn it on."
             >
               {agentAccess}
             </SettingsSection>

@@ -25,9 +25,23 @@ export function claudeCodeCommand(executablePath: string): string {
   return `claude mcp add --scope user --transport stdio ${SERVER_NAME} -- ${shellQuote(executablePath)} --mcp`;
 }
 
-/** The `mcpServers` entry for Claude Desktop's `claude_desktop_config.json`. */
+/** The `mcpServers` entry for Claude Desktop, Antigravity, Cursor and standard stdio MCP clients. */
 export function claudeDesktopEntry(executablePath: string): string {
   const entry = { mcpServers: { [SERVER_NAME]: { command: executablePath, args: ['--mcp'] } } };
+  return JSON.stringify(entry, null, 2);
+}
+
+/** The `mcp` entry for OpenCode's `opencode.json` or `opencode.jsonc`. */
+export function openCodeEntry(executablePath: string): string {
+  const entry = {
+    mcp: {
+      [SERVER_NAME]: {
+        type: 'local',
+        command: [executablePath, '--mcp'],
+        enabled: true,
+      },
+    },
+  };
   return JSON.stringify(entry, null, 2);
 }
 

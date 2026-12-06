@@ -22,6 +22,7 @@ import { RestoreDialog } from './RestoreDialog';
 interface WatchBackupsSectionProps {
   profile: Profile;
   mountedWatches: WatchStatus[];
+  watchProblem?: string | null;
   onProfileChanged: (profile: Profile) => void;
 }
 
@@ -255,6 +256,7 @@ function WatchBackupCard({
 export function WatchBackupsSection({
   profile,
   mountedWatches,
+  watchProblem = null,
   onProfileChanged,
 }: WatchBackupsSectionProps) {
   if (profile.watches.length === 0) {
@@ -266,6 +268,7 @@ export function WatchBackupsSection({
   }
   return (
     <VStack gap={4}>
+      {watchProblem !== null && <Banner status="error" collapsible={false} title={watchProblem} />}
       {profile.watches.map((watch) => (
         <WatchBackupCard
           key={watch.unitId}

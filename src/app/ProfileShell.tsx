@@ -37,10 +37,11 @@ interface PageProps {
   app: AppState;
   profile: Profile;
   mountedWatches: WatchStatus[];
+  watchProblem: string | null;
   onImport: () => void;
 }
 
-function Page({ app, profile, mountedWatches, onImport }: PageProps) {
+function Page({ app, profile, mountedWatches, watchProblem, onImport }: PageProps) {
   const { view, navigate } = app;
   switch (view.name) {
     case 'activity':
@@ -67,6 +68,7 @@ function Page({ app, profile, mountedWatches, onImport }: PageProps) {
             <WatchBackupsSection
               profile={profile}
               mountedWatches={mountedWatches}
+              watchProblem={watchProblem}
               onProfileChanged={app.updateProfile}
             />
           }
@@ -129,6 +131,7 @@ export function ProfileShell({ app, profile }: ProfileShellProps) {
         app={app}
         profile={profile}
         mountedWatches={watch.watches}
+        watchProblem={watch.problem}
         onImport={runner.openChooser}
       />
       <WatchMoveDialog move={watchMove} profileName={profile.name} />

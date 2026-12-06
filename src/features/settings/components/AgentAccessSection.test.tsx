@@ -1,0 +1,98 @@
+import { mockIPC } from '@tauri-apps/api/mocks';
+import { act } from 'react';
+import { expect, test, vi } from 'vitest';
+
+import type { Profile } from '../../../ipc/bindings/Profile';
+import { throwValue } from '../../../ipc/test-helpers';
+import { render, settle } from '../../../test/render';
+import { AgentAccessSection } from './AgentAccessSection';
+
+const OFF_PROFILE: Profile = {
+  id: '11111111-1111-4111-8111-111111111111',
+  name: 'Alex',
+  colour: 'blue',
+  timeZone: 'Europe/London',
+  agentAccess: 'off',
+  watches: [],
+};
+
+const STATS_PROFILE: Profile = {
+  ...OFF_PROFILE,
+  agentAccess: 'stats',
+};
+
+const APP_PATH = '/Applications/Activity Vault.app/Contents/MacOS/activity-vault';
+
+test('hides MCP levels and setup instructions when AI integration is toggled off', async () => {
+  mockIPC((cmd) => {
+    if (cmd === 'app_info') return { version: '0.1.0', executablePath: APP_PATH };
+    return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+  });
+
+  const { container } = await render(
+    <AgentAccessSection profile={OFF_PROFILE} onChanged={vi.fn()} />,
+  );
+  await settle();
+
+  expect(container.textContent).toContain('Enable AI integration');
+  expect(container.textContent).not.toContain('Stats only');
+  expect(container.textContent).not.toContain('OpenCode');
+  expect(container.textContent).not.toContain('Claude Code');
+});
+
+test('toggling AI integration on saves stats access, shows tabbed setup, and switches tabs', async () => {
+  const sent: [string, unknown][] = [];
+  mockIPC((cmd, args) => {
+    sent.push([cmd, args]);
+    if (cmd === 'app_info') return { version: '0.1.0', executablePath: APP_PATH };
+    if (cmd === 'set_agent_access') {
+      const { level } = args as { level: Profile['agentAccess'] };
+      return { ...OFF_PROFILE, agentAccess: level };
+    }
+    return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+  });
+
+  const onChanged = vi.fn();
+  const { container } = await render(
+    <AgentAccessSection profile={OFF_PROFILE} onChanged={onChanged} />,
+  );
+  await settle();
+
+  const toggle = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+  expect(toggle.checked).toBe(false);
+  act(() => {
+    toggle.click();
+  });
+  await settle();
+
+  expect(sent).toContainEqual(['set_agent_access', { id: OFF_PROFILE.id, level: 'stats' }]);
+  expect(onChanged).toHaveBeenCalledWith(STATS_PROFILE);
+  expect(container.textContent).toContain('OpenCode');
+  expect(container.textContent).toContain('"type": "local"');
+
+  const claudeTab = [...container.querySelectorAll('button')].find((t) =>
+    t.textContent.includes('Claude Code'),
+  );
+  expect(claudeTab).toBeDefined();
+  act(() => {
+    claudeTab?.click();
+  });
+  await settle();
+  expect(container.textContent).toContain('claude mcp add --scope user --transport stdio');
+
+  const othersTab = [...container.querySelectorAll('button')].find((t) =>
+    t.textContent.includes('Others'),
+  );
+  expect(othersTab).toBeDefined();
+  act(() => {
+    othersTab?.click();
+  });
+  await settle();
+  expect(container.textContent).toContain('mcpServers');
+
+  act(() => {
+    toggle.click();
+  });
+  await settle();
+  expect(sent).toContainEqual(['set_agent_access', { id: OFF_PROFILE.id, level: 'off' }]);
+});
