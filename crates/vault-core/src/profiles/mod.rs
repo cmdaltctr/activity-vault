@@ -1,0 +1,198 @@
+//! Profiles in `profiles.json` and watch ownership (design D6, tasks 4.2 and 4.3).
+//!
+//! [`ProfileStore`] is the only writer of `profiles.json`. Each change loads the file,
+//! checks the rules, and saves it atomically. A lock inside the store runs changes one at
+//! a time, so two app commands cannot lose each other's change. The MCP server only reads
+//! (with [`ProfileStore::list`] or [`ProfileStore::get`]) on every tool call, so an access
+//! level change in the app applies at once (design D11).
+//!
+//! Each profile owns the folder `profiles/<uuid>/` with its database and archive. Rename,
+//! access and watch changes edit `profiles.json` only and never touch any folder.
+
+mod model;
+mod store;
+mod time_zone;
+mod watches;
+
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use uuid::Uuid;
+
+pub use model::{FORMAT_VERSION, MAX_NAME_CHARS, PALETTE, Profile, Watch};
+pub use time_zone::mac_time_zone;
+
+use crate::domain::AgentAccess;
+use crate::paths::VaultPaths;
+use crate::{Error, Result};
+
+/// Reads and changes `profiles.json` and creates and deletes profile folders.
+#[derive(Debug)]
+pub struct ProfileStore {
+    paths: VaultPaths,
+    /// Gives the IANA zone of a new profile. [`mac_time_zone`] in the app; fixed in tests.
+    local_zone: fn() -> String,
+    /// Held for each load-change-save, so changes from two threads never mix.
+    lock: Mutex<()>,
+}
+
+impl ProfileStore {
+    /// A store whose new profiles get the Mac's time zone.
+    #[must_use]
+    pub fn new(paths: VaultPaths) -> Self {
+        Self::with_zone_source(paths, mac_time_zone)
+    }
+
+    /// A store whose new profiles get the zone from `local_zone`. Tests use this so they do
+    /// not depend on the Mac's settings.
+    #[must_use]
+    pub fn with_zone_source(paths: VaultPaths, local_zone: fn() -> String) -> Self {
+        Self {
+            paths,
+            local_zone,
+            lock: Mutex::new(()),
+        }
+    }
+
+    /// All profiles, in creation order. An empty list when `profiles.json` does not exist.
+    ///
+    /// # Errors
+    /// [`Error::Json`] when the file is damaged; [`Error::Io`] when it cannot be read.
+    pub fn list(&self) -> Result<Vec<Profile>> {
+        store::load(&self.paths.profiles_file())
+    }
+
+    /// The profile with this ID.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`] when no profile has this ID; else as [`Self::list`].
+    pub fn get(&self, id: Uuid) -> Result<Profile> {
+        let mut profiles = self.list()?;
+        let index = position(&profiles, id)?;
+        Ok(profiles.swap_remove(index))
+    }
+
+    /// Creates a profile and its folder `profiles/<uuid>/archive/`.
+    ///
+    /// The name is trimmed. `time_zone` is the local zone and `agent_access` is `off`.
+    ///
+    /// # Errors
+    /// [`Error::InvalidInput`] when the name is empty, too long or already used (ignoring
+    /// case), or the colour is not in [`PALETTE`]; [`Error::Io`] when a write fails.
+    pub fn create(&self, name: &str, colour: &str) -> Result<Profile> {
+        let _guard = self.lock();
+        let path = self.paths.profiles_file();
+        let mut profiles = store::load(&path)?;
+        let name = model::clean_name(name)?;
+        model::check_colour(colour)?;
+        model::check_name_free(&profiles, &name, None)?;
+        let profile = Profile {
+            id: Uuid::new_v4(),
+            name,
+            colour: colour.to_owned(),
+            time_zone: (self.local_zone)(),
+            agent_access: AgentAccess::Off,
+            watches: Vec::new(),
+        };
+        std::fs::create_dir_all(self.paths.archive_dir(profile.id))?;
+        profiles.push(profile.clone());
+        if let Err(err) = store::save(&path, &profiles) {
+            // The folder is new and empty, so removing it loses nothing. If the removal
+            // fails too, an empty folder that no profile names is harmless.
+            let _ = std::fs::remove_dir_all(self.paths.profile_dir(profile.id));
+            return Err(err);
+        }
+        Ok(profile)
+    }
+
+    /// Changes a profile's name and colour. The name rules are the same as for
+    /// [`Self::create`]; the profile may keep its own name in another case. Never touches
+    /// the profile folder.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`] for an unknown ID; else as [`Self::create`].
+    pub fn rename(&self, id: Uuid, name: &str, colour: &str) -> Result<Profile> {
+        self.update(|profiles| {
+            let index = position(profiles, id)?;
+            let name = model::clean_name(name)?;
+            model::check_colour(colour)?;
+            model::check_name_free(profiles, &name, Some(id))?;
+            let profile = &mut profiles[index];
+            profile.name = name;
+            profile.colour = colour.to_owned();
+            Ok(profile.clone())
+        })
+    }
+
+    /// Sets what an AI agent may read from this profile.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`] for an unknown ID; [`Error::Io`] when the write fails.
+    pub fn set_agent_access(&self, id: Uuid, level: AgentAccess) -> Result<Profile> {
+        self.update(|profiles| {
+            let index = position(profiles, id)?;
+            profiles[index].agent_access = level;
+            Ok(profiles[index].clone())
+        })
+    }
+
+    /// Deletes a profile: `mover` moves its folder to the Bin, then the entry leaves
+    /// `profiles.json`. In the app `mover` is [`move_to_bin`]; tests pass a fake so they do
+    /// not fill the real Bin.
+    ///
+    /// The caller must close the profile's open database connection first (the Tauri
+    /// layer does this). If the folder is already gone, only the entry is removed.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`] for an unknown ID; any error from `mover`, in which case
+    /// `profiles.json` is unchanged; [`Error::Io`] when the write fails.
+    pub fn delete(&self, id: Uuid, mover: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
+        self.update(|profiles| {
+            let index = position(profiles, id)?;
+            let folder = self.paths.profile_dir(id);
+            if folder.exists() {
+                mover(&folder)?;
+            }
+            profiles.remove(index);
+            Ok(())
+        })
+    }
+
+    /// Loads the profiles, applies `change` and saves them, all under the lock.
+    /// Nothing is saved when `change` fails.
+    fn update<T>(&self, change: impl FnOnce(&mut Vec<Profile>) -> Result<T>) -> Result<T> {
+        let _guard = self.lock();
+        let path = self.paths.profiles_file();
+        let mut profiles = store::load(&path)?;
+        let result = change(&mut profiles)?;
+        store::save(&path, &profiles)?;
+        Ok(result)
+    }
+
+    fn lock(&self) -> MutexGuard<'_, ()> {
+        // The guarded value is `()`, so a panic in another thread leaves nothing broken.
+        self.lock.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Moves a folder to the macOS Bin with the `trash` crate, so the user can restore it.
+///
+/// # Errors
+/// [`Error::Io`] when macOS refuses the move. The message has no path in it.
+pub fn move_to_bin(folder: &Path) -> Result<()> {
+    trash::delete(folder).map_err(|_| {
+        Error::Io(std::io::Error::other(
+            "The profile folder could not be moved to the Bin.",
+        ))
+    })
+}
+
+/// The index of the profile with this ID.
+fn position(profiles: &[Profile], id: Uuid) -> Result<usize> {
+    profiles.iter().position(|p| p.id == id).ok_or_else(|| {
+        Error::NotFound("This profile does not exist. It may have been deleted.".into())
+    })
+}
+
+#[cfg(test)]
+mod tests;

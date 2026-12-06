@@ -1,0 +1,165 @@
+use rusqlite::params;
+
+use super::*;
+use crate::queries::test_support::{
+    Seed, insert, insert_laps, insert_streams, new_db, streams, utc,
+};
+
+#[test]
+fn summary_has_every_stored_field_and_the_device_product() {
+    let (_dir, conn) = new_db();
+    let mut seed = Seed::new("lap_swimming", utc("2019-03-01 08:00"), 3600);
+    seed.sub_sport = Some("lap_swimming");
+    seed.distance = Some(630.0);
+    let id = insert(&conn, &seed);
+    conn.execute(
+        "UPDATE activities SET offset_estimated = 1, descent = 4.5, max_heart_rate = 171, \
+         calories = 321, avg_speed = 0.9, max_speed = 1.4, pool_length = 30.0, num_lengths = 21 \
+         WHERE id = ?1",
+        [id],
+    )
+    .unwrap();
+    let detail = get_activity(&conn, id).unwrap();
+    assert_eq!(
+        detail,
+        ActivityDetail {
+            id,
+            sport: "lap_swimming".into(),
+            sub_sport: Some("lap_swimming".into()),
+            start_time_utc: utc("2019-03-01 08:00"),
+            utc_offset_s: 3600,
+            offset_estimated: true,
+            distance: Some(630.0),
+            elapsed_time: Some(660.0),
+            moving_time: Some(600.0),
+            ascent: Some(10.0),
+            descent: Some(4.5),
+            avg_heart_rate: Some(120),
+            max_heart_rate: Some(171),
+            calories: Some(321),
+            avg_speed: Some(0.9),
+            max_speed: Some(1.4),
+            pool_length: Some(30.0),
+            num_lengths: Some(21),
+            device_product: Some("fenix3_hr".into()),
+            has_positions: false,
+            laps: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn laps_are_numbered_from_one_in_file_order() {
+    let (_dir, conn) = new_db();
+    let id = insert(&conn, &Seed::new("walking", utc("2019-03-01 08:00"), 0));
+    insert_laps(&conn, id, 5);
+    // Another activity's laps must not leak in.
+    let other = insert(&conn, &Seed::new("walking", utc("2019-03-02 08:00"), 0));
+    insert_laps(&conn, other, 2);
+
+    let laps = get_activity(&conn, id).unwrap().laps;
+    assert_eq!(laps.len(), 5);
+    let numbers: Vec<u32> = laps.iter().map(|l| l.number).collect();
+    assert_eq!(numbers, [1, 2, 3, 4, 5]);
+    let distances: Vec<Option<f64>> = laps.iter().map(|l| l.lap.distance).collect();
+    assert_eq!(
+        distances,
+        [
+            Some(100.0),
+            Some(200.0),
+            Some(300.0),
+            Some(400.0),
+            Some(500.0)
+        ]
+    );
+    let first = &laps[0].lap;
+    assert_eq!(first.start_time_utc, 1_000);
+    assert_eq!(first.elapsed_time, Some(60.0));
+    assert_eq!(first.avg_heart_rate, Some(130));
+    assert_eq!(first.moving_time, None);
+}
+
+#[test]
+fn every_lap_column_is_read_into_its_own_field() {
+    let (_dir, conn) = new_db();
+    let id = insert(&conn, &Seed::new("cycling", utc("2019-03-01 08:00"), 0));
+    conn.execute(
+        "INSERT INTO laps VALUES (?1, 0, 5, 1.5, 2.5, 3.5, 4.5, 5.5, 61, 62, 6.5, 7.5, 63)",
+        params![id],
+    )
+    .unwrap();
+    let lap = &get_activity(&conn, id).unwrap().laps[0].lap;
+    assert_eq!(
+        *lap,
+        Lap {
+            start_time_utc: 5,
+            elapsed_time: Some(1.5),
+            moving_time: Some(2.5),
+            distance: Some(3.5),
+            avg_speed: Some(4.5),
+            max_speed: Some(5.5),
+            avg_heart_rate: Some(61),
+            max_heart_rate: Some(62),
+            ascent: Some(6.5),
+            descent: Some(7.5),
+            calories: Some(63),
+        }
+    );
+}
+
+#[test]
+fn activity_without_laps_has_an_empty_list() {
+    let (_dir, conn) = new_db();
+    let id = insert(&conn, &Seed::new("yoga", utc("2019-03-01 08:00"), 0));
+    assert!(get_activity(&conn, id).unwrap().laps.is_empty());
+}
+
+#[test]
+fn has_positions_follows_the_stored_route_bounds() {
+    let (_dir, conn) = new_db();
+    let gps = insert(&conn, &Seed::new("walking", utc("2019-03-01 08:00"), 0));
+    insert_streams(&conn, gps, &streams(10, true));
+    let indoor = insert(&conn, &Seed::new("walking", utc("2019-03-02 08:00"), 0));
+    insert_streams(&conn, indoor, &streams(10, false));
+    let no_streams = insert(&conn, &Seed::new("yoga", utc("2019-03-03 08:00"), 0));
+    assert!(get_activity(&conn, gps).unwrap().has_positions);
+    assert!(!get_activity(&conn, indoor).unwrap().has_positions);
+    assert!(!get_activity(&conn, no_streams).unwrap().has_positions);
+}
+
+#[test]
+fn unknown_activity_is_not_found() {
+    let (_dir, conn) = new_db();
+    let err = get_activity(&conn, 42).unwrap_err();
+    assert_eq!(err.kind(), "not_found");
+    assert!(err.to_string().contains("not in this profile"));
+}
+
+#[test]
+fn lap_json_is_flat_camel_case() {
+    let lap = ActivityLap {
+        number: 2,
+        lap: Lap {
+            start_time_utc: 7,
+            elapsed_time: Some(1.0),
+            moving_time: None,
+            distance: None,
+            avg_speed: None,
+            max_speed: None,
+            avg_heart_rate: None,
+            max_heart_rate: None,
+            ascent: None,
+            descent: None,
+            calories: None,
+        },
+    };
+    let json = serde_json::to_value(&lap).unwrap();
+    assert_eq!(json["number"], 2);
+    assert_eq!(json["startTimeUtc"], 7);
+    let decl = ActivityDetail::decl(&ts_rs::Config::default());
+    assert!(!decl.contains("bigint"), "{decl}");
+    assert!(
+        !decl.contains("lat"),
+        "detail must hold no coordinates: {decl}"
+    );
+}

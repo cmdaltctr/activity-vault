@@ -40,6 +40,14 @@ pub enum Error {
     #[error("{0}")]
     NotFound(String),
 
+    /// The watch belongs to another profile (spec "Watch already owned by another
+    /// profile"). Carries the owner's ID, not its name, so the UI looks the name up.
+    #[error("This watch belongs to another profile. Confirm moving it to this profile first.")]
+    WatchOwned {
+        /// ID of the profile that owns the watch now.
+        owner: uuid::Uuid,
+    },
+
     /// `HOME` is missing, empty or not an absolute folder, so the data folder is unknown.
     #[error("The HOME folder is not set, so Activity Vault cannot find its data folder.")]
     HomeNotSet,
@@ -56,6 +64,7 @@ impl Error {
             Self::SchemaMismatch { .. } => "schema_mismatch",
             Self::InvalidInput(_) => "invalid_input",
             Self::NotFound(_) => "not_found",
+            Self::WatchOwned { .. } => "watch_owned",
             Self::HomeNotSet => "home_not_set",
         }
     }
@@ -84,6 +93,12 @@ mod tests {
             ),
             (Error::InvalidInput("x".into()), "invalid_input"),
             (Error::NotFound("x".into()), "not_found"),
+            (
+                Error::WatchOwned {
+                    owner: uuid::Uuid::nil(),
+                },
+                "watch_owned",
+            ),
             (Error::HomeNotSet, "home_not_set"),
         ];
         for (error, kind) in cases {
