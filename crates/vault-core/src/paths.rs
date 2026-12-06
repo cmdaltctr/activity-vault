@@ -117,6 +117,30 @@ impl VaultPaths {
         self.watch_backups_dir(id).join(unit_id.to_string())
     }
 
+    /// `<data>/maps/`: shared offline map packs and cached style assets (ADR-013).
+    #[must_use]
+    pub fn maps_dir(&self) -> PathBuf {
+        self.data_dir().join("maps")
+    }
+
+    /// `<data>/maps/packs/`: saved `.mbtiles` pack files and `.tmp` staging files.
+    #[must_use]
+    pub fn maps_packs_dir(&self) -> PathBuf {
+        self.maps_dir().join("packs")
+    }
+
+    /// `<data>/maps/assets/`: cached OpenFreeMap styles, sprites and font glyphs.
+    #[must_use]
+    pub fn maps_assets_dir(&self) -> PathBuf {
+        self.maps_dir().join("assets")
+    }
+
+    /// `<data>/maps/packs.json`: metadata index of downloaded offline map packs.
+    #[must_use]
+    pub fn maps_index_file(&self) -> PathBuf {
+        self.maps_dir().join("packs.json")
+    }
+
     /// `~/Library/Mobile Documents/com~apple~CloudDocs`: user's iCloud Drive root on macOS.
     #[must_use]
     pub fn icloud_drive_dir(&self) -> PathBuf {
@@ -195,6 +219,27 @@ mod tests {
                 "/vault-test-home/Library/Mobile Documents/com~apple~CloudDocs/Activity Vault"
             )
         );
+    }
+
+    #[test]
+    fn maps_folders_sit_in_shared_data_dir_outside_profiles() {
+        let data = "/vault-test-home/Library/Application Support/dev.activityvault.desktop";
+        let maps = paths().maps_dir();
+        assert_eq!(maps, PathBuf::from(format!("{data}/maps")));
+        assert_eq!(
+            paths().maps_packs_dir(),
+            PathBuf::from(format!("{data}/maps/packs"))
+        );
+        assert_eq!(
+            paths().maps_assets_dir(),
+            PathBuf::from(format!("{data}/maps/assets"))
+        );
+        assert_eq!(
+            paths().maps_index_file(),
+            PathBuf::from(format!("{data}/maps/packs.json"))
+        );
+        assert!(!maps.starts_with(paths().profiles_dir()));
+        assert!(maps.starts_with(paths().data_dir()));
     }
 
     #[test]

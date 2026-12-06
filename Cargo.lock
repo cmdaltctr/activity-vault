@@ -6,7 +6,10 @@ version = 4
 name = "activity-vault"
 version = "0.0.0"
 dependencies = [
+ "flate2",
+ "reqwest",
  "rmcp",
+ "rustls",
  "serde",
  "serde_json",
  "tauri",

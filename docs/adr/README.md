@@ -20,6 +20,7 @@ For findings, workarounds and quirks, see the [TDR index](../tdr/README.md).
 | [010](./010-ui-driven-import-and-rebuild-sessions.md) | UI-driven import and rebuild sessions, restart through Tauri core | 2026-12-06 | Accepted |
 | [011](./011-watch-writes-only-through-newfiles.md)    | Watch writes go only through GARMIN/NEWFILES                      | 2026-12-06 | Accepted |
 | [012](./012-icloud-drive-archive-and-backup-sync.md)  | Opt-in iCloud Drive sync for immutable archives and watch backups | 2026-12-06 | Accepted |
+| [013](./013-bounded-offline-map-packs.md)             | Bounded OpenFreeMap PMTiles packs served over custom protocol     | 2026-12-06 | Accepted |
 
 ## How to add an ADR
 

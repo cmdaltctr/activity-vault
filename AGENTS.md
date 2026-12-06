@@ -21,7 +21,7 @@ Status (2026-12-05): planning done. Changes `add-mvp-activity-vault` (build firs
 
 1. **Original files are the source of truth.** Archive and verify the original `.FIT` before storing any parsed data. Never change it. Every database can be rebuilt from the archive.
 2. **Idempotent import.** The same file or activity imported twice adds nothing.
-3. **Local first.** Network calls: map tiles (OpenFreeMap) and update checks (GitHub Releases). Data leaves the Mac only through opt-in MCP agent access per profile (section 7) or opt-in iCloud Drive backup sync of profiles, archives and watch snapshots (ADR-012).
+3. **Local first.** Network calls: map tiles (OpenFreeMap), opt-in offline map place searches (Photon) and region pack downloads (OpenFreeMap weekly PMTiles, ADR-013), and update checks (GitHub Releases). Data leaves the Mac only through opt-in MCP agent access per profile (section 7) or opt-in iCloud Drive backup sync of profiles, archives and watch snapshots (ADR-012).
 4. **Watch is read-only by default.** The app writes to a watch only through explicit user actions, and only via `vault-core`'s single `write_to_newfiles` function into flat `GARMIN/NEWFILES` (ADR-011).
 5. **Free.** No paid key, API or account.
 6. **Simple.** Boring tools, few dependencies, small files.

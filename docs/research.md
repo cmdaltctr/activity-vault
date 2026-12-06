@@ -140,7 +140,17 @@ Verified against Garmin sources unless marked UNVERIFIED.
 - semantic-release 26.0.1 only pushes the tag (no git or github plugin), so there is one release creator and no commit to a protected `main`.
 - Hosting on GitHub Releases needs no other storage, because the repo is public.
 
-## 9. Sources
+## 9. Offline maps (researched 2026-12-06)
+
+Verified against live endpoints on 2026-12-06 unless marked UNVERIFIED.
+
+- **OpenFreeMap weekly planet PMTiles:** `https://btrfs.openfreemap.com/files.txt` lists weekly archives such as `areas/planet/20261122_124456_pt/tiles.pmtiles` (verified: HTTP/2 200, `accept-ranges: bytes`, 87,618,190,068 bytes). Using HTTP byte-range requests extracts a city or regional bounding box without scraping `tiles.openfreemap.org` per tile.
+- **OpenFreeMap styles and shared assets:** `https://tiles.openfreemap.org/styles/positron` and `https://tiles.openfreemap.org/styles/dark` share the `openmaptiles` vector schema, sprite sheet `https://tiles.openfreemap.org/sprites/ofm_f384/ofm`, and three fonts (`Noto Sans Regular`, `Noto Sans Bold`, `Noto Sans Italic`) at `https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf` (verified). Both include an optional low-zoom `ne2_shaded` raster layer (`maxzoom: 6`), which is omitted in rewritten offline styles.
+- **Photon place search:** `https://photon.komoot.io/api/?q=<query>&limit=6` is free with no API key and returns GeoJSON features with `properties.extent` (`[minLon, maxLat, maxLon, minLat]`) or point geometry (verified). Rate-limit behaviour under sustained load is UNVERIFIED; the Rust client throttles requests to at most 1 req/s and sends a descriptive `User-Agent`.
+- **MapLibre GL JS custom protocol:** MapLibre GL JS `6.21.0` supports `addProtocol(scheme, handler)` on the main thread and proxies worker tile, sprite and glyph requests through it with `AbortController` support (verified against package types; live offline `.app` tile rendering is UNVERIFIED until task 7.2).
+- **Rust HTTP dependency:** `reqwest` `0.13.5` is already present in `Cargo.lock` via `tauri-plugin-updater` (verified).
+
+## 10. Sources
 
 - Garmin FIT JS SDK: https://github.com/garmin/fit-javascript-sdk
 - Fenix 5 USB mode: https://www8.garmin.com/manuals/webhelp/fenix5/EN-US/GUID-1500E73F-F386-49AF-A542-25D4B1655A08.html
@@ -148,6 +158,9 @@ Verified against Garmin sources unless marked UNVERIFIED.
 - Astryx: https://astryx.atmeta.com, https://github.com/meta/astryx (tokens, typography, visualization docs)
 - MapLibre vs Mapbox licence: https://giscarta.com/blog/mapbox-vs-maplibre
 - OpenFreeMap: https://openfreemap.org
+- OpenFreeMap PMTiles index: https://btrfs.openfreemap.com/files.txt
+- PMTiles v3 specification: https://github.com/protomaps/PMTiles/blob/main/spec/v3/spec.md
+- Photon geocoder: https://photon.komoot.io
 - uPlot performance: https://deepwiki.com/leeoniya/uPlot/8-performance
 - Tauri macOS signing: https://tauri.app/distribute/sign/macos/
 - SQLite WAL and read-only opens: https://sqlite.org/wal.html

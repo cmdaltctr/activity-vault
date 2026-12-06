@@ -8,6 +8,8 @@ import type { ReactNode } from 'react';
 interface SettingsPageProps {
   /** Global theme and map style preference (not scoped to one profile). */
   appearance?: ReactNode;
+  /** Shared offline map packs across all profiles (ADR-013). */
+  offlineMaps?: ReactNode;
   /** Slot (watch-backup): full snapshots, restore and experimental activity restore. */
   watchBackups?: ReactNode;
   /** Slot (ADR-012): opt-in iCloud Drive archive and watch-backup sync. */
@@ -46,6 +48,7 @@ function SettingsSection({
 
 export function SettingsPage({
   appearance,
+  offlineMaps,
   watchBackups,
   icloudSync,
   updates,
@@ -69,6 +72,12 @@ export function SettingsPage({
               description="Applies across all profiles on this Mac."
             >
               {appearance}
+            </SettingsSection>
+            <SettingsSection
+              title="Offline maps"
+              description="Download cities and regions to view roads, water and labels with Wi-Fi turned off. Saved maps are shared across all profiles."
+            >
+              {offlineMaps}
             </SettingsSection>
             <SettingsSection
               title="Watch backups"

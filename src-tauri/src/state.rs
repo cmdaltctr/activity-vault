@@ -15,6 +15,7 @@
 //! [`ProfileStore`]). The hash cache lock and the update lock are never held with another.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -22,6 +23,8 @@ use tauri_plugin_updater::Update;
 use vault_core::db::{Connection, open_app};
 use vault_core::import::rebuild::RebuildSession;
 use vault_core::import::session::ImportSession;
+use vault_core::maps::storage::{MapPack, load_packs, pack_may_hold_tile};
+use vault_core::maps::tiles::TileCoord;
 use vault_core::paths::VaultPaths;
 use vault_core::profiles::{Profile, ProfileStore, move_to_bin};
 use vault_core::watch::poll::HashCache;
@@ -30,6 +33,8 @@ use vault_core::{Error, Uuid};
 
 use crate::error::CommandError;
 use crate::guard::{UpdateGuard, Work};
+use crate::maps::search::PhotonThrottle;
+use crate::maps::{MapEndpoints, build_http_client};
 use crate::watch_queue::{WatchLease, WatchQueue};
 
 #[path = "state_import.rs"]
@@ -111,6 +116,16 @@ pub struct AppState {
     pub watch_queue: Arc<WatchQueue>,
     /// Post-mount settle delay before an automatic snapshot starts (10 s in the app).
     pub watch_mount_delay: Duration,
+    /// Upstream URLs for Photon place search and OpenFreeMap downloads (overridden in tests).
+    pub map_endpoints: MapEndpoints,
+    /// >= 1 req/s rate limiter for outbound Photon place searches.
+    pub photon_throttle: Arc<PhotonThrottle>,
+    /// Shared HTTP client reused across map searches and downloads.
+    map_http: Mutex<Option<reqwest::Client>>,
+    /// Cached `packs.json` list for fast `av-map://` tile lookups; cleared on write/delete.
+    map_packs: Mutex<Option<Vec<MapPack>>>,
+    /// Cancellation flag of the single active offline map pack download, if any.
+    map_download: Arc<Mutex<Option<Arc<AtomicBool>>>>,
     sessions: Mutex<Sessions>,
     hash_cache: Mutex<HashCache>,
     pending_update: Mutex<Option<Update>>,
@@ -135,6 +150,11 @@ impl AppState {
             guard: Arc::default(),
             watch_queue: Arc::default(),
             watch_mount_delay: DEFAULT_MOUNT_DELAY,
+            map_endpoints: MapEndpoints::default(),
+            photon_throttle: Arc::new(PhotonThrottle::default()),
+            map_http: Mutex::default(),
+            map_packs: Mutex::default(),
+            map_download: Arc::default(),
             sessions: Mutex::default(),
             hash_cache: Mutex::default(),
             pending_update: Mutex::default(),
@@ -225,6 +245,149 @@ impl AppState {
         self.pending_update
             .lock()
             .map_err(|_| CommandError::internal())
+    }
+
+    /// Acquires the update guard and single-download slot for a new offline map download.
+    ///
+    /// # Errors
+    /// `update_pending` when an update is queued; `invalid_input` when another download runs.
+    pub fn begin_map_download(&self) -> Result<MapDownloadSlot, CommandError> {
+        let work = self.guard.start_work()?;
+        let mut active = self
+            .map_download
+            .lock()
+            .map_err(|_| CommandError::internal())?;
+        if active.is_some() {
+            return Err(Error::InvalidInput(
+                "Another offline map download is already running. Cancel it or wait for it to finish."
+                    .into(),
+            )
+            .into());
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        *active = Some(Arc::clone(&cancel));
+        Ok(MapDownloadSlot {
+            cancel,
+            slot: Arc::clone(&self.map_download),
+            _work: work,
+        })
+    }
+
+    /// Signals the active offline map download to stop. Returns `true` when one was running.
+    ///
+    /// # Errors
+    /// `internal` on a poisoned lock.
+    pub fn cancel_map_download(&self) -> Result<bool, CommandError> {
+        let active = self
+            .map_download
+            .lock()
+            .map_err(|_| CommandError::internal())?;
+        if let Some(flag) = active.as_ref() {
+            flag.store(true, Ordering::Relaxed);
+            Ok(true)
+        } else {
+            Ok(false)
+        }
+    }
+
+    /// True while an offline map pack download is running.
+    ///
+    /// # Errors
+    /// `internal` on a poisoned lock.
+    pub fn map_download_active(&self) -> Result<bool, CommandError> {
+        let active = self
+            .map_download
+            .lock()
+            .map_err(|_| CommandError::internal())?;
+        Ok(active.is_some())
+    }
+
+    /// Returns the shared HTTP client for offline map requests, creating it lazily once.
+    ///
+    /// # Errors
+    /// `network` if TLS setup fails; `internal` on a poisoned lock.
+    pub fn map_http_client(&self) -> Result<reqwest::Client, CommandError> {
+        let mut slot = self.map_http.lock().map_err(|_| CommandError::internal())?;
+        if let Some(client) = slot.as_ref() {
+            return Ok(client.clone());
+        }
+        let client = build_http_client()?;
+        *slot = Some(client.clone());
+        Ok(client)
+    }
+
+    /// Returns the cached saved map packs list, loading `packs.json` on first access.
+    ///
+    /// # Errors
+    /// `io`, `json` or `internal`.
+    pub fn cached_map_packs(&self) -> Result<Vec<MapPack>, CommandError> {
+        {
+            let guard = self
+                .map_packs
+                .lock()
+                .map_err(|_| CommandError::internal())?;
+            if let Some(packs) = guard.as_ref() {
+                return Ok(packs.clone());
+            }
+        }
+        let loaded = load_packs(&self.paths)?;
+        let mut guard = self
+            .map_packs
+            .lock()
+            .map_err(|_| CommandError::internal())?;
+        *guard = Some(loaded.clone());
+        Ok(loaded)
+    }
+
+    /// Updates or clears the cached saved map packs list after a download or delete.
+    pub fn set_cached_map_packs(&self, packs: Option<Vec<MapPack>>) {
+        if let Ok(mut guard) = self.map_packs.lock() {
+            *guard = packs;
+        }
+    }
+
+    /// Fast in-memory check for whether any cached pack could contain tile `(z, x, y)`.
+    ///
+    /// # Errors
+    /// `io`, `json` or `internal`.
+    pub fn map_packs_cover(
+        &self,
+        z: u8,
+        x: u32,
+        y: u32,
+    ) -> Result<Option<Vec<MapPack>>, CommandError> {
+        if z > 22 || x >= (1_u32 << z) || y >= (1_u32 << z) {
+            return Ok(None);
+        }
+        let packs = self.cached_map_packs()?;
+        let coord = TileCoord { z, x, y };
+        if packs.iter().any(|p| pack_may_hold_tile(p, coord)) {
+            Ok(Some(packs))
+        } else {
+            Ok(None)
+        }
+    }
+}
+
+/// RAII handle for the single active offline map download; releases the slot and update
+/// guard token automatically on finish, error or cancellation.
+pub struct MapDownloadSlot {
+    cancel: Arc<AtomicBool>,
+    slot: Arc<Mutex<Option<Arc<AtomicBool>>>>,
+    _work: Work,
+}
+
+impl MapDownloadSlot {
+    pub fn cancel_flag(&self) -> &AtomicBool {
+        &self.cancel
+    }
+}
+
+impl Drop for MapDownloadSlot {
+    fn drop(&mut self) {
+        if let Ok(mut active) = self.slot.lock() {
+            *active = None;
+        }
     }
 }
 

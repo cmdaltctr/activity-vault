@@ -3,9 +3,10 @@
 // by hand in the real app.
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerSource from 'maplibre-gl/dist/maplibre-gl-worker.mjs?raw';
-import { type GeoJSONSource, MapLibreMap, setWorkerUrl } from 'maplibre-gl';
+import { type GeoJSONSource, MapLibreMap, addProtocol, setWorkerUrl } from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
 
+import { getOfflineMapStyle, readOfflineMapAsset, readOfflineMapTile } from '../../../ipc/maps';
 import { resolveColour, sportColour } from '../../../shared/lib/tokens';
 import {
   type Appearance,
@@ -21,6 +22,11 @@ import {
   routeSources,
 } from '../lib/map-layers';
 import {
+  OFFLINE_MAP_PROTOCOL,
+  createOfflineMapProtocol,
+  resolveMapStyle,
+} from '../lib/offline-map';
+import {
   blankStyle,
   boundsOf,
   cursorPoint,
@@ -33,6 +39,15 @@ import {
 // that file, and the CSP allows workers only from `blob:` (design D8), so the worker
 // source is bundled and handed to MapLibre as a blob URL.
 setWorkerUrl(URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' })));
+
+// Offline-first `av-map://` protocol backed by Tauri binary IPC (design D5, ADR-013).
+addProtocol(
+  OFFLINE_MAP_PROTOCOL,
+  createOfflineMapProtocol({
+    readTile: readOfflineMapTile,
+    readAsset: readOfflineMapAsset,
+  }),
+);
 
 const STYLES: Record<Appearance, string> = {
   light: 'https://tiles.openfreemap.org/styles/positron',
@@ -68,9 +83,11 @@ interface RouteMapProps {
   positions: Positions;
   sportKey: string;
   cursor: CursorChannel;
+  /** Changes when saved offline map packs change so the map reloads local tiles. */
+  packsKey?: string;
 }
 
-export function RouteMap({ coords, positions, sportKey, cursor }: RouteMapProps) {
+export function RouteMap({ coords, positions, sportKey, cursor, packsKey = '' }: RouteMapProps) {
   const container = useRef<HTMLDivElement>(null);
   const appAppearance = useAppearance();
   const mapAppearance = useResolvedMapStyle();
@@ -81,34 +98,44 @@ export function RouteMap({ coords, positions, sportKey, cursor }: RouteMapProps)
     if (element === null || bounds === null) return;
     // Read on each appearance or map-style change, so markers and route stay crisp.
     const colours = mapColours(sportKey, mapAppearance);
-    const map = new MapLibreMap({
-      container: element,
-      style: STYLES[mapAppearance],
-      bounds,
-      fitBoundsOptions: { padding: 32, maxZoom: 16 },
+    let cancelled = false;
+    let map: MapLibreMap | null = null;
+    let unsubscribe: (() => void) | null = null;
+
+    void resolveMapStyle(mapAppearance, getOfflineMapStyle, STYLES[mapAppearance]).then((style) => {
+      if (cancelled) return;
+      const instance = new MapLibreMap({
+        container: element,
+        style,
+        bounds,
+        fitBoundsOptions: { padding: 32, maxZoom: 16 },
+      });
+      map = instance;
+      let styleSettled = false;
+      instance.on('style.load', () => {
+        styleSettled = true;
+        addRoute(instance, coords, colours);
+      });
+      // An error before the style loads means the style itself failed (offline, server
+      // down): switch to the blank style, and the route draws on it. A later tile error
+      // leaves the loaded style in place.
+      instance.on('error', () => {
+        if (styleSettled) return;
+        styleSettled = true;
+        instance.setStyle(blankStyle(colours.background), { diff: false });
+      });
+      unsubscribe = cursor.subscribe((index) => {
+        const source = instance.getSource<GeoJSONSource>(CURSOR_SOURCE);
+        void source?.setData(cursorPoint(positionAt(positions, index)));
+      });
     });
-    let styleSettled = false;
-    map.on('style.load', () => {
-      styleSettled = true;
-      addRoute(map, coords, colours);
-    });
-    // An error before the style loads means the style itself failed (offline, server
-    // down): switch to the blank style, and the route draws on it. A later tile error
-    // leaves the loaded style in place.
-    map.on('error', () => {
-      if (styleSettled) return;
-      styleSettled = true;
-      map.setStyle(blankStyle(colours.background), { diff: false });
-    });
-    const unsubscribe = cursor.subscribe((index) => {
-      const source = map.getSource<GeoJSONSource>(CURSOR_SOURCE);
-      void source?.setData(cursorPoint(positionAt(positions, index)));
-    });
+
     return () => {
-      unsubscribe();
-      map.remove();
+      cancelled = true;
+      unsubscribe?.();
+      map?.remove();
     };
-  }, [coords, positions, sportKey, cursor, mapAppearance, appAppearance]);
+  }, [coords, positions, sportKey, cursor, mapAppearance, appAppearance, packsKey]);
 
   // The one plain element allowed here (AGENTS.md section 10): sized by its Astryx parent.
   return (

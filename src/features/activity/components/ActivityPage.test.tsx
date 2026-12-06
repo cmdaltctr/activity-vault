@@ -4,9 +4,11 @@ import type uPlot from 'uplot';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import type { ActivityDetail } from '../../../ipc/bindings/ActivityDetail';
+import type { MapPack } from '../../../ipc/bindings/MapPack';
 import type { Series } from '../../../ipc/bindings/Series';
 import { throwValue } from '../../../ipc/test-helpers';
 import { render, settle } from '../../../test/render';
+import { resetMapDownloadStore } from '../../settings/lib/map-download-store';
 import { ActivityPage } from './ActivityPage';
 
 // jsdom has no WebGL or canvas, so the two thin mounts are replaced by markers that show
@@ -25,6 +27,13 @@ vi.mock('./UPlotChart', () => ({
 }));
 
 beforeEach(() => {
+  resetMapDownloadStore();
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open');
+  };
   vi.stubGlobal('matchMedia', (query: string) => ({
     media: query,
     matches: false,
@@ -75,13 +84,38 @@ const series: Series = {
   lon: [0.01, 0.02, 0.03],
 };
 
-function serve(reply: { detail?: ActivityDetail; series?: Series; fail?: string }) {
+function serve(reply: {
+  detail?: ActivityDetail;
+  series?: Series;
+  packs?: MapPack[];
+  fail?: string;
+}) {
   const sent: [string, unknown][] = [];
+  let packs = reply.packs ?? [];
   mockIPC((cmd, payload) => {
     sent.push([cmd, payload]);
     if (reply.fail === cmd) throwValue({ kind: 'not_found', message: 'That activity is gone.' });
     if (cmd === 'get_activity') return reply.detail ?? detail;
     if (cmd === 'get_activity_series') return reply.series ?? series;
+    if (cmd === 'list_map_packs') return packs;
+    if (cmd === 'download_map_pack') {
+      const arg = payload as { name: string; bbox: MapPack['bbox'] };
+      const saved: MapPack = {
+        id: '11111111-1111-4111-8111-111111111111',
+        name: arg.name,
+        region: null,
+        country: null,
+        bbox: arg.bbox,
+        minZoom: 0,
+        maxZoom: 14,
+        tileCount: 120,
+        sizeBytes: 3_000_000,
+        createdAtUtc: 1_765_000_000,
+        planetVersion: '20261122_124456_pt',
+      };
+      packs = [saved];
+      return saved;
+    }
     throw new Error(`unexpected command ${cmd}`);
   });
   return sent;
@@ -91,6 +125,7 @@ async function open(onBack: () => void = () => undefined) {
   const { container } = await render(
     <ActivityPage profileId="p1" activityId={7} onBack={onBack} />,
   );
+  await settle();
   await settle();
   return container;
 }
@@ -206,5 +241,52 @@ test('shows "Send course to watch" when GPS points exist and hides it without GP
   const withoutGps = await open();
   expect([...withoutGps.querySelectorAll('button')].map((b) => b.textContent)).not.toContain(
     'Send course to watch',
+  );
+});
+
+test('offers "Download map for this area" only when uncovered and never calls remote search', async () => {
+  const sent = serve({ packs: [] });
+  const page = await open();
+  const trigger = [...page.querySelectorAll('button')].find(
+    (b) => b.textContent === 'Download map for this area',
+  );
+  expect(trigger).toBeDefined();
+
+  act(() => {
+    trigger?.click();
+  });
+  await settle();
+  expect(document.body.textContent).toContain('Download map for this area');
+  expect(document.body.textContent).toContain('never sent to any search service');
+
+  const downloadBtn = [...document.body.querySelectorAll('button')].find(
+    (b) => b.textContent === 'Download map',
+  );
+  act(() => {
+    downloadBtn?.click();
+  });
+  await settle();
+
+  expect(sent.some(([cmd]) => cmd === 'download_map_pack')).toBe(true);
+  expect(sent.some(([cmd]) => cmd === 'search_map_places')).toBe(false);
+
+  // When a saved pack already covers the route, the shortcut button is hidden.
+  const coveringPack: MapPack = {
+    id: '22222222-2222-4222-8222-222222222222',
+    name: 'Local area',
+    region: null,
+    country: null,
+    bbox: { minLon: 0, minLat: 0, maxLon: 1, maxLat: 1 },
+    minZoom: 0,
+    maxZoom: 14,
+    tileCount: 50,
+    sizeBytes: 2_000_000,
+    createdAtUtc: 1_765_000_000,
+    planetVersion: '20261122_124456_pt',
+  };
+  serve({ packs: [coveringPack] });
+  const coveredPage = await open();
+  expect([...coveredPage.querySelectorAll('button')].map((b) => b.textContent)).not.toContain(
+    'Download map for this area',
   );
 });

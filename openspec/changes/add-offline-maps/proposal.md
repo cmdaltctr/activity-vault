@@ -26,7 +26,7 @@ None. (Builds on `activity-detail` and `app-updates` without altering their exis
 
 ## Impact
 
-- New ADR-012 for offline map pack format, extraction and local delivery (`docs/adr/`).
+- New ADR-013 for offline map pack format, extraction and local delivery (`docs/adr/`; originally drafted as ADR-012 before iCloud Drive sync took ADR-012).
 - New shared `crates/vault-core/src/maps/` module using existing workspace crates (`flate2`, `rusqlite`, `rustix`, `serde_json`, `uuid`). `reqwest` (`0.13.5`, already in `Cargo.lock` via `tauri-plugin-updater`) becomes a direct dependency of `src-tauri` for Rust-side HTTP calls.
 - New shared folder `~/Library/Application Support/dev.activityvault.desktop/maps/` holding `packs.json`, `packs/<uuid>.mbtiles` and `assets/` (styles, sprites and fonts), outside per-profile databases so all profiles share downloaded maps and app updates preserve them.
 - New Tauri commands and `ts-rs` bindings in `src/ipc/maps.ts` and `docs/api/ipc.md`.
