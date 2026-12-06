@@ -53,14 +53,14 @@ Rust  choose + scan source -> candidate .fit paths (zip: safe extract to a temp 
 Rust  read + SHA-256       -> skip if hash is already in `files` (any status) ("duplicate file")
 UI    decode bytes          -> src/shared/lib/fit; not an activity -> record hash as not_activity
 UI    normalise             -> ParsedActivity (SI units, degrees, Unix seconds, offset)
-Rust  save_activity         -> (serial, time_created) exists -> record hash as duplicate_activity
-                            -> re-read source, check hash matches
+Rust  save_activity         -> check the source bytes still hash to the scanned hash (else refuse)
+                            -> (serial, time_created) exists -> record hash as duplicate_activity
                             -> write archive/<sha[0..2]>/<sha>.fit.tmp, fsync, re-hash, rename
                             -> one transaction: activity, laps, streams, files row (imported)
 ```
 
 - Parsing runs in the UI because Garmin's official SDK is JavaScript (ADR-003). Only parsed, normalised data goes back to Rust, never the bytes. The decoder and normaliser live in `src/shared/lib/fit/`, so import and rebuild (D13) share them.
-- **Archive before insert.** The archive copy is written and verified before any parsed data is stored, as the spec requires. If the insert fails after the copy, the archived file stays. It is valid, and a re-import or rebuild picks it up. The archive path depends only on the hash, so a repeat copy is harmless and needs nothing from the parsed data.
+- **Archive before insert.** The archive copy is written and verified before any parsed data is stored, as the spec requires. If the insert fails after the copy, the archived file stays. It is valid, and a re-import or rebuild picks it up. The archive path depends only on the hash, so a repeat copy is harmless and needs nothing from the parsed data. The hash check comes before the duplicate-activity check, so a file that changed after the scan is never recorded under a hash it does not match. If a file already at the archive path fails its own hash (disk damage), it is replaced with the verified copy. A copy that matches its hash is never rewritten.
 - **Seen files.** Files skipped as `not_activity`, `duplicate_activity` or `damaged` are recorded in `files` with that status and no archive copy. Without this, the watch check would count them as new forever and never say "Up to date". Only `imported` files are archived.
 - **Zip safety:**
   - Zips, including nested zips, are extracted to `~/Library/Caches/dev.activityvault.desktop/import-<uuid>/` and then treated as a folder.
@@ -116,7 +116,7 @@ Rust  save_activity         -> (serial, time_created) exists -> record hash as d
 
 ### D6. Profiles
 
-- `profiles.json` lists `{id, name, colour, time_zone, agent_access, watches: [{unit_id, model}]}`. `time_zone` defaults to the Mac's zone when the profile is created.
+- `profiles.json` lists `{id, name, colour, timeZone, agentAccess, watches: [{unitId, model}]}` (camelCase, like the IPC types). `timeZone` defaults to the Mac's zone when the profile is created.
 - The watch-to-profile link lives in `profiles.json`, so the picker can suggest a profile without opening a database.
 - Names are trimmed. They must be unique ignoring case, for both create and rename.
 - **Delete:** close the profile's connection first if it is open, then move the profile folder to the Bin with the `trash` crate.
@@ -184,7 +184,7 @@ Rust  save_activity         -> (serial, time_created) exists -> record hash as d
   - Then `PRAGMA query_only = ON` and `PRAGMA busy_timeout = 5000`.
   - Then a `PRAGMA user_version` check, before the authorizer goes in (the authorizer denies `PRAGMA`).
   - WAL mode lets it read while the app imports.
-- **Access level.** It lives in `profiles.json` (`agent_access: off | stats | stats_routes`). It is read on every tool call, so a change in the app applies at once.
+- **Access level.** It lives in `profiles.json` (`agentAccess: off | stats | stats_routes`). It is read on every tool call, so a change in the app applies at once.
 - **Authorizer.** Every MCP connection installs an allowlist authorizer (rusqlite feature `hooks`):
   - It allows `SELECT`, reads of `activities`, `laps` and `devices`, and plain SQL functions. `files` is not allowed: source file names from a Garmin Connect export can hold account names, and agents gain nothing from them (AGENTS.md section 7).
   - For the SQL tool, it allows reads of `streams` only at `stats_routes`: the stored blob holds positions, and arbitrary SQL could return it.

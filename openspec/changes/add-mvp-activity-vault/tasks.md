@@ -77,7 +77,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 ## 4. Core: profiles and storage (vault-core)
 
 - [x] 4.1 Test-first: `paths.rs` resolves the data folder from the bundle-ID constant, plus a test that the constant matches `tauri.conf.json`. Verify: `cargo test`
-- [ ] 4.2 Test-first: `profiles.json`.
+- [x] 4.2 Test-first: `profiles.json`.
   - Atomic load and save, create, rename.
   - Trimmed names that are unique ignoring case, on both create and rename.
   - UUID folders.
@@ -86,14 +86,14 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
   Verify: `cargo test`, then the mutation check
 
-- [ ] 4.3 Test-first: watch ownership (link, look up by unit ID, move only with a confirm flag). Verify: `cargo test`, then the mutation check
+- [x] 4.3 Test-first: watch ownership (link, look up by unit ID, move only with a confirm flag). Verify: `cargo test`, then the mutation check
 - [x] 4.4 Test-first: per-profile schema and open.
   - `user_version`, a WAL pragma, `NOT NULL` duplicate key, `files.status`.
   - The MCP open: read-write without create, `query_only`, `busy_timeout`.
 
   Verify: `cargo test` that the tables exist, an MCP connection refuses a write, an MCP open works on a closed WAL database with no `-shm`, and a version mismatch returns a typed error
 
-- [ ] 4.5 Commands and typed `src/ipc/` wrappers for profiles; update `docs/api/ipc.md`. Verify: a Vitest test with `mockIPC`
+- [ ] 4.5 Commands and typed `src/ipc/` wrappers for profiles; update `docs/api/ipc.md`. The delete command closes the open connection before it calls `ProfileStore::delete`. Verify: a Vitest test with `mockIPC`
 
 ## 5. Core: import pipeline
 
@@ -105,13 +105,13 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
   Verify: `cargo test` on fixtures including the malicious zips, then the mutation check
 
-- [ ] 5.2 Test-first: SHA-256, the seen-file check (any status) and the archive write.
+- [x] 5.2 Test-first: SHA-256, the seen-file check (any status) and the archive write.
   - The archive path is `archive/<sha[0..2]>/<sha>.fit`.
   - Write `.tmp`, fsync, re-hash, rename. No partial file is left on failure.
 
   Verify: `cargo test`, then the mutation check
 
-- [ ] 5.3 Test-first: the TS decoder and normaliser in `src/shared/lib/fit/`.
+- [x] 5.3 Test-first: the TS decoder and normaliser in `src/shared/lib/fit/`.
   - Semicircles and SI units.
   - FIT-epoch `localTimestamp` converted to Unix seconds.
   - Offset rounded to 15 minutes; the profile time-zone fallback is flagged.
@@ -122,7 +122,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
   Verify: Vitest on fixtures, then StrykerJS on the normaliser
 
-- [ ] 5.4 Test-first: `save_activity`.
+- [x] 5.4 Test-first: `save_activity`.
   - The duplicate-activity rule, including a missing serial.
   - `not_activity`, `duplicate_activity` and `damaged` hashes are recorded without an archive copy.
   - One transaction. Rows are written only after the archive is confirmed.
@@ -151,10 +151,10 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
 ## 6. Core: queries
 
-- [ ] 6.1 Test-first: `list_activities` with sport, year and date-range filters, newest first. Verify: `cargo test`
-- [ ] 6.2 Test-first: `get_activity` and `get_series` (decompress, thin to N points keeping min and max, drop positions on request). Verify: `cargo test`, then the mutation check
-- [ ] 6.3 Test-first: totals per sport by local time for a month, a year or any date range (including the 00:30 UTC+8 case), and monthly distance per sport. Run under two `TZ` values. Verify: `cargo test`, then the mutation check
-- [ ] 6.4 Test that the totals equal the sum of the filtered list. Verify: it passes
+- [x] 6.1 Test-first: `list_activities` with sport, year and date-range filters, newest first. Verify: `cargo test`
+- [x] 6.2 Test-first: `get_activity` and `get_series` (decompress, thin to N points keeping min and max, drop positions on request). Verify: `cargo test`, then the mutation check
+- [x] 6.3 Test-first: totals per sport by local time for a month, a year or any date range (including the 00:30 UTC+8 case), and monthly distance per sport. Run under two `TZ` values. Verify: `cargo test`, then the mutation check
+- [x] 6.4 Test that the totals equal the sum of the filtered list. Verify: it passes
 - [ ] 6.5 Commands and `src/ipc/` wrappers for queries; update `docs/api/ipc.md`. Verify: Vitest with `mockIPC`
 
 ## 7. Profile picker and shell UI
