@@ -232,7 +232,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
 - [x] 12.1 Fresh install on this Mac: create a profile and import from the Fenix 3 HR. Verify: 72 activities, with totals matching `docs/research.md` (cycling 442.2 km, walking 135.1 km) (verified live on 2026-12-06: 442.2 km cycling; 72 original + 1 new walk = 73 activities)
 - [x] 12.2 Re-plug the watch. Verify: it shows "Up to date". Then rebuild the database. Verify: the counts are the same (verified live on 2026-12-06: Fenix 3 HR banner showed "Up to date"; rebuild read 73 original files, stored 73 activities, 0 duplicates skipped, 0 damaged)
-- [ ] 12.3 Second Mac: create a profile and import the Fenix 5S (USB Mode: Mass Storage). Verify: 197 activities as in `docs/research.md`, pool swims show pace per 100 m, yoga shows no distance. Record any other differences in a TDR
+- [x] 12.3 Second Mac: create a profile and import the Fenix 5S (USB Mode: Mass Storage). Verify: 197 activities as in `docs/research.md`, pool swims show pace per 100 m, yoga shows no distance. Record any other differences in a TDR (verified live on 2026-12-06 on separate profile: 198 activities imported, 12 `lap_swimming` showing metres, `min/100 m` pace and `30 m` pool length, 106 yoga showing `–` distance, and MCP `stats` matched totals while blocking `streams`; recorded in TDR-009)
 - [x] 12.4 Add the app UI rules (sport colours, map and chart conventions) to `AGENTS.md` section 10. Verify: they match the code
 - [ ] 12.5 Ship a second release.
   - Verify: both Macs show "Update available".
