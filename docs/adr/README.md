@@ -18,6 +18,7 @@ For findings, workarounds and quirks, see the [TDR index](../tdr/README.md).
 | [008](./008-stdio-mcp-mode.md)                        | Read-only MCP server in a stdio `--mcp` mode                      | 2026-12-05 | Accepted |
 | [009](./009-github-releases-updater.md)               | GitHub Releases updater with a tag-only semantic-release          | 2026-12-05 | Accepted |
 | [010](./010-ui-driven-import-and-rebuild-sessions.md) | UI-driven import and rebuild sessions, restart through Tauri core | 2026-12-06 | Accepted |
+| [011](./011-watch-writes-only-through-newfiles.md)    | Watch writes go only through GARMIN/NEWFILES                      | 2026-12-06 | Accepted |
 
 ## How to add an ADR
 

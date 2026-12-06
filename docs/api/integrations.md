@@ -8,7 +8,7 @@ The app makes only two kinds of network call: map tiles and styles (OpenFreeMap)
 
 | System                                                            | Direction                        | Network           |
 | ----------------------------------------------------------------- | -------------------------------- | ----------------- |
-| [Garmin watch (USB mass storage)](#garmin-watch-usb-mass-storage) | Read only (MVP)                  | No                |
+| [Garmin watch (USB mass storage)](#garmin-watch-usb-mass-storage) | Read and write (`NEWFILES` only) | No                |
 | [FIT SDK](#fit-sdk)                                               | Library in the UI                | No                |
 | [OpenFreeMap](#openfreemap)                                       | Read                             | Yes               |
 | [Garmin Connect export](#garmin-connect-export)                   | Read a user-chosen folder or zip | No                |
@@ -32,7 +32,11 @@ The app makes only two kinds of network call: map tiles and styles (OpenFreeMap)
   - Just after mounting, the watch can still rewrite system files (seen: `EDM/HASH.BIN` on the Fenix 5S). Activity files do not change.
   - `cp -p` from the volume prints harmless `chflags` warnings. The app copies bytes itself. See [TDR-001](../tdr/001-fat-chflags-warning-on-copy.md).
   - Watch removed during import: UNVERIFIED. Each file is its own transaction and the archive copy is verified, so a partial import keeps what was saved.
-- **Rules:** the app opens watch files for reading only. It never deletes or renames anything on a watch.
+- **Rules and explicit writes ([ADR-011](../adr/011-watch-writes-only-through-newfiles.md)):**
+  - Detection and imports never create, modify, rename, or delete any watch file.
+  - Full watch snapshots wait 10 seconds after mount before copying `GARMIN/`, verify checksums against a `SHA256SUMS` manifest, and re-copy a changed file once (without modifying the watch).
+  - Explicit user actions (system restore from a verified same-model snapshot, experimental activity restore, course transfer, workout transfer) write only into flat `GARMIN/NEWFILES` (created if missing, matched ignoring case) via `vault-core`'s single `write_to_newfiles` function.
+  - Writes never overwrite, rename, delete, follow symlinks, or create sub-folders, and require free space for the whole batch plus 2 MB before writing any byte. System restore stops if a file of the same name is already waiting in `NEWFILES`; courses, workouts, and restored activities receive fresh 8-character `[A-Z0-9]{8}.FIT` names.
 
 ## FIT SDK
 

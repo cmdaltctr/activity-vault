@@ -22,7 +22,7 @@ Status (2026-12-05): planning done. Changes `add-mvp-activity-vault` (build firs
 1. **Original files are the source of truth.** Archive and verify the original `.FIT` before storing any parsed data. Never change it. Every database can be rebuilt from the archive.
 2. **Idempotent import.** The same file or activity imported twice adds nothing.
 3. **Local first.** Network calls: map tiles (OpenFreeMap) and update checks (GitHub Releases). Data leaves the Mac only through MCP agent access, opt-in per profile (section 7).
-4. **Watch is read-only by default.** The app writes to a watch only through an explicit user action, and only into `GARMIN/NEWFILES` (change 2).
+4. **Watch is read-only by default.** The app writes to a watch only through explicit user actions, and only via `vault-core`'s single `write_to_newfiles` function into flat `GARMIN/NEWFILES` (ADR-011).
 5. **Free.** No paid key, API or account.
 6. **Simple.** Boring tools, few dependencies, small files.
 7. **No shortcuts, no over-engineering.** Implement each task fully and correctly: no stubs, skipped checks or "fix later" hacks. Do not over-engineer a simple task: build only what the task needs.
@@ -79,7 +79,7 @@ src-tauri/
 src/
   main.tsx  app/              # App, providers, view state, navigation
   ipc/                        # the ONLY place that imports @tauri-apps/*; bindings/ is generated
-  features/<feature>/         # profiles, import, activities, activity, totals, settings, updates
+  features/<feature>/         # profiles, import, activities, activity, totals, settings, updates, watch, transfer
     components/  hooks/  lib/   # tests sit next to the file: *.test.ts(x)
   shared/{ui,lib}/            # lib/fit (decode + normalise), units, dates, sports, tokens
   test/setup.ts               # mockIPC
@@ -106,7 +106,7 @@ docs/{research.md,api/,adr/,tdr/}
 - Open MCP connections as section 4 says: `query_only`, allowlist authorizer, and a new connection for each call.
 - Keep capabilities and the CSP minimal: OpenFreeMap tiles and styles, `blob:` workers and images, and IPC. Record the tested CSP in `docs/api/integrations.md`.
 - Use typed wrappers in `src/ipc/`.
-- Write atomically: `.tmp`, fsync, rename. A watch write is the one exception (change 2).
+- Write atomically: `.tmp`, fsync, rename. Watch writes to `GARMIN/NEWFILES` are the one exception: `write_to_newfiles` creates new files with `create_new(true)` + `sync_all()` without `.tmp` renames on FAT and checks batch size + 2 MB free space first (ADR-011).
 - Use only synthetic fixtures in tests and docs.
 
 **Don't**
@@ -248,5 +248,10 @@ Write the record in the same PR as the code. Link it from the OpenSpec design or
   - Do not lint, format or patch dependencies or generated files (`node_modules/`, `target/`, `src/ipc/bindings/`). Keep them in the tools' ignore lists.
   - Do not silence a check to pass it. An `eslint-disable` or `#[allow(...)]` needs a one-line reason, on a single line, never for a whole file.
   - A warning that comes from a dependency is not ours to fix. Note it in the PR, and upgrade the dependency only if the task needs it.
+- Recurring project guards:
+  - Workspace `unsafe_code = "forbid"` prohibits raw `libc` calls; use safe wrappers already in `Cargo.lock` (such as `rustix::fs::statvfs`).
+  - Canvas colour reads (`resolveColour` in `src/shared/lib/tokens.ts`) must re-run whenever `Theme` mode or map style changes. Astryx `<Theme mode>` updates `data-theme` in a layout effect before child `useEffect` hooks run.
+  - Local `npm run tauri build` checks without `TAURI_SIGNING_PRIVATE_KEY` must pass `--config '{"bundle":{"createUpdaterArtifacts":false}}'` (TDR-004); never read updater secrets in agent turns.
+  - CI `release.yml` installs `semantic-release` outside `package.json` under `RUNNER_TEMP`; keep `NODE_PATH` set on that step so plugin resolution stays deterministic.
 - British English in docs, comments and commits. Plain words, short sentences.
 - Before you say a task is done: `npm run check` passes, `docs/api/` is updated, and an ADR or TDR is written where a decision was made.
