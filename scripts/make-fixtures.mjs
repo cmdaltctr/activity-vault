@@ -193,7 +193,7 @@ function buildAll() {
       'settings file (not an activity)',
     ],
     'ride-10k.fit': [ride10k(), 'ride, 10,000 records, GPS + HR + altitude, 4 laps, UTC+8'],
-    'run-utc0-midnight.fit': [runLocalMidnight(), 'run at 00:30 local on 2019-02-01, UTC+8'],
+    'run-utc8-local-midnight.fit': [runLocalMidnight(), 'run at 00:30 local on 2019-02-01, UTC+8'],
   };
   const walkBytes = fit['walk-gps-hr.fit'][0];
   const yogaBytes = fit['yoga.fit'][0];
