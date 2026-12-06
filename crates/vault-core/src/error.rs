@@ -48,6 +48,23 @@ pub enum Error {
         owner: uuid::Uuid,
     },
 
+    /// macOS refused to let the app read a watch volume (spec "Watch access denied").
+    #[error(
+        "Activity Vault was not allowed to read the watch. Allow \"Removable Volumes\" for \
+         Activity Vault in System Settings > Privacy & Security, then plug the watch in again."
+    )]
+    VolumeAccessDenied,
+
+    /// An MCP tool named a profile whose agent access is off, or that does not exist
+    /// (spec agent-access "Profile set to Off"). One error for both, so an agent cannot tell
+    /// a hidden profile from a missing one.
+    #[error("profile not available")]
+    ProfileNotAvailable,
+
+    /// An MCP tool asked for positions in a "Stats only" profile (spec "Positions blocked").
+    #[error("Positions are not shared for this profile.")]
+    PositionsNotShared,
+
     /// `HOME` is missing, empty or not an absolute folder, so the data folder is unknown.
     #[error("The HOME folder is not set, so Activity Vault cannot find its data folder.")]
     HomeNotSet,
@@ -65,7 +82,30 @@ impl Error {
             Self::InvalidInput(_) => "invalid_input",
             Self::NotFound(_) => "not_found",
             Self::WatchOwned { .. } => "watch_owned",
+            Self::VolumeAccessDenied => "volume_access_denied",
+            Self::ProfileNotAvailable => "profile_not_available",
+            Self::PositionsNotShared => "positions_not_shared",
             Self::HomeNotSet => "home_not_set",
+        }
+    }
+}
+
+/// The error as the UI receives it: `{ kind, message }`. Tauri commands return it, and the
+/// UI matches on `kind`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct ErrorPayload {
+    /// [`Error::kind`].
+    pub kind: String,
+    /// The `Display` text of the error.
+    pub message: String,
+}
+
+impl From<&Error> for ErrorPayload {
+    fn from(error: &Error) -> Self {
+        Self {
+            kind: error.kind().to_owned(),
+            message: error.to_string(),
         }
     }
 }
@@ -99,6 +139,9 @@ mod tests {
                 },
                 "watch_owned",
             ),
+            (Error::VolumeAccessDenied, "volume_access_denied"),
+            (Error::ProfileNotAvailable, "profile_not_available"),
+            (Error::PositionsNotShared, "positions_not_shared"),
             (Error::HomeNotSet, "home_not_set"),
         ];
         for (error, kind) in cases {
@@ -117,5 +160,35 @@ mod tests {
         assert!(message.contains("Open Activity Vault and rebuild this profile's database"));
         assert!(message.contains("format 7"));
         assert!(message.contains("format 1"));
+    }
+
+    #[test]
+    fn access_messages_use_the_spec_wording() {
+        // Spec agent-access: "profile not available" and "Positions are not shared for this profile."
+        assert!(
+            Error::ProfileNotAvailable
+                .to_string()
+                .contains("profile not available")
+        );
+        assert_eq!(
+            Error::PositionsNotShared.to_string(),
+            "Positions are not shared for this profile."
+        );
+        // Spec activity-import "Watch access denied".
+        let denied = Error::VolumeAccessDenied.to_string();
+        assert!(denied.contains("Removable Volumes"));
+        assert!(denied.contains("System Settings > Privacy & Security"));
+    }
+
+    #[test]
+    fn payload_carries_kind_and_message_as_camel_case_json() {
+        let payload = ErrorPayload::from(&Error::PositionsNotShared);
+        let json = serde_json::to_value(&payload).unwrap();
+        assert_eq!(json["kind"], "positions_not_shared");
+        assert_eq!(
+            json["message"],
+            "Positions are not shared for this profile."
+        );
+        assert_eq!(json.as_object().unwrap().len(), 2);
     }
 }

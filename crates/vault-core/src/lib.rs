@@ -16,5 +16,8 @@ pub mod import;
 pub mod paths;
 pub mod profiles;
 pub mod queries;
+pub mod watch;
 
-pub use error::{Error, Result};
+pub use error::{Error, ErrorPayload, Result};
+/// Profile and activity IDs. Re-exported so adapters need no direct `uuid` dependency.
+pub use uuid::Uuid;
