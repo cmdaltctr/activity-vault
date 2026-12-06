@@ -20,9 +20,10 @@ The app binary runs an MCP server over stdio when started with `--mcp`.
 - **A new connection for each tool call:**
   1. Open with `SQLITE_OPEN_READ_WRITE` and without `SQLITE_OPEN_CREATE`.
   2. Set `PRAGMA query_only = ON` and `PRAGMA busy_timeout = 5000`.
-  3. Install the allowlist authorizer (rusqlite `hooks`).
+  3. Check `PRAGMA user_version` (before the authorizer, which denies `PRAGMA`).
+  4. Install the allowlist authorizer (rusqlite `hooks`).
 - **Why not a read-only open:** a reader of a WAL database must use the `-shm` file. When the app closed cleanly, `-shm` is gone, and a read-only connection cannot create it, so the open fails. A read-write open can create `-shm`; `query_only` and the authorizer then stop all writes.
-- **Authorizer:** allows `SELECT`, reads of the allowed tables and plain SQL functions. Allows `streams` only at `stats_routes`, else "Positions are not shared for this profile.". Denies everything else, including `ATTACH`, `PRAGMA` and writes.
+- **Authorizer:** allows `SELECT`, reads of the allowed tables and plain SQL functions. For the SQL tool, allows `streams` only at `stats_routes`, else "Positions are not shared for this profile.". The series and activity tools may read `streams` at `stats`, because Rust drops positions before it replies. Denies everything else, including `ATTACH`, `PRAGMA` and writes.
 - **SQL tool:** one statement, stopped by a progress handler after 2 seconds, at most 500 rows.
 - **Series tool:** drops positions at `stats`, thins to at most 1,000 points.
 - A `user_version` mismatch returns "Open Activity Vault and rebuild this profile's database".

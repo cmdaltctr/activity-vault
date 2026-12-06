@@ -182,13 +182,15 @@ Rust  save_activity         -> (serial, time_created) exists -> record hash as d
 - **Connections.** The MCP process opens a new connection for each tool call:
   - `SQLITE_OPEN_READ_WRITE` without `SQLITE_OPEN_CREATE`. A plain read-only open fails on a WAL database when the `-shm` file does not exist, for example after the app closed cleanly (sqlite.org/wal.html).
   - Then `PRAGMA query_only = ON` and `PRAGMA busy_timeout = 5000`.
+  - Then a `PRAGMA user_version` check, before the authorizer goes in (the authorizer denies `PRAGMA`).
   - WAL mode lets it read while the app imports.
 - **Access level.** It lives in `profiles.json` (`agent_access: off | stats | stats_routes`). It is read on every tool call, so a change in the app applies at once.
 - **Authorizer.** Every MCP connection installs an allowlist authorizer (rusqlite feature `hooks`):
   - It allows `SELECT`, reads of `activities`, `laps` and `devices`, and plain SQL functions. `files` is not allowed: source file names from a Garmin Connect export can hold account names, and agents gain nothing from them (AGENTS.md section 7).
-  - It allows reads of `streams` only at `stats_routes`.
+  - For the SQL tool, it allows reads of `streams` only at `stats_routes`: the stored blob holds positions, and arbitrary SQL could return it.
+  - The series and activity tools may read `streams` at `stats`. They run fixed queries, and Rust drops the positions and route bounds before it replies (spec "Stats only").
   - It denies everything else, including `ATTACH`, `PRAGMA` and writes.
-  - A denied read of `streams` returns "Positions are not shared for this profile."
+  - A denied read of `streams` in the SQL tool returns "Positions are not shared for this profile."
 - **The SQL tool:**
   - It prepares exactly one statement.
   - A progress handler stops it after 2 seconds.

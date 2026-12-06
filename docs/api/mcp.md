@@ -30,8 +30,8 @@ For **each** tool call, the server:
 1. Reads the profile's access level and refuses if it is too low.
 2. Opens the profile database with `SQLITE_OPEN_READ_WRITE` and **without** `SQLITE_OPEN_CREATE`. (A read-only open fails on a WAL database when the `-shm` file is missing.)
 3. Sets `PRAGMA query_only = ON` and `PRAGMA busy_timeout = 5000`.
-4. Installs the allowlist authorizer: `SELECT`, reads of the allowed tables and plain SQL functions. `streams` only at `stats_routes`. Denies `ATTACH`, `PRAGMA` and all writes.
-5. Checks `PRAGMA user_version`. On mismatch: "Open Activity Vault and rebuild this profile's database".
+4. Checks `PRAGMA user_version`. On mismatch: "Open Activity Vault and rebuild this profile's database". This runs before step 5, because the authorizer denies `PRAGMA`.
+5. Installs the allowlist authorizer: `SELECT`, reads of the allowed tables and plain SQL functions. Denies `ATTACH`, `PRAGMA` and all writes. For the SQL tool, `streams` is allowed only at `stats_routes` (its blob holds positions). The series and activity tools read `streams` at `stats` too; Rust drops positions and route bounds before it replies.
 6. Runs the query through `vault-core/src/queries/` (the same code as the app), then closes the connection.
 
 The server never changes a database, an archive file or `profiles.json`.
