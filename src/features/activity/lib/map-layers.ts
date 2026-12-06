@@ -6,7 +6,9 @@ import { cursorPoint, endPoints, type LngLat } from './route';
 
 /** Token names for the map colours; `tokens.ts` resolves them for WebGL. */
 export const MAP_TOKENS = {
-  casing: '--color-text-primary',
+  // Near black in both modes, so the route sits over a darker outline on both map styles
+  // (design D8). `--color-text-primary` turns white in dark mode.
+  casing: '--color-on-light',
   background: '--color-background-body',
   start: '--color-data-categorical-green',
   finish: '--color-data-categorical-red',

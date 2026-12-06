@@ -23,10 +23,15 @@ function runner(phase: ImportPhase = { name: 'idle' }): ImportRunner {
   };
 }
 
-function watch(watches: WatchStatus[], problem: string | null = null): WatchImport {
+function watch(
+  watches: WatchStatus[],
+  problem: string | null = null,
+  linkProblem: string | null = null,
+): WatchImport {
   return {
     items: bannerItems(watches, 'me'),
     problem,
+    linkProblem,
     importWatch: vi.fn(() => Promise.resolve()),
     onLinked: vi.fn(),
   };
@@ -61,6 +66,16 @@ test('access denied shows the "Removable Volumes" message', async () => {
     <WatchBanner runner={runner()} watch={watch([], message)} link={vi.fn()} />,
   );
   expect(container.textContent).toBe(message);
+});
+
+test('a link error shows beside the watch, and Import stays to try again', async () => {
+  const state = watch([{ ...FENIX, ownerId: null }], null, 'Could not save.');
+  const { container } = await render(
+    <WatchBanner runner={runner()} watch={state} link={vi.fn()} />,
+  );
+  expect(container.textContent).toContain('fenix 3 HR: 4 new activities');
+  expect(container.textContent).toContain('Could not save.');
+  expect(buttons(container)).toContain('Import');
 });
 
 test('no watch and no import: nothing shows', async () => {

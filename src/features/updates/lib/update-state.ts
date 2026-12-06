@@ -13,15 +13,20 @@ interface UpdateFailure {
   canRetry: boolean;
 }
 
+/** A phase that holds an update already found and not installed. */
+type KnownUpdate =
+  | { name: 'available'; info: UpdateInfo }
+  | { name: 'install_failed'; info: UpdateInfo; failure: UpdateFailure };
+
 export type UpdatePhase =
   | { name: 'idle' }
-  | { name: 'checking' }
+  /** `known` is the phase before the check, so a failed check can go back to it. */
+  | { name: 'checking'; known: KnownUpdate | null }
   | { name: 'latest' }
   | { name: 'check_failed'; message: string }
-  | { name: 'available'; info: UpdateInfo }
+  | KnownUpdate
   /** `progress` is `null` until the first chunk arrives. */
-  | { name: 'installing'; info: UpdateInfo; progress: UpdateProgress | null }
-  | { name: 'install_failed'; info: UpdateInfo; failure: UpdateFailure };
+  | { name: 'installing'; info: UpdateInfo; progress: UpdateProgress | null };
 
 export interface UpdateState {
   phase: UpdatePhase;
@@ -64,10 +69,22 @@ function installReducer(state: UpdateState, event: InstallEvent): UpdateState {
   return withPhase(state, { name: 'install_failed', info: phase.info, failure: event.failure });
 }
 
+function knownUpdate(phase: UpdatePhase): KnownUpdate | null {
+  return phase.name === 'available' || phase.name === 'install_failed' ? phase : null;
+}
+
+/** A failed check keeps an update already found, so "Try again" or the notice stays. */
+function checkFailed(state: UpdateState, message: string, isLaunch: boolean): UpdateState {
+  const { phase } = state;
+  if (phase.name === 'checking' && phase.known) return withPhase(state, phase.known);
+  // The launch check is silent when offline (spec "Offline"); Rust logs one line.
+  return withPhase(state, isLaunch ? { name: 'idle' } : { name: 'check_failed', message });
+}
+
 export function updateReducer(state: UpdateState, event: UpdateEvent): UpdateState {
   switch (event.type) {
     case 'check_started':
-      return withPhase(state, { name: 'checking' });
+      return withPhase(state, { name: 'checking', known: knownUpdate(state.phase) });
     case 'check_done':
       // A found update shows the notice again, so "Check for updates" after "Later" can
       // still install it.
@@ -75,11 +92,7 @@ export function updateReducer(state: UpdateState, event: UpdateEvent): UpdateSta
         ? { phase: { name: 'available', info: event.info }, isNoticeHidden: false }
         : withPhase(state, { name: 'latest' });
     case 'check_failed':
-      // The launch check is silent when offline (spec "Offline"); Rust logs one line.
-      return withPhase(
-        state,
-        event.isLaunch ? { name: 'idle' } : { name: 'check_failed', message: event.message },
-      );
+      return checkFailed(state, event.message, event.isLaunch);
     case 'later':
       // The update is queued in Rust while it installs; hiding the notice would hide progress.
       return state.phase.name === 'installing' ? state : { ...state, isNoticeHidden: true };

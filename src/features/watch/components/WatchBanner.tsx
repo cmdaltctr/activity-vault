@@ -1,7 +1,8 @@
 // The watch banner in the header (task 5.6, spec activity-import "Detect a plugged-in
 // watch"): "fenix 3 HR: 4 new activities" with Import, "Up to date", or the "Removable
-// Volumes" message. While an import runs, or its summary shows, the import progress takes
-// its place. Renders nothing when no watch is mounted and no import has run.
+// Volumes" message. A failed link shows beside the watch, so Import can try again. While an
+// import runs, or its summary shows, the import progress takes its place. Renders nothing
+// when no watch is mounted and no import has run.
 import { Button } from '@astryxdesign/core/Button';
 import { HStack } from '@astryxdesign/core/Layout';
 import { Text } from '@astryxdesign/core/Text';
@@ -39,6 +40,7 @@ export function WatchBanner({ runner, watch, link }: WatchBannerProps) {
           )}
         </HStack>
       ))}
+      {watch.linkProblem !== null && <Text>{watch.linkProblem}</Text>}
     </HStack>
   );
 }

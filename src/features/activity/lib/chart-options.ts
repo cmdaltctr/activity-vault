@@ -51,8 +51,12 @@ export function chartOptions(input: ChartOptionsInput): uPlot.Options {
     width: input.width,
     height: input.height,
     scales: { x: { time: false } },
-    // No drag zoom: every chart must keep the same x range for the shared cursor.
-    cursor: { sync: { key: input.syncKey }, drag: { x: false, y: false, setScale: false } },
+    // Only x is shared: a y line on the other charts would mark a meaningless value. No
+    // drag zoom: every chart must keep the same x range for the shared cursor.
+    cursor: {
+      sync: { key: input.syncKey, scales: ['x', null] },
+      drag: { x: false, y: false, setScale: false },
+    },
     series: [
       {
         label: axis === 'time' ? 'Time' : 'Distance',

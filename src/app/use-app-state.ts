@@ -51,6 +51,8 @@ export function useAppState(): AppState {
     },
     onSuccess: (profile) => {
       setSession({ profile, view: LIST });
+      // A profile that opens has a current database, so no rebuild is waiting any more.
+      setMismatch(null);
     },
     onError: (error, profile) => {
       if (error instanceof IpcError && error.kind === 'schema_mismatch') setMismatch(profile);

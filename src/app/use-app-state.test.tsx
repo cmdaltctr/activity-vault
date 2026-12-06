@@ -124,3 +124,16 @@ test('a new open attempt clears the last notice', async () => {
   await openAlex(state);
   expect(state().notice).toBeNull();
 });
+
+test('opening the profile after a rebuild closes the mismatch dialog', async () => {
+  mockCommands({ kind: 'schema_mismatch', message: 'Rebuild the database.' });
+  const state = await renderState();
+  await openAlex(state);
+  expect(state().mismatch).toEqual(ALEX);
+
+  // The dialog's "Open profile" after a rebuild goes through the normal open path.
+  mockCommands();
+  await openAlex(state);
+  expect(state().profile).toEqual(ALEX);
+  expect(state().mismatch).toBeNull();
+});

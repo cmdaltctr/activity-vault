@@ -29,7 +29,7 @@ describe('updateReducer (spec app-updates, design D12)', () => {
   });
 
   test('a check that finds a newer version makes it available', () => {
-    expect(after({ type: 'check_started' }).phase).toEqual({ name: 'checking' });
+    expect(after({ type: 'check_started' }).phase).toEqual({ name: 'checking', known: null });
     expect(AVAILABLE.phase).toEqual({ name: 'available', info: INFO });
   });
 
@@ -53,6 +53,28 @@ describe('updateReducer (spec app-updates, design D12)', () => {
       { type: 'check_failed', message: 'Offline.', isLaunch: false },
     );
     expect(state.phase).toEqual({ name: 'check_failed', message: 'Offline.' });
+  });
+
+  test('a failed manual check keeps an update already found', () => {
+    const checking = updateReducer(AVAILABLE, { type: 'check_started' });
+    const failed = updateReducer(checking, {
+      type: 'check_failed',
+      message: 'Offline.',
+      isLaunch: false,
+    });
+    expect(failed.phase).toEqual(AVAILABLE.phase);
+  });
+
+  test('a failed manual check after a failed install keeps "Try again" (spec "Download fails")', () => {
+    const installFailed = updateReducer(INSTALLING, { type: 'install_failed', failure: FAILURE });
+    const checking = updateReducer(installFailed, { type: 'check_started' });
+    const failed = updateReducer(checking, {
+      type: 'check_failed',
+      message: 'Offline.',
+      isLaunch: false,
+    });
+    expect(failed.phase).toEqual(installFailed.phase);
+    expect(updateReducer(failed, { type: 'install_started' }).phase).toEqual(INSTALLING.phase);
   });
 
   test('"Later" hides the notice and keeps the update (spec "Later")', () => {

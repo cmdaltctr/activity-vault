@@ -197,7 +197,7 @@ Write the record in the same PR as the code. Link it from the OpenSpec design or
 - Tabular numbers in tables. Units: km, m, km/h, min/km. Durations: h:mm (activities), m:ss (laps). A missing value is `DASH` from `src/shared/lib/units.ts`.
 - **Map** (`src/features/activity/`):
   - OpenFreeMap `positron` in light mode and `dark` in dark mode. If the style fails, a blank style with only a background keeps the route visible.
-  - The route is the sport colour over a casing (`--color-text-primary`), with green start and red finish markers, fitted to the route bounds. Keep the OSM attribution.
+  - The route is the sport colour over a dark casing (`--color-on-light`, dark in both modes), with green start and red finish markers, fitted to the route bounds. Keep the OSM attribution.
   - The MapLibre worker is bundled and loaded from a `blob:` URL, because the CSP allows workers only from `blob:` (`docs/api/integrations.md`).
 - **Charts** (uPlot):
   - One instance per data type with one shared `cursor.sync` key. The cursor index moves the map marker; the marker hides on samples with no position.

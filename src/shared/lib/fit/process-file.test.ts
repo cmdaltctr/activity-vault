@@ -2,14 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test, vi } from 'vitest';
 
 import type { ParsedActivity } from '../../../ipc/bindings/ParsedActivity';
-import * as decoder from './decode';
 import { type FileSteps, processFile } from './process-file';
-
-// Lets one test make the SDK decoder throw, which no synthetic file triggers reliably.
-vi.mock('./decode', async (importOriginal) => {
-  const real = await importOriginal<typeof decoder>();
-  return { decode: vi.fn(real.decode) };
-});
 
 // Synthetic fixtures made by scripts/make-fixtures.mjs.
 const bytes = (name: string): ArrayBuffer => {
@@ -63,16 +56,14 @@ describe('processFile (design D2 and D13: decode in the UI, then save or skip)',
     expect(skip).toHaveBeenCalledWith('damaged');
   });
 
-  test('a decoder that throws counts as damaged, not as a failed run', async () => {
-    vi.mocked(decoder.decode).mockImplementationOnce(() => {
-      throw new TypeError('unexpected message shape');
-    });
-    const { all, skip } = steps(() => Promise.resolve(bytes('walk-gps-hr.fit')));
-    await expect(processFile(all, 'UTC')).resolves.toEqual({
-      kind: 'damaged',
-      reason: 'The file could not be read.',
-    });
-    expect(skip).toHaveBeenCalledWith('damaged');
+  test('a normaliser crash rejects and records nothing, so the file is tried again', async () => {
+    // The file has no local time, so the offset comes from the home zone. A zone name that
+    // Intl does not know (a hand-edited profiles.json) throws a RangeError: a fault in the
+    // app's input, not in the file.
+    const { all, save, skip } = steps(() => Promise.resolve(bytes('no-serial-no-local-time.fit')));
+    await expect(processFile(all, 'Not/A_Zone')).rejects.toThrow(RangeError);
+    expect(skip).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
   });
 
   test('an IPC failure while reading reaches the caller', async () => {

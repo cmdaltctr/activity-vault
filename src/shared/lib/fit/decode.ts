@@ -9,7 +9,10 @@ import type { DecodedMessages, DecodeResult } from './types';
  *
  * Damaged when the bytes are not FIT, fail the CRC check, or the decoder reports any
  * error: the SDK still returns the messages it read before the error (TDR-005), so a
- * partial read is never stored as an activity.
+ * partial read is never stored as an activity. A throw from the SDK is damage too.
+ *
+ * A throw from the normaliser is not caught: it is a fault in the app or its input (for
+ * example an unknown `homeTimeZone`), so the file must not be recorded as damaged.
  *
  * `homeTimeZone` is the profile's IANA zone, used only when the file has no local time.
  */
@@ -25,7 +28,13 @@ export function decode(bytes: Uint8Array, homeTimeZone: string): DecodeResult {
       reason: 'The file failed its integrity check: it is incomplete or corrupt.',
     };
   }
-  const { messages, errors } = decoder.read();
+  let result;
+  try {
+    result = decoder.read();
+  } catch {
+    return { kind: 'damaged', reason: 'The file could not be read.' };
+  }
+  const { messages, errors } = result;
   const [first] = errors;
   if (first !== undefined) {
     return { kind: 'damaged', reason: `The file could not be read: ${first.message}` };

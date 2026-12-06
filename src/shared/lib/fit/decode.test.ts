@@ -1,7 +1,7 @@
-import { CrcCalculator, Encoder } from '@garmin/fitsdk';
+import { CrcCalculator, Decoder, Encoder } from '@garmin/fitsdk';
 import { readFileSync } from 'node:fs';
 import { env } from 'node:process';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { ParsedActivity } from '../../../ipc/bindings/ParsedActivity';
 import { decode } from './decode';
 import type { DecodeResult } from './types';
@@ -208,6 +208,26 @@ describe('files that are not imported', () => {
     bytes[bytes.length - 1] = crc >> 8;
     const result = decode(bytes, 'UTC');
     expect(reasonOf(result)).toMatch(/could not be read/);
+  });
+
+  test('a decoder that throws is damaged, not a failed run', () => {
+    // The SDK catches its own errors today; this guards a future SDK that throws instead.
+    const read = vi.spyOn(Decoder.prototype, 'read').mockImplementationOnce(() => {
+      throw new TypeError('unexpected message shape');
+    });
+    try {
+      expect(decode(fixture('walk-gps-hr.fit'), 'UTC')).toEqual({
+        kind: 'damaged',
+        reason: 'The file could not be read.',
+      });
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  test('a normaliser fault that is not about the file reaches the caller', () => {
+    // An unknown home zone is the app's fault: the file must not be called damaged.
+    expect(() => decode(fixture('no-serial-no-local-time.fit'), 'Not/A_Zone')).toThrow(RangeError);
   });
 });
 

@@ -105,8 +105,54 @@ test('a failed link shows its message', async () => {
   const { hook, start } = await renderHook();
   const link = () => Promise.reject(new IpcError({ kind: 'io', message: 'Could not save.' }));
   await act(() => hook().importWatch(FREE, link));
-  expect(hook().problem).toBe('Could not save.');
+  expect(hook().linkProblem).toBe('Could not save.');
+  // It sits beside the watch items; it is not the "Removable Volumes" problem.
+  expect(hook().problem).toBeNull();
+  expect(hook().items).toHaveLength(1);
   expect(start).not.toHaveBeenCalled();
+});
+
+test('a link error goes when its watch is removed (spec "Watch removed")', async () => {
+  let watches = [FREE];
+  mockIPC(() => watches);
+  const { hook } = await renderHook();
+  const link = () => Promise.reject(new IpcError({ kind: 'io', message: 'Could not save.' }));
+  await act(() => hook().importWatch(FREE, link));
+  expect(hook().linkProblem).toBe('Could not save.');
+
+  watches = [];
+  await flush(POLL_MS);
+  expect(hook().items).toEqual([]);
+  expect(hook().linkProblem).toBeNull();
+  // Plugging the same watch in again does not bring the old error back.
+  watches = [FREE];
+  await flush(POLL_MS);
+  expect(hook().items).toHaveLength(1);
+  expect(hook().linkProblem).toBeNull();
+});
+
+test('a link error stays while its watch is mounted and goes with that watch only', async () => {
+  let watches = [OWN, FREE];
+  mockIPC(() => watches);
+  const { hook } = await renderHook();
+  const link = () => Promise.reject(new IpcError({ kind: 'io', message: 'Could not save.' }));
+  await act(() => hook().importWatch(FREE, link));
+  await flush(POLL_MS);
+  expect(hook().linkProblem).toBe('Could not save.');
+
+  watches = [OWN];
+  await flush(POLL_MS);
+  expect(hook().linkProblem).toBeNull();
+});
+
+test('trying the import again clears the last link error', async () => {
+  mockDetect([FREE]);
+  const { hook } = await renderHook();
+  const fail = () => Promise.reject(new IpcError({ kind: 'io', message: 'Could not save.' }));
+  await act(() => hook().importWatch(FREE, fail));
+  expect(hook().linkProblem).toBe('Could not save.');
+  await act(() => hook().importWatch(FREE, () => Promise.resolve()));
+  expect(hook().linkProblem).toBeNull();
 });
 
 test('banner items come from the poll', async () => {

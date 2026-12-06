@@ -3,7 +3,6 @@
 // this step, so both treat a file the same way.
 import type { ParsedActivity } from '../../../ipc/bindings/ParsedActivity';
 import { decode } from './decode';
-import type { DecodeResult } from './types';
 
 /** The IPC calls for one file, already bound to its session and index. */
 export interface FileSteps<O> {
@@ -16,24 +15,17 @@ export interface FileSteps<O> {
 export type FileResult<O> =
   { kind: 'saved'; outcome: O } | { kind: 'not_activity' } | { kind: 'damaged'; reason: string };
 
-function decodeSafely(bytes: ArrayBuffer, homeTimeZone: string): DecodeResult {
-  try {
-    return decode(new Uint8Array(bytes), homeTimeZone);
-  } catch {
-    // The SDK can throw on bytes it cannot parse. A damaged file must not stop the run.
-    return { kind: 'damaged', reason: 'The file could not be read.' };
-  }
-}
-
 /**
  * Reads, decodes and saves or skips one file. A damaged file is recorded and gives a
- * result; only an IPC failure (read, save or skip) rejects, so the caller can stop.
+ * result. An IPC failure (read, save or skip) rejects, and so does a fault in the
+ * normaliser: the file is then not recorded, so import counts it as failed and tries it
+ * again next time, and a rebuild stops with the old database kept.
  */
 export async function processFile<O>(
   steps: FileSteps<O>,
   homeTimeZone: string,
 ): Promise<FileResult<O>> {
-  const result = decodeSafely(await steps.read(), homeTimeZone);
+  const result = decode(new Uint8Array(await steps.read()), homeTimeZone);
   if (result.kind === 'activity') {
     return { kind: 'saved', outcome: await steps.save(result.activity) };
   }
