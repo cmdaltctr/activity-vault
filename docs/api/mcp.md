@@ -5,11 +5,11 @@ Decision record: [ADR-008](../adr/008-stdio-mcp-mode.md). Spec: `agent-access`.
 
 ## Status
 
-**No tools are built yet.** Task 10.3 builds them. Task 10.5 completes this file and tests it with Claude Code.
+Task 10.3 built the six tools below (`src-tauri/src/mcp/`, logic in `vault-core/src/queries/agent/`). Task 10.5 still has to test them with Claude Code on the installed build.
 
 ## Transport
 
-- Start: `"<path to Activity Vault.app>/Contents/MacOS/<binary>" --mcp`. The binary name is set by the build (task 2.1). Quote the path, because the app name has a space.
+- Start: `"<path to Activity Vault.app>/Contents/MacOS/activity-vault" --mcp`. The binary is the Cargo package name (no `mainBinaryName` in `tauri.conf.json`); task 10.5 confirms it on the installed build. Quote the path, because the app name has a space.
 - Protocol: MCP over stdio, `rmcp` 3.12 on `tokio`. No window, no network port.
 - stdout carries only the protocol. Logs go to stderr. Logs never hold positions, paths, names or serials.
 
@@ -38,30 +38,45 @@ The server never changes a database, an archive file or `profiles.json`.
 
 ## Tools
 
-| Tool                         | Input | Output | Access level needed |
-| ---------------------------- | ----- | ------ | ------------------- |
-| _None built yet (task 10.3)_ |       |        |                     |
+Every tool except `list_profiles` takes `profile_id` (the `id` from `list_profiles`). Results are JSON text in one text content block. Errors come back as tool errors (`isError: true`) with a plain message.
 
-## Planned (task 10.3), not built yet
+| Tool                  | Input                                                                                                            | Output                                                                                                                                                                                                       | Access level needed                      |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
+| `list_profiles`       | none                                                                                                             | `[{ id, name, access }]`, `access` is `stats` or `stats_routes`, in creation order                                                                                                                           | Lists only profiles not `off`            |
+| `list_activities`     | `profile_id`; optional `sport`, `year`, `from`, `to` (`YYYY-MM-DD`, local, both included). Filters use AND       | `ActivityRow[]`, newest first: `id, startTimeUtc, utcOffsetS, sport, subSport, distance, movingTime, elapsedTime, avgHeartRate, ascent`                                                                      | `stats`                                  |
+| `get_activity`        | `profile_id`, `activity_id`                                                                                      | `ActivityDetail`: summary, `deviceProduct`, `hasPositions` (a flag only) and `laps`. No coordinates at any level                                                                                             | `stats`                                  |
+| `get_activity_series` | `profile_id`, `activity_id`                                                                                      | `Series` thinned to at most 1,000 points: `sampleCount, time, distance, altitude, heartRate, speed, cadence, temperature`. `lat`, `lon` and `bounds` only at `stats_routes` (left out of the JSON otherwise) | `stats` (positions need `stats_routes`)  |
+| `get_totals`          | `profile_id` and one of: `year`; `year` and `month` (1 to 12); `from` and `to` (`YYYY-MM-DD`). Mixing is refused | `SportTotals[]` by sport key: `sport, count, distance, movingTime, ascent`. The same numbers as the app's totals page                                                                                        | `stats`                                  |
+| `run_sql`             | `profile_id`, `sql` (exactly one SQLite `SELECT`)                                                                | `{ columns, rows, truncated }`. At most 500 rows; `truncated` is true when rows were cut. Values are `null`, numbers or strings; a non-finite real is the string `inf`, `-inf` or `NaN`                      | `stats` (`streams` needs `stats_routes`) |
 
-Inputs and outputs below come from the spec and tasks. Task 10.3 sets the exact fields, then this list moves into the table above.
+### `run_sql` rules
 
-| Tool                  | Planned input                                | Planned output                                                                                             | Access level needed                       |
-| --------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| `list_profiles`       | none                                         | Profiles with level `stats` or `stats_routes` (id, name, level)                                            | Any profile not `off` (others are hidden) |
-| `list_activities`     | profile, optional sport, optional date range | Activity summaries                                                                                         | `stats`                                   |
-| `get_activity`        | profile, activity id                         | One activity summary and its laps                                                                          | `stats`                                   |
-| `get_activity_series` | profile, activity id                         | Time series, at most 1,000 points. Heart rate, altitude, speed, distance; positions only at `stats_routes` | `stats` (positions need `stats_routes`)   |
-| `get_totals`          | profile, month, year or date range           | Distance, time and count per sport, equal to the app's totals page                                         | `stats`                                   |
-| `run_sql`             | profile, one SQL statement                   | At most 500 rows, with a "cut" flag. Stops after 2 seconds                                                 | `stats` (`streams` needs `stats_routes`)  |
+- Readable tables: `activities`, `laps`, `devices`; `streams` only at `stats_routes`. `files`, `sqlite_*` tables, `pragma_*` tables and other table-valued functions (such as `json_each`) are not readable. The tool description lists the columns, because agents cannot read the schema.
+- Exactly one statement. A trailing `;` or comment is fine; a second statement is refused.
+- A progress handler stops the query after 2 seconds.
+- **Binary columns are refused.** The only blob is the compressed sample data in `streams.data`. Hex of it is large and useless, so a query that returns it fails and names the column.
+- `count(*)` over a `WITH` table or subquery works. Its body is checked read by read, and a CTE named after a real table follows that table's rule (so a CTE named `files` is refused). `sqlite_*` and `pragma_*` tables are refused in any letter case.
+- Writes, `PRAGMA`, `ATTACH`, `VACUUM`, transactions and `load_extension` are refused.
 
-## Planned error messages (from the spec)
+## Error messages
 
-- "profile not available": profile is `off` or does not exist.
-- "Positions are not shared for this profile.": SQL read of `streams` at `stats`.
-- A read-only error: any write through `run_sql`.
-- "the query took too long": more than 2 seconds (exact wording set in task 10.2).
-- "Open Activity Vault and rebuild this profile's database": schema version mismatch.
+| Message                                                                              | When                                                          |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| `profile not available`                                                              | The profile is `off`, does not exist, or the ID is malformed  |
+| `Positions are not shared for this profile.`                                         | `run_sql` reads `streams` at `stats`                          |
+| `This tool is read-only and refused the statement. ...`                              | `run_sql` sends a write, `PRAGMA`, `ATTACH` or a denied table |
+| `The query took too long and was stopped (the limit is 2 seconds). ...`              | `run_sql` runs longer than 2 seconds                          |
+| `Send exactly one SQL statement.` / `The SQL is empty. ...`                          | `run_sql` with two statements, or none                        |
+| `Column "<name>" holds binary data, which this tool cannot return. ...`              | `run_sql` returns a blob column                               |
+| `... Open Activity Vault and rebuild this profile's database.`                       | Schema version mismatch, on every tool for that profile       |
+| `This profile has no database yet. Open Activity Vault and import activities first.` | A shared profile with no database file                        |
+| `Give a year, a year and a month, or a from and a to date. Do not mix them.`         | `get_totals` with a wrong set of period fields                |
+
+Other messages (a bad date, an unknown activity, a SQL syntax error) are the vault-core error text.
+
+## Logs
+
+The server writes to stderr only: one line per failed tool call with the tool name (`activity-vault --mcp: <tool> failed`), and one line if it cannot start. Arguments, SQL and messages are not logged.
 
 ## Privacy
 

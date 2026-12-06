@@ -10,7 +10,6 @@
     // The Astryx CLI is run by hand (`astryx build`, `astryx template`), not from a script.
     "@astryxdesign/cli",
     // Used from PR 2 (feat/add-mvp-activity-vault). Remove each entry when its task lands.
-    "@tauri-apps/api", // task 4.5: typed src/ipc/ wrappers (today only the test setup imports it)
     "maplibre-gl", // task 8.3: MapLibre route view
     "uplot", // task 8.4: uPlot charts
     "@tanstack/react-query" // tasks 4.5 and 7.x: query hooks over the src/ipc/ wrappers
