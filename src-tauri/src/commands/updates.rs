@@ -75,7 +75,11 @@ pub async fn install_update<R: Runtime>(
         return Err(Error::AppNotInApplications.into());
     }
     let state = Arc::clone(state.inner());
-    state.guard.queue_update();
+    if !state.guard.queue_update() {
+        // Another install runs; keep the update for a later retry.
+        *state.pending_update()? = Some(update);
+        return Err(Error::UpdatePending.into());
+    }
     match download_and_install(&state, &update, &on_progress).await {
         Ok(()) => {
             app.request_restart();

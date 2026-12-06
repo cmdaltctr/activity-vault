@@ -110,3 +110,13 @@ fn a_poisoned_lock_is_recovered() {
     assert!(done.recv_timeout(LONG).is_ok(), "did not return when idle");
     assert!(guard.start_work().is_err());
 }
+
+#[test]
+fn only_one_update_can_be_queued_at_a_time() {
+    let guard = guard();
+    assert!(guard.queue_update());
+    // A second "Update and restart" while the first runs is refused.
+    assert!(!guard.queue_update());
+    guard.cancel_update();
+    assert!(guard.queue_update());
+}

@@ -52,9 +52,14 @@ impl UpdateGuard {
         })
     }
 
-    /// Queues an update: from now on [`UpdateGuard::start_work`] refuses.
-    pub fn queue_update(&self) {
-        self.lock().update_queued = true;
+    /// Queues an update: from now on [`UpdateGuard::start_work`] refuses. Returns `false`
+    /// and changes nothing when an update is already queued, so two installs never run at
+    /// once and the failure of a second one cannot clear the first.
+    pub fn queue_update(&self) -> bool {
+        let mut state = self.lock();
+        let queued = !state.update_queued;
+        state.update_queued = true;
+        queued
     }
 
     /// Clears a queued update after a failed download or install.

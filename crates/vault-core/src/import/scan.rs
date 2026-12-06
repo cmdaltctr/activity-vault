@@ -10,14 +10,18 @@
 //!   - Each entry goes through `ZipFile::enclosed_name()`. Entries that point outside
 //!     (including rooted names such as `/abs/a.fit`) and symlink entries are skipped and counted ([`Scan::skipped_entries`]).
 //!   - Only `.fit` and `.zip` entries are written. Other entries are counted but ignored.
+//!   - Each written entry goes in its own folder named by its index in the zip, under its
+//!     file name only. Two entries never share a path, even when their names differ only
+//!     in letter case (macOS volumes ignore case).
 //! - **macOS metadata:** AppleDouble files (names starting with `._`) and anything under a
 //!   `__MACOSX` folder are ignored, in folders and in zips. They are not unsafe, so they do
 //!   not count as skipped entries.
 //!   - Limits ([`MAX_ZIP_DEPTH`], [`MAX_ZIP_ENTRIES`], [`MAX_EXTRACT_BYTES`]) apply to the
 //!     whole import. Bytes are counted as they are written: the declared size is not trusted.
 //!     Past a limit, the scan stops with [`Error::InvalidInput`].
-//! - **Damaged entries:** an entry whose data the zip reader refuses (for example a bad
-//!   checksum or a broken deflate stream) is deleted and listed in [`Scan::damaged_entries`].
+//! - **Damaged entries:** a `.fit` or `.zip` entry the zip reader refuses (encrypted, a
+//!   broken local header, a bad checksum or a broken deflate stream) is deleted and listed in
+//!   [`Scan::damaged_entries`]. Other entries are never opened, so they cannot stop the scan.
 //!   The scan goes on. An error writing the extracted file stops it.
 //! - **Cleanup:** [`Scan::finish`], or dropping the [`Scan`], deletes the extraction folder.
 //!   A failed scan deletes it before it returns. [`clean_leftover_imports`] runs at launch.
@@ -29,7 +33,7 @@ use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
 use zip::ZipArchive;
-use zip::read::ZipFile;
+use zip::read::{ZipFile, ZipFileEntry};
 use zip::result::ZipError;
 
 use crate::{Error, Result};
@@ -279,26 +283,42 @@ impl Scanner<'_> {
             ));
         }
         for index in 0..archive.len() {
-            let mut entry = archive.by_index(index).map_err(zip_error)?;
-            let Some(relative) = safe_relative_name(&entry) else {
-                self.skipped += 1;
+            let Some(name) = self.wanted_entry(&archive.by_index_data(index).map_err(zip_error)?)
+            else {
                 continue;
             };
-            let apple_double = relative
-                .components()
-                .any(|part| is_apple_double(part.as_os_str()));
-            if apple_double || entry.is_dir() {
-                continue;
-            }
-            if entry.is_symlink() {
-                self.skipped += 1;
-                continue;
-            }
-            if has_extension(&relative, "fit") || has_extension(&relative, "zip") {
-                self.write_entry(&mut entry, &folder.join(relative))?;
+            // Each entry gets its own folder, so names that differ only in letter case (one
+            // file on a macOS volume), repeated names, or a file and a folder with the same
+            // name never overwrite each other.
+            let dest = folder.join(format!("{index:05}")).join(&name);
+            match archive.by_index(index) {
+                Ok(mut entry) => self.write_entry(&mut entry, &dest)?,
+                // Encrypted, or a broken local header: listed as damaged, the scan goes on.
+                Err(_) => self.damaged.push(name),
             }
         }
         Ok(())
+    }
+
+    /// The file name to extract an entry under, from the zip's central directory only.
+    /// `None` for an entry that is skipped (counted when unsafe) or not a `.fit` or `.zip`.
+    fn wanted_entry(&mut self, entry: &ZipFileEntry<'_>) -> Option<String> {
+        let Some(relative) = safe_relative_name(entry) else {
+            self.skipped += 1;
+            return None;
+        };
+        let apple_double = relative
+            .components()
+            .any(|part| is_apple_double(part.as_os_str()));
+        if apple_double || entry.is_dir() {
+            return None;
+        }
+        if entry.is_symlink() {
+            self.skipped += 1;
+            return None;
+        }
+        let wanted = has_extension(&relative, "fit") || has_extension(&relative, "zip");
+        wanted.then(|| file_name(&relative))
     }
 
     /// Copies one entry, counting the bytes actually written against the size limit.
@@ -390,7 +410,7 @@ impl Drop for ImportDir {
 ///
 /// `enclosed_name()` refuses `..` escapes but turns a rooted name such as `/abs/a.fit` into
 /// `abs/a.fit`. A rooted name points outside, so it is refused too.
-fn safe_relative_name(entry: &ZipFile<'_, File>) -> Option<PathBuf> {
+fn safe_relative_name(entry: &ZipFileEntry<'_>) -> Option<PathBuf> {
     let name = entry.name().ok()?;
     if name.starts_with(['/', '\\']) {
         return None;

@@ -236,6 +236,139 @@ fn same_name_in_two_zips_keeps_both_files() {
     assert_eq!(contents, [b"one".to_vec(), b"two".to_vec()]);
 }
 
+fn contents(scan: &Scan) -> Vec<Vec<u8>> {
+    scan.candidates()
+        .iter()
+        .map(|c| fs::read(&c.path).unwrap())
+        .collect()
+}
+
+/// Changes the first byte of `marker` in `bytes`, so a stored entry fails its CRC-32.
+fn damage(bytes: &mut [u8], marker: &[u8]) {
+    let at = bytes
+        .windows(marker.len())
+        .position(|w| w == marker)
+        .unwrap();
+    bytes[at] = b'X';
+}
+
+#[test]
+fn entries_whose_names_differ_only_in_letter_case_keep_every_file() {
+    // macOS volumes ignore letter case, so these four paths are two on disk.
+    let sandbox = Sandbox::new();
+    let source = sandbox.root().join("export.zip");
+    let entries: [(&str, &[u8]); 4] = [
+        ("Walk.fit", b"one"),
+        ("walk.FIT", b"two"),
+        ("Run/a.fit", b"three"),
+        ("run/A.fit", b"four"),
+    ];
+    write(&source, &zip_bytes(&entries));
+
+    let scan = scan_source(&source, &sandbox.cache()).unwrap();
+    assert_eq!(names(&scan), ["Walk.fit", "walk.FIT", "a.fit", "A.fit"]);
+    assert_eq!(
+        contents(&scan),
+        [
+            b"one".to_vec(),
+            b"two".to_vec(),
+            b"three".to_vec(),
+            b"four".to_vec()
+        ]
+    );
+}
+
+#[test]
+fn a_damaged_entry_with_the_same_name_keeps_the_good_file() {
+    let sandbox = Sandbox::new();
+    let mut bytes = zip_bytes(&[("walk.fit", b"good entry"), ("WALK.fit", b"DAMAGED-ENTRY")]);
+    damage(&mut bytes, b"DAMAGED-ENTRY");
+    let source = sandbox.root().join("export.zip");
+    write(&source, &bytes);
+
+    let scan = scan_source(&source, &sandbox.cache()).unwrap();
+    assert_eq!(names(&scan), ["walk.fit"]);
+    assert_eq!(contents(&scan), [b"good entry".to_vec()]);
+    assert_eq!(scan.damaged_entries(), ["WALK.fit"]);
+}
+
+#[test]
+fn a_file_and_a_folder_with_the_same_name_are_both_read() {
+    let sandbox = Sandbox::new();
+    let source = sandbox.root().join("export.zip");
+    write(
+        &source,
+        &zip_bytes(&[("a.fit", b"file"), ("a.fit/b.fit", b"inside")]),
+    );
+
+    let scan = scan_source(&source, &sandbox.cache()).unwrap();
+    assert_eq!(names(&scan), ["a.fit", "b.fit"]);
+    assert_eq!(contents(&scan), [b"file".to_vec(), b"inside".to_vec()]);
+}
+
+/// Sets a 2-byte field of entry `name` in its local header (at `local_at`) and its central
+/// header (at `central_at`).
+fn set_field(bytes: &mut [u8], name: &[u8], (local_at, central_at): (usize, usize), value: u16) {
+    for (signature, name_at, at) in [
+        (b"PK\x03\x04", 30, local_at),
+        (b"PK\x01\x02", 46, central_at),
+    ] {
+        let header = (0..bytes.len() - name_at)
+            .find(|&i| bytes[i..].starts_with(signature) && bytes[i + name_at..].starts_with(name))
+            .unwrap();
+        bytes[header + at..header + at + 2].copy_from_slice(&value.to_le_bytes());
+    }
+}
+
+/// The general-purpose flags; bit 0 means encrypted.
+const FLAGS: (usize, usize) = (6, 8);
+const ENCRYPTED: u16 = 1;
+
+#[test]
+fn an_encrypted_entry_that_is_not_a_fit_file_is_ignored() {
+    let sandbox = Sandbox::new();
+    let mut bytes = zip_bytes(&[
+        ("a.fit", b"one"),
+        ("notes.txt", b"text"),
+        ("c.fit", b"three"),
+    ]);
+    set_field(&mut bytes, b"notes.txt", FLAGS, ENCRYPTED);
+    let source = sandbox.root().join("export.zip");
+    write(&source, &bytes);
+
+    let scan = scan_source(&source, &sandbox.cache()).unwrap();
+    assert_eq!(names(&scan), ["a.fit", "c.fit"]);
+    assert!(scan.damaged_entries().is_empty());
+}
+
+#[test]
+fn an_encrypted_fit_entry_is_reported_and_the_others_are_extracted() {
+    let sandbox = Sandbox::new();
+    let mut bytes = zip_bytes(&[("a.fit", b"one"), ("b.fit", b"two"), ("c.fit", b"three")]);
+    set_field(&mut bytes, b"b.fit", FLAGS, ENCRYPTED);
+    let source = sandbox.root().join("export.zip");
+    write(&source, &bytes);
+
+    let scan = scan_source(&source, &sandbox.cache()).unwrap();
+    assert_eq!(names(&scan), ["a.fit", "c.fit"]);
+    assert_eq!(scan.damaged_entries(), ["b.fit"]);
+}
+
+#[test]
+fn a_fit_entry_with_a_broken_local_header_is_reported_and_the_others_are_extracted() {
+    let sandbox = Sandbox::new();
+    let mut bytes = zip_bytes(&[("a.fit", b"one"), ("b.fit", b"two"), ("c.fit", b"three")]);
+    let name_at = bytes.windows(5).position(|w| w == b"b.fit").unwrap();
+    // The first name found is in b.fit's local header, which starts 30 bytes earlier.
+    bytes[name_at - 30] = b'X';
+    let source = sandbox.root().join("export.zip");
+    write(&source, &bytes);
+
+    let scan = scan_source(&source, &sandbox.cache()).unwrap();
+    assert_eq!(names(&scan), ["a.fit", "c.fit"]);
+    assert_eq!(scan.damaged_entries(), ["b.fit"]);
+}
+
 fn find_named(root: &Path, name: &str) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for entry in fs::read_dir(root).unwrap() {

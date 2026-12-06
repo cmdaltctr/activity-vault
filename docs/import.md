@@ -39,7 +39,7 @@ Rust owns the files and the database. The UI decodes FIT bytes (ADR-003), so the
   - `newFiles`: `{ index, name, size }` for each file to import. `name` is the file name only;
   - `duplicateFiles`: files skipped as already seen. Their bytes are never sent;
   - `skippedEntries`: unsafe zip entries that were not extracted.
-  - `unreadableFiles`: names of files that could not be read (a file with no read permission, or a damaged zip entry). The UI counts each one as failed. They get no `files` row, so the next import tries them again. Only a source folder that cannot be listed (for example an unplugged watch) stops the whole start.
+  - `unreadableFiles`: names of files that could not be read (a file with no read permission, or a damaged `.fit` or `.zip` entry in a zip: encrypted, a broken header or bad data). Other zip entries are never opened, so a bad one is ignored. The UI counts each one as failed. They get no `files` row, so the next import tries them again. Only a source folder that cannot be listed (for example an unplugged watch) stops the whole start.
 
 ### 2. For each new file
 
