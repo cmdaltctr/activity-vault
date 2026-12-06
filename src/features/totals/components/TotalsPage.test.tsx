@@ -168,7 +168,27 @@ describe('table and empty state', () => {
   test('an empty year says "No activities this year"', async () => {
     const { container } = await openPage();
     await click(button(container, 'Year'));
-    expect(container.textContent).toContain('No activities this year');
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain('No activities this year');
+    });
+  });
+
+  test('All time queries full range, shows Overview heading, and hides monthly chart', async () => {
+    totalsReply = () => [
+      { sport: 'cycling', count: 33, distance: 442_210, movingTime: 90_000, ascent: 21_000 },
+      { sport: 'walking', count: 31, distance: 135_910, movingTime: 70_000, ascent: 400 },
+    ];
+    monthlyReply = [{ sport: 'cycling', distance: [0, 0, 40_000, 0, 0, 0, 0, 0, 0, 0, 0, 0] }];
+    const { container } = await openPage();
+    expect(container.textContent).toContain('Overview');
+    await click(button(container, 'All time'));
+    expect(totalsSent().at(-1)).toEqual({
+      period: { kind: 'range', from: '1970-01-01', to: '2099-12-31' },
+    });
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain('442.2 km');
+    });
+    expect(container.textContent).not.toContain('Distance per month');
   });
 
   test('one row per sport, with a dash where yoga has no distance', async () => {

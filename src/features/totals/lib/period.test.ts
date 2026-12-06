@@ -137,4 +137,12 @@ describe('periodTitle', () => {
   test('year view shows the year', () => {
     expect(periodTitle(year(2019, 3))).toBe('2019');
   });
+
+  test('all time view uses full range, disables stepping, and titles All time', () => {
+    const all = setView(month(2019, 3), 'all');
+    expect(periodTitle(all)).toBe('All time');
+    expect(canStepNext(all)).toBe(false);
+    expect(step(all, -1)).toEqual(all);
+    expect(toPeriod(all)).toEqual({ kind: 'range', from: '1970-01-01', to: '2099-12-31' });
+  });
 });

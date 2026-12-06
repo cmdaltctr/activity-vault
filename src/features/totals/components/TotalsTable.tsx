@@ -41,7 +41,12 @@ export function TotalsTable({ rows, view }: { rows: TotalsRow[]; view: TotalsVie
       idKey="id"
       density="compact"
       dividers="rows"
-      emptyState={<EmptyState title={`No activities this ${view}`} isCompact />}
+      emptyState={
+        <EmptyState
+          title={view === 'all' ? 'No activities yet' : `No activities this ${view}`}
+          isCompact
+        />
+      }
     />
   );
 }

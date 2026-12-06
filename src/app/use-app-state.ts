@@ -10,7 +10,7 @@ import { closeProfile, openProfile } from '../ipc/profiles';
 import type { View } from './views';
 
 const PICKER: View = { name: 'picker' };
-const LIST: View = { name: 'list' };
+const OVERVIEW: View = { name: 'totals' };
 
 interface Session {
   profile: Profile | null;
@@ -56,7 +56,7 @@ export function useAppState(): AppState {
       setNotice(null);
     },
     onSuccess: (profile) => {
-      setSession({ profile, view: LIST });
+      setSession({ profile, view: OVERVIEW });
       // A profile that opens has a current database, so no rebuild is waiting any more.
       setMismatch(null);
     },

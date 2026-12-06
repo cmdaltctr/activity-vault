@@ -119,4 +119,40 @@ describe('ActivitiesPage (spec activity-list)', () => {
     expect(container.textContent).toContain('Open a profile first.');
     expect(container.querySelector('table')).toBeNull();
   });
+
+  test('defaults to 10 rows per page, pages with Next, and toggles sort direction', async () => {
+    const many: ActivityRow[] = Array.from({ length: 15 }, (_, i) => ({
+      id: 15 - i,
+      startTimeUtc: 1549001100 - i * 86_400,
+      utcOffsetS: 0,
+      sport: 'running',
+      subSport: null,
+      distance: (15 - i) * 1000,
+      movingTime: 1800,
+      elapsedTime: 1800,
+      avgHeartRate: 140,
+      ascent: 50,
+    }));
+    mockProfile(many);
+    const { container } = await render(<ActivitiesPage profileId="p1" onOpen={vi.fn()} />);
+    await settle();
+
+    expect(bodyRows(container)).toHaveLength(10);
+    expect(container.textContent).toContain('Showing 1 to 10 of 15');
+    expect(bodyRows(container)[0]?.[3]).toBe('15.0 km');
+
+    act(() => {
+      button(container, 'Next').click();
+    });
+    await settle();
+    expect(bodyRows(container)).toHaveLength(5);
+    expect(container.textContent).toContain('Showing 11 to 15 of 15');
+
+    act(() => {
+      button(container, 'Newest first').click();
+    });
+    await settle();
+    expect(bodyRows(container)).toHaveLength(10);
+    expect(bodyRows(container)[0]?.[3]).toBe('1.0 km');
+  });
 });

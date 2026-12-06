@@ -21,37 +21,40 @@ export function PeriodBar({ state, canNext, onPrevious, onNext, onView }: Period
   return (
     <HStack gap={3} vAlign="center" wrap="wrap">
       <SegmentedControl
-        label="Totals period"
+        label="Overview period"
         size="sm"
         value={state.view}
         onChange={(value) => {
-          onView(value === 'year' ? 'year' : 'month');
+          onView(value === 'year' || value === 'all' ? value : 'month');
         }}
       >
         <SegmentedControlItem value="month" label="Month" />
         <SegmentedControlItem value="year" label="Year" />
+        <SegmentedControlItem value="all" label="All time" />
       </SegmentedControl>
-      <HStack gap={2} vAlign="center">
-        <Button
-          label={`Previous ${unit}`}
-          isIconOnly
-          size="sm"
-          icon={<Icon icon="chevronLeft" size="sm" />}
-          onClick={onPrevious}
-        />
-        <Text weight="semibold" hasTabularNumbers>
-          {periodTitle(state)}
-        </Text>
-        <Button
-          label={`Next ${unit}`}
-          isIconOnly
-          size="sm"
-          icon={<Icon icon="chevronRight" size="sm" />}
-          onClick={onNext}
-          isDisabled={!canNext}
-          {...(canNext ? {} : { tooltip: `This is the current ${unit}.` })}
-        />
-      </HStack>
+      {state.view !== 'all' && (
+        <HStack gap={2} vAlign="center">
+          <Button
+            label={`Previous ${unit}`}
+            isIconOnly
+            size="sm"
+            icon={<Icon icon="chevronLeft" size="sm" />}
+            onClick={onPrevious}
+          />
+          <Text weight="semibold" hasTabularNumbers>
+            {periodTitle(state)}
+          </Text>
+          <Button
+            label={`Next ${unit}`}
+            isIconOnly
+            size="sm"
+            icon={<Icon icon="chevronRight" size="sm" />}
+            onClick={onNext}
+            isDisabled={!canNext}
+            {...(canNext ? {} : { tooltip: `This is the current ${unit}.` })}
+          />
+        </HStack>
+      )}
     </HStack>
   );
 }

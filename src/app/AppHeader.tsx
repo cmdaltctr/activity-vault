@@ -47,19 +47,19 @@ function WorkoutsIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-// The activity page sits under the list, so List stays selected there.
+// The activity page sits under Activities, so Activities stays selected there.
 const NAV = [
   {
-    label: 'List',
-    view: { name: 'list' } as View,
-    selectedFor: ['list', 'activity'] as View['name'][],
-    icon: ActivitiesIcon,
-  },
-  {
-    label: 'Totals',
+    label: 'Overview',
     view: { name: 'totals' } as View,
     selectedFor: ['totals'] as View['name'][],
     icon: TotalsIcon,
+  },
+  {
+    label: 'Activities',
+    view: { name: 'list' } as View,
+    selectedFor: ['list', 'activity'] as View['name'][],
+    icon: ActivitiesIcon,
   },
   {
     label: 'Workouts',

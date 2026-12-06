@@ -54,13 +54,13 @@ test('starts on the picker with no profile open', async () => {
   expect(state().view).toEqual({ name: 'picker' });
 });
 
-test('a tile opens its profile on the activity list', async () => {
+test('a tile opens its profile on Overview', async () => {
   const sent = mockCommands();
   const state = await renderState();
   await openAlex(state);
   expect(sent).toEqual([['open_profile', { id: ALEX.id }]]);
   expect(state().profile).toEqual(ALEX);
-  expect(state().view).toEqual({ name: 'list' });
+  expect(state().view).toEqual({ name: 'totals' });
 });
 
 test('schema_mismatch stays on the picker and asks for a rebuild', async () => {

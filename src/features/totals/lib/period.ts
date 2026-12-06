@@ -5,7 +5,7 @@
 import type { TotalsPeriod } from '../../../ipc/bindings/TotalsPeriod';
 import { formatMonthYear } from '../../../shared/lib/dates';
 
-export type TotalsView = 'month' | 'year';
+export type TotalsView = 'month' | 'year' | 'all';
 
 /**
  * The selected view and period. The year view uses `year` only, but keeps `month`, so
@@ -34,6 +34,7 @@ export function currentState(): PeriodState {
 
 /** True when "next" may move: the state is before the current month or year. */
 export function canStepNext(state: PeriodState): boolean {
+  if (state.view === 'all') return false;
   const today = now();
   if (state.view === 'year') return state.year < today.year;
   return monthIndex(state.year, state.month) < monthIndex(today.year, today.month);
@@ -45,6 +46,7 @@ export function canStepNext(state: PeriodState): boolean {
  * later month back to the current month, so the month view never opens in the future.
  */
 export function step(state: PeriodState, delta: 1 | -1): PeriodState {
+  if (state.view === 'all') return state;
   if (delta === 1 && !canStepNext(state)) return state;
   if (state.view === 'year') {
     const today = now();
@@ -63,11 +65,13 @@ export function setView(state: PeriodState, view: TotalsView): PeriodState {
 
 /** The `get_totals` input for the state. */
 export function toPeriod(state: PeriodState): TotalsPeriod {
+  if (state.view === 'all') return { kind: 'range', from: '1970-01-01', to: '2099-12-31' };
   if (state.view === 'year') return { kind: 'year', year: state.year };
   return { kind: 'month', year: state.year, month: state.month };
 }
 
-/** Page title: "March 2019" in the month view, "2019" in the year view. */
+/** Page title: "March 2019" in the month view, "2019" in the year view, or "All time". */
 export function periodTitle(state: PeriodState): string {
+  if (state.view === 'all') return 'All time';
   return state.view === 'year' ? String(state.year) : formatMonthYear(state.year, state.month);
 }

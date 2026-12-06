@@ -31,7 +31,7 @@ export function TotalsPage({ profileId }: TotalsPageProps) {
       header={
         <LayoutHeader hasDivider padding={5}>
           <HStack hAlign="between" vAlign="center" gap={4} wrap="wrap">
-            <Heading level={1}>Totals</Heading>
+            <Heading level={1}>Overview</Heading>
             <PeriodBar
               state={period.state}
               canNext={period.canNext}
@@ -67,7 +67,7 @@ export function TotalsPage({ profileId }: TotalsPageProps) {
                 <TotalsTable rows={totalsRows(totals.data)} view={period.state.view} />
               </Card>
             )}
-            {monthly.data !== undefined && (
+            {period.state.view !== 'all' && monthly.data !== undefined && (
               <MonthlyChart year={period.state.year} rows={monthly.data} />
             )}
           </VStack>

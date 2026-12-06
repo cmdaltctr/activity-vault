@@ -13,6 +13,7 @@ import type { SVGProps } from 'react';
 import { useActivityList, type ActivityList } from '../hooks/useActivityList';
 import { ActivityFilters } from './ActivityFilters';
 import { ActivityTable } from './ActivityTable';
+import { ActivityPaginationBar, ActivitySortAndSizeBar } from './ActivityTableControls';
 
 interface ActivitiesPageProps {
   profileId: string;
@@ -49,9 +50,12 @@ function ListBody({ list, onOpen, onImport }: ListBodyProps) {
   if (list.rows === undefined) return <Spinner label="Loading activities" />;
   if (list.rows.length > 0) {
     return (
-      <Card padding={0} elevation="low">
-        <ActivityTable rows={list.rows} onOpen={onOpen} />
-      </Card>
+      <VStack gap={3}>
+        <Card padding={0} elevation="low">
+          <ActivityTable rows={list.rows} onOpen={onOpen} />
+        </Card>
+        <ActivityPaginationBar list={list} />
+      </VStack>
     );
   }
   if (list.isFiltered) {
@@ -83,7 +87,7 @@ function ListBody({ list, onOpen, onImport }: ListBodyProps) {
 export function ActivitiesPage({ profileId, onOpen, onImport }: ActivitiesPageProps) {
   const list = useActivityList(profileId);
   // A new profile shows only the empty state: there is nothing to filter yet.
-  const hasFilters = list.isFiltered || (list.rows?.length ?? 0) > 0;
+  const hasFilters = list.isFiltered || list.totalCount > 0;
   return (
     <Layout
       height="fill"
@@ -91,9 +95,9 @@ export function ActivitiesPage({ profileId, onOpen, onImport }: ActivitiesPagePr
         <LayoutHeader hasDivider padding={5}>
           <HStack hAlign="between" vAlign="center" gap={4}>
             <Heading level={1}>Activities</Heading>
-            {list.rows !== undefined && list.rows.length > 0 && (
+            {list.totalCount > 0 && (
               <Text type="supporting" color="secondary" hasTabularNumbers>
-                {countLabel(list.rows.length)}
+                {countLabel(list.totalCount)}
               </Text>
             )}
           </HStack>
@@ -102,7 +106,12 @@ export function ActivitiesPage({ profileId, onOpen, onImport }: ActivitiesPagePr
       content={
         <LayoutContent padding={6}>
           <VStack gap={5}>
-            {hasFilters && <ActivityFilters list={list} />}
+            {hasFilters && (
+              <HStack hAlign="between" vAlign="end" gap={4} wrap="wrap">
+                <ActivityFilters list={list} />
+                <ActivitySortAndSizeBar list={list} />
+              </HStack>
+            )}
             <ListBody list={list} onOpen={onOpen} onImport={onImport} />
           </VStack>
         </LayoutContent>
