@@ -57,6 +57,14 @@ Toolchain on this Mac (verified): macOS 27.2.1 arm64, Node 26.12.1, Rust 1.99.1,
 - 71 have GPS, 185 have heart rate, 79 have altitude. Largest file: 4,204 records. One strength activity has no lap messages.
 - Plan changes from this test: sub-sport names, pace per 100 m for pool swims, distance 0 shown as a dash, and an activity without laps.
 
+### Local-only check on the real backups (task 5.9)
+
+The two tests below repeat the checks above with the app's own decoder and save code. They read the newest backup of each watch: 72 activities for the Fenix 3 HR and 197 for the Fenix 5S. Without `ACTIVITY_VAULT_REAL_DATA_DIR` both tests skip, so CI stays green. Run them in this order, from the repo root:
+
+1. `export ACTIVITY_VAULT_REAL_DATA_DIR=<real data dir>` (the folder that holds `backups/`).
+2. `npx vitest run src/shared/lib/fit/real-data.test.ts`. It decodes the files and writes the activities to a JSON file in `$TMPDIR` (mode 600).
+3. `cargo test -p vault-core --test real_data -- --nocapture`. It saves each watch twice into a temporary profile (all new, then 0 new), checks the counts and km per sport in the lists above (within 0.05 km), and deletes the JSON file. It skips if step 2 did not run first.
+
 ## 3. Architecture (summary)
 
 The full design is in `openspec/changes/add-mvp-activity-vault/design.md`. In short:
