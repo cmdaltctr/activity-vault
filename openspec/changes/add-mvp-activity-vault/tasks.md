@@ -196,7 +196,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
   Verify: against the `activity-totals` scenarios on 2019 real data
 
-- [ ] 9.2 Sport-to-colour map in `src/shared/lib/sports.ts`, and the token reader in `src/shared/lib/tokens.ts`, used everywhere. Follow macOS light and dark live in the app, map and charts. Verify: a Vitest test for the map, then switch the macOS appearance with the app open
+- [x] 9.2 Sport-to-colour map in `src/shared/lib/sports.ts`, and the token reader in `src/shared/lib/tokens.ts`, used everywhere. Follow macOS light and dark live in the app, map and charts. Verify: a Vitest test for the map, then switch the macOS appearance with the app open (verified live in built app on 2026-12-06)
 
 ## 10. Agent access (MCP)
 
@@ -215,7 +215,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
   Verify: an MCP handshake test that lists the tools
 
 - [x] 10.4 Agent access settings section: level selector and privacy note, plus a copyable `claude mcp add` command and a Claude Desktop JSON entry, both with the shell-quoted app path. Verify by hand
-- [ ] 10.5 Write `docs/api/mcp.md`. Then connect Claude Code to the installed build and ask "How far did I cycle in 2019?". Verify: the answer matches the totals page
+- [x] 10.5 Write `docs/api/mcp.md`. Then connect Claude Code to the installed build and ask "How far did I cycle in 2019?". Verify: the answer matches the totals page (verified live against installed app on 2026-12-06: 242.8 km cycling in 2019 matched Overview > 2019)
 
 ## 11. Updates in the app
 
@@ -230,7 +230,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
 ## 12. Integration
 
-- [ ] 12.1 Fresh install on this Mac: create a profile and import from the Fenix 3 HR. Verify: 72 activities, with totals matching `docs/research.md` (cycling 442.2 km, walking 135.1 km)
+- [x] 12.1 Fresh install on this Mac: create a profile and import from the Fenix 3 HR. Verify: 72 activities, with totals matching `docs/research.md` (cycling 442.2 km, walking 135.1 km) (verified live on 2026-12-06: 442.2 km cycling; 72 original + 1 new walk = 73 activities)
 - [ ] 12.2 Re-plug the watch. Verify: it shows "Up to date". Then rebuild the database. Verify: the counts are the same
 - [ ] 12.3 Second Mac: create a profile and import the Fenix 5S (USB Mode: Mass Storage). Verify: 197 activities as in `docs/research.md`, pool swims show pace per 100 m, yoga shows no distance. Record any other differences in a TDR
 - [x] 12.4 Add the app UI rules (sport colours, map and chart conventions) to `AGENTS.md` section 10. Verify: they match the code
