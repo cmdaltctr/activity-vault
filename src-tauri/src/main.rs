@@ -1,6 +1,8 @@
 mod app;
 mod commands;
 mod error;
+mod guard;
+mod install_location;
 mod mcp;
 mod state;
 

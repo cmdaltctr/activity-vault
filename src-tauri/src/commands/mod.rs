@@ -1,12 +1,16 @@
-//! Tauri commands: thin adapters over vault-core (tasks 4.5 and 6.5).
+//! Tauri commands: thin adapters over vault-core (tasks 4.5, 5.1, 5.5 to 5.8, 6.5, 11.1).
 //!
 //! Each command parses its input, runs the vault-core call in `spawn_blocking` through
 //! [`blocking`] and maps the error to `{ kind, message }`. Tauri reads the camelCase JS
 //! keys into the snake_case Rust arguments (`unitId` -> `unit_id`). The full list is in
 //! `docs/api/ipc.md`.
 
+pub mod import;
 pub mod profiles;
 pub mod queries;
+pub mod rebuild;
+pub mod updates;
+pub mod watch;
 
 use std::sync::Arc;
 
@@ -33,6 +37,12 @@ fn parse_id(text: &str) -> Result<Uuid, CommandError> {
         .map_err(|_| Error::InvalidInput("This profile ID is not valid.".into()).into())
 }
 
+#[cfg(test)]
+#[path = "ipc_harness.rs"]
+mod ipc_harness;
+#[cfg(test)]
+#[path = "ipc_import_tests.rs"]
+mod ipc_import_tests;
 #[cfg(test)]
 #[path = "ipc_tests.rs"]
 mod ipc_tests;

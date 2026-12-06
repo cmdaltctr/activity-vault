@@ -502,3 +502,11 @@ fn recording_a_seen_hash_again_adds_nothing_and_keeps_the_first_status() {
         .unwrap();
     assert_eq!(name.as_deref(), Some("ONE.FIT"));
 }
+
+#[test]
+fn outcomes_reach_the_ui_as_snake_case_text() {
+    let json = |outcome| serde_json::to_value(outcome).unwrap();
+    assert_eq!(json(SaveOutcome::Imported), "imported");
+    assert_eq!(json(SaveOutcome::DuplicateFile), "duplicate_file");
+    assert_eq!(json(SaveOutcome::DuplicateActivity), "duplicate_activity");
+}

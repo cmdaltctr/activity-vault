@@ -19,10 +19,12 @@
 
 mod activity;
 mod agent_access;
+mod app;
 mod file_status;
 mod streams;
 
 pub use activity::{Lap, ParsedActivity};
 pub use agent_access::AgentAccess;
+pub use app::{AppInfo, UpdateInfo, UpdateProgress};
 pub use file_status::FileStatus;
 pub use streams::Streams;

@@ -1,23 +1,51 @@
 //! GUI mode: builds and runs the Tauri app.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use tauri::{Builder, Manager, Runtime};
+use tauri::{AppHandle, Builder, Manager, Runtime};
+use tauri_plugin_dialog::DialogExt;
+use vault_core::import::scan::clean_leftover_imports;
 use vault_core::paths::VaultPaths;
 
-use crate::commands::{profiles, queries};
-use crate::state::AppState;
+use crate::commands::{import, profiles, queries, rebuild, updates, watch};
+use crate::state::{AppState, PickKind};
 
 pub fn run() -> tauri::Result<()> {
     with_commands(Builder::default())
         // Folder and zip picking happens in Rust commands, so the webview gets no dialog permission.
         .plugin(tauri_plugin_dialog::init())
+        // Update checks and installs run in Rust commands, so the webview gets no updater permission.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let paths = VaultPaths::from_env()?;
-            app.manage(Arc::new(AppState::new(paths)));
+            // Extraction folders left by a crash or a forced quit (design D2).
+            if clean_leftover_imports(&paths.cache_dir()).is_err() {
+                eprintln!("activity-vault: leftover import folders could not be deleted");
+            }
+            let mut state = AppState::new(paths);
+            let handle = app.handle().clone();
+            state.picker = Box::new(move |kind| pick(&handle, kind));
+            app.manage(Arc::new(state));
             Ok(())
         })
         .run(tauri::generate_context!())
+}
+
+/// Shows the import dialog. Runs on a blocking thread (the dialog's blocking API must not
+/// run on the main thread).
+fn pick(app: &AppHandle, kind: PickKind) -> Option<PathBuf> {
+    let dialog = app.dialog().file();
+    let chosen = match kind {
+        PickKind::Folder => dialog
+            .set_title("Choose a folder to import")
+            .blocking_pick_folder(),
+        PickKind::Zip => dialog
+            .set_title("Choose a zip file to import")
+            .add_filter("Zip files", &["zip"])
+            .blocking_pick_file(),
+    };
+    chosen.and_then(|path| path.into_path().ok())
 }
 
 /// Registers every command the UI calls. The IPC tests build the same list on Tauri's
@@ -41,5 +69,20 @@ pub fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         queries::get_activity_series,
         queries::get_totals,
         queries::get_monthly_distance,
+        import::start_import,
+        import::read_import_file,
+        import::save_import_file,
+        import::skip_import_file,
+        import::end_import,
+        watch::detect_watches,
+        rebuild::begin_rebuild,
+        rebuild::read_rebuild_file,
+        rebuild::insert_rebuilt_file,
+        rebuild::skip_rebuilt_file,
+        rebuild::commit_rebuild,
+        rebuild::abort_rebuild,
+        updates::app_info,
+        updates::check_for_update,
+        updates::install_update,
     ])
 }

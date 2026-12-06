@@ -6,17 +6,18 @@ For findings, workarounds and quirks, see the [TDR index](../tdr/README.md).
 
 ## Index
 
-| ADR                                                   | Title                                                    | Date       | Status   |
-| ----------------------------------------------------- | -------------------------------------------------------- | ---------- | -------- |
-| [001](./001-tauri-v2-app-shell.md)                    | Tauri v2 as the app shell                                | 2026-12-05 | Accepted |
-| [002](./002-sqlite-over-turso.md)                     | SQLite through rusqlite, not Turso                       | 2026-12-05 | Accepted |
-| [003](./003-garmin-fitsdk-over-fitparser.md)          | Decode FIT files with `@garmin/fitsdk`, not `fitparser`  | 2026-12-05 | Accepted |
-| [004](./004-per-profile-database-and-hash-archive.md) | One database and one hash-named archive per profile      | 2026-12-05 | Accepted |
-| [005](./005-maplibre-and-openfreemap.md)              | MapLibre GL JS with OpenFreeMap tiles                    | 2026-12-05 | Accepted |
-| [006](./006-uplot-for-charts.md)                      | uPlot for activity charts                                | 2026-12-05 | Accepted |
-| [007](./007-ad-hoc-code-signing.md)                   | Ad-hoc macOS code signing                                | 2026-12-05 | Accepted |
-| [008](./008-stdio-mcp-mode.md)                        | Read-only MCP server in a stdio `--mcp` mode             | 2026-12-05 | Accepted |
-| [009](./009-github-releases-updater.md)               | GitHub Releases updater with a tag-only semantic-release | 2026-12-05 | Accepted |
+| ADR                                                   | Title                                                             | Date       | Status   |
+| ----------------------------------------------------- | ----------------------------------------------------------------- | ---------- | -------- |
+| [001](./001-tauri-v2-app-shell.md)                    | Tauri v2 as the app shell                                         | 2026-12-05 | Accepted |
+| [002](./002-sqlite-over-turso.md)                     | SQLite through rusqlite, not Turso                                | 2026-12-05 | Accepted |
+| [003](./003-garmin-fitsdk-over-fitparser.md)          | Decode FIT files with `@garmin/fitsdk`, not `fitparser`           | 2026-12-05 | Accepted |
+| [004](./004-per-profile-database-and-hash-archive.md) | One database and one hash-named archive per profile               | 2026-12-05 | Accepted |
+| [005](./005-maplibre-and-openfreemap.md)              | MapLibre GL JS with OpenFreeMap tiles                             | 2026-12-05 | Accepted |
+| [006](./006-uplot-for-charts.md)                      | uPlot for activity charts                                         | 2026-12-05 | Accepted |
+| [007](./007-ad-hoc-code-signing.md)                   | Ad-hoc macOS code signing                                         | 2026-12-05 | Accepted |
+| [008](./008-stdio-mcp-mode.md)                        | Read-only MCP server in a stdio `--mcp` mode                      | 2026-12-05 | Accepted |
+| [009](./009-github-releases-updater.md)               | GitHub Releases updater with a tag-only semantic-release          | 2026-12-05 | Accepted |
+| [010](./010-ui-driven-import-and-rebuild-sessions.md) | UI-driven import and rebuild sessions, restart through Tauri core | 2026-12-06 | Accepted |
 
 ## How to add an ADR
 

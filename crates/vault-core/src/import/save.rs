@@ -17,6 +17,8 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::Serialize;
+use ts_rs::TS;
 
 use crate::archive::{check_sha256, seen_status, sha256_hex, write_archive};
 use crate::domain::{FileStatus, ParsedActivity, Streams};
@@ -35,7 +37,9 @@ pub struct SourceFile<'a> {
 }
 
 /// What [`save_activity`] did with a file. The import summary counts these.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
 pub enum SaveOutcome {
     /// Archived and stored as a new activity.
     Imported,

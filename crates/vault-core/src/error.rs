@@ -68,6 +68,43 @@ pub enum Error {
     /// `HOME` is missing, empty or not an absolute folder, so the data folder is unknown.
     #[error("The HOME folder is not set, so Activity Vault cannot find its data folder.")]
     HomeNotSet,
+
+    /// An update is queued, so a new import or rebuild is refused (spec app-updates,
+    /// "New import while an update waits"; design D12).
+    #[error(
+        "An update is being installed. Activity Vault restarts when it is done. \
+         Try again after the restart."
+    )]
+    UpdatePending,
+
+    /// The release feed could not be read (offline, feed down). The launch check stays
+    /// silent; "Check for updates" in Settings shows this text.
+    #[error(
+        "Activity Vault could not check for updates. Check the internet connection and try again."
+    )]
+    UpdateCheckFailed,
+
+    /// The download or install of an update failed. The installed app is unchanged.
+    #[error(
+        "Update failed. The installed version keeps working. Check the internet connection \
+         and try again."
+    )]
+    UpdateFailed,
+
+    /// The downloaded update does not match its signature. Nothing was installed.
+    #[error(
+        "Update could not be verified, so it was not installed. The installed version keeps \
+         working."
+    )]
+    UpdateNotVerified,
+
+    /// The app runs from the disk image, App Translocation or another read-only place,
+    /// so it cannot replace itself (spec "App not in Applications").
+    #[error(
+        "Activity Vault is running from the disk image or another read-only place. Move it \
+         to the Applications folder, open it from there, then update."
+    )]
+    AppNotInApplications,
 }
 
 impl Error {
@@ -86,6 +123,11 @@ impl Error {
             Self::ProfileNotAvailable => "profile_not_available",
             Self::PositionsNotShared => "positions_not_shared",
             Self::HomeNotSet => "home_not_set",
+            Self::UpdatePending => "update_pending",
+            Self::UpdateCheckFailed => "update_check_failed",
+            Self::UpdateFailed => "update_failed",
+            Self::UpdateNotVerified => "update_not_verified",
+            Self::AppNotInApplications => "app_not_in_applications",
         }
     }
 }
@@ -143,6 +185,11 @@ mod tests {
             (Error::ProfileNotAvailable, "profile_not_available"),
             (Error::PositionsNotShared, "positions_not_shared"),
             (Error::HomeNotSet, "home_not_set"),
+            (Error::UpdatePending, "update_pending"),
+            (Error::UpdateCheckFailed, "update_check_failed"),
+            (Error::UpdateFailed, "update_failed"),
+            (Error::UpdateNotVerified, "update_not_verified"),
+            (Error::AppNotInApplications, "app_not_in_applications"),
         ];
         for (error, kind) in cases {
             assert_eq!(error.kind(), kind);
@@ -178,6 +225,33 @@ mod tests {
         let denied = Error::VolumeAccessDenied.to_string();
         assert!(denied.contains("Removable Volumes"));
         assert!(denied.contains("System Settings > Privacy & Security"));
+    }
+
+    #[test]
+    fn update_messages_use_the_spec_wording() {
+        // Spec app-updates: "An update is being installed", "Update failed",
+        // "Update could not be verified", and the move to Applications.
+        assert!(
+            Error::UpdatePending
+                .to_string()
+                .starts_with("An update is being installed")
+        );
+        assert!(Error::UpdateFailed.to_string().starts_with("Update failed"));
+        assert!(
+            Error::UpdateNotVerified
+                .to_string()
+                .starts_with("Update could not be verified")
+        );
+        assert!(
+            Error::AppNotInApplications
+                .to_string()
+                .contains("Applications folder")
+        );
+        assert!(
+            Error::UpdateCheckFailed
+                .to_string()
+                .contains("check for updates")
+        );
     }
 
     #[test]

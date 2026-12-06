@@ -39,6 +39,18 @@ const STAGING_NAME: &str = "activities.rebuild.db";
 /// SQLite side files of a database, by suffix.
 const SIDE_SUFFIXES: [&str; 3] = ["-wal", "-shm", "-journal"];
 
+/// A started rebuild, for the UI's loop: read, decode, then insert or skip each file by
+/// index, `0..total`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RebuildStart {
+    /// The session to pass to every later rebuild call.
+    pub session_id: String,
+    /// Archived files to decode.
+    pub total: u32,
+}
+
 /// What a rebuild did, for the result screen.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]

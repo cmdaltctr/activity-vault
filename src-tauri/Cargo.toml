@@ -16,6 +16,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2.13", features = [] }
 tauri-plugin-dialog = "2.9"
+# Approved in AGENTS.md section 3 and ADR-009: checks, downloads, verifies and installs updates
+# from Rust; the webview gets plain app commands and no plugin permission.
+tauri-plugin-updater = "2.14"
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-std"] }
 vault-core = { path = "../crates/vault-core" }

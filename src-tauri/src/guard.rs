@@ -1,0 +1,93 @@
+//! The update guard (task 11.1, design D12, spec app-updates "Do not update during an import").
+//!
+//! Imports and rebuilds hold a [`Work`] token while they run. Once the user chooses
+//! "Update and restart", [`UpdateGuard::queue_update`] is set:
+//!
+//! - new work is refused with [`Error::UpdatePending`] ("An update is being installed");
+//! - work that already runs goes on, and [`UpdateGuard::wait_until_idle`] blocks until the
+//!   last token is dropped, so the app installs and restarts only when nothing runs.
+//!
+//! A failed download or install calls [`UpdateGuard::cancel_update`], so imports work again.
+//!
+//! The state is two plain values, so a poisoned lock is recovered, never a panic.
+
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+
+use vault_core::Error;
+
+#[derive(Debug, Default)]
+struct GuardState {
+    /// Imports and rebuilds that hold a token now.
+    running: u32,
+    /// "Update and restart" was chosen and the update has not failed.
+    update_queued: bool,
+}
+
+/// Counts running imports and rebuilds, and refuses new ones once an update is queued.
+#[derive(Debug, Default)]
+pub struct UpdateGuard {
+    state: Mutex<GuardState>,
+    idle: Condvar,
+}
+
+/// Held by one running import or rebuild. Dropping it ends the work.
+#[derive(Debug)]
+pub struct Work {
+    guard: Arc<UpdateGuard>,
+}
+
+impl UpdateGuard {
+    /// Starts one import or rebuild.
+    ///
+    /// # Errors
+    /// [`Error::UpdatePending`] once an update is queued.
+    pub fn start_work(self: &Arc<Self>) -> Result<Work, Error> {
+        let mut state = self.lock();
+        if state.update_queued {
+            return Err(Error::UpdatePending);
+        }
+        state.running += 1;
+        Ok(Work {
+            guard: Arc::clone(self),
+        })
+    }
+
+    /// Queues an update: from now on [`UpdateGuard::start_work`] refuses.
+    pub fn queue_update(&self) {
+        self.lock().update_queued = true;
+    }
+
+    /// Clears a queued update after a failed download or install.
+    pub fn cancel_update(&self) {
+        self.lock().update_queued = false;
+    }
+
+    /// Blocks until no import or rebuild runs. Call it on a blocking thread.
+    pub fn wait_until_idle(&self) {
+        let mut state = self.lock();
+        while state.running > 0 {
+            state = self
+                .idle
+                .wait(state)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, GuardState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Drop for Work {
+    fn drop(&mut self) {
+        let mut state = self.guard.lock();
+        state.running = state.running.saturating_sub(1);
+        if state.running == 0 {
+            self.guard.idle.notify_all();
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "guard_tests.rs"]
+mod tests;

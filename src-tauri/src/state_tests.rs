@@ -189,7 +189,7 @@ fn a_poisoned_lock_is_an_internal_error_not_a_panic() {
     let alex = state.store.create("Alex", "blue").unwrap();
     std::thread::scope(|scope| {
         let poisoner = scope.spawn(|| {
-            let _guard = state.open.lock().unwrap();
+            let _guard = state.sessions.lock().unwrap();
             panic!("poison the lock");
         });
         assert!(poisoner.join().is_err());

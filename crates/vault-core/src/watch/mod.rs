@@ -9,12 +9,15 @@
 //!   AppleDouble `._` files macOS writes on FAT volumes.
 //! - [`count_new`] hashes them and counts the hashes the profile has not seen, with any
 //!   status, so a file skipped once (for example as a duplicate activity) is not new again.
+//! - [`poll`] keeps file hashes between polls, so a repeat count reads only new files.
 //!
 //! **Read only.** Nothing here creates, writes, renames or deletes anything on a volume:
 //! files are only listed and opened for reading. When macOS refuses access
 //! (`PermissionDenied`), the error is [`Error::VolumeAccessDenied`], whose text tells the
 //! user to allow "Removable Volumes". [`find_watches`] reports it only for the volumes
 //! folder and for a volume named `GARMIN`; other denied volumes are skipped.
+
+pub mod poll;
 
 use std::fs;
 use std::io;
@@ -109,10 +112,7 @@ pub fn activity_files(activity_dir: &Path) -> Result<Vec<PathBuf>> {
 pub fn count_new(conn: &Connection, files: &[PathBuf]) -> Result<usize> {
     let mut new = 0;
     for file in files {
-        let sha = sha256_file(file).map_err(|error| match error {
-            Error::Io(error) => access_error(error),
-            other => other,
-        })?;
+        let sha = sha256_file(file).map_err(watch_error)?;
         if seen_status(conn, &sha)?.is_none() {
             new += 1;
         }
@@ -189,7 +189,18 @@ fn child<'a, 'input>(node: Node<'a, 'input>, name: &str) -> Option<Node<'a, 'inp
         .find(|n| n.is_element() && n.tag_name().name() == name)
 }
 
-fn access_error(error: io::Error) -> Error {
+/// A refused read of a watch file as [`Error::VolumeAccessDenied`]; any other error is
+/// returned unchanged. For reads of watch files done outside this module (import hashing).
+#[must_use]
+pub fn watch_error(error: Error) -> Error {
+    match error {
+        Error::Io(error) => access_error(error),
+        other => other,
+    }
+}
+
+/// [`Error::VolumeAccessDenied`] for a refused read, else [`Error::Io`].
+pub(crate) fn access_error(error: io::Error) -> Error {
     if error.kind() == io::ErrorKind::PermissionDenied {
         Error::VolumeAccessDenied
     } else {

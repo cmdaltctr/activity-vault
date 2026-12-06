@@ -30,7 +30,7 @@ Status (2026-12-05): planning done. Changes `add-mvp-activity-vault` (build firs
 ## 3. Stack (approved, versions verified 2026-12-05)
 
 - **Front end:** React 19, TypeScript, Vite, Astryx 0.7.19 (with `@stylexjs/stylex`), `@garmin/fitsdk` 21.223, MapLibre GL 6.21 with OpenFreeMap, uPlot 1.6.32, TanStack Query, Vitest.
-- **Rust:** Tauri 2.13 with the plugins `dialog`, `updater` and `process`; `rusqlite` 0.43 (features `bundled` and `hooks`); `rmcp` 3.12 with `tokio`; `thiserror`; `ts-rs`; `cargo test`.
+- **Rust:** Tauri 2.13 with the plugins `dialog` and `updater` (restart through core `request_restart`, ADR-010); `rusqlite` 0.43 (features `bundled` and `hooks`); `rmcp` 3.12 with `tokio`; `thiserror`; `ts-rs`; `cargo test`.
 - **Lint, format and hooks:**
   - TypeScript: ESLint 10 (flat config) with typescript-eslint 8 strict type-checked, `eslint-plugin-react-hooks` 7 and `eslint-plugin-react-refresh`.
   - Formatting: Prettier 3.10 for TS, CSS, JSON, Markdown and YAML. Rust: `rustfmt` and `clippy`.

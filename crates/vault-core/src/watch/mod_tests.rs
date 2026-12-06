@@ -416,3 +416,13 @@ fn detection_and_counting_leave_the_volume_unchanged() {
 
     assert_eq!(snapshot(volumes.root()), before);
 }
+
+#[test]
+fn watch_error_turns_only_a_refused_read_into_the_removable_volumes_error() {
+    let denied = Error::Io(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+    assert!(matches!(watch_error(denied), Error::VolumeAccessDenied));
+    let gone = Error::Io(std::io::Error::from(std::io::ErrorKind::NotFound));
+    assert!(matches!(watch_error(gone), Error::Io(_)));
+    let other = Error::InvalidInput("x".into());
+    assert!(matches!(watch_error(other), Error::InvalidInput(_)));
+}

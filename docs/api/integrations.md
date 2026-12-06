@@ -61,7 +61,7 @@ default-src 'self'; connect-src ipc: http://ipc.localhost https://tiles.openfree
 ```
 
 - `ipc:` and `http://ipc.localhost` are needed for Tauri v2 commands (Tauri CSP docs).
-- MapLibre needs `blob:` workers and `blob:`/`data:` images (design D8).
+- MapLibre needs `blob:` workers and `blob:`/`data:` images (design D8). MapLibre 6 would load its worker from `maplibre-gl-worker.mjs` next to its own script, which Vite does not copy and `worker-src blob:` would block. So `RouteMap.tsx` bundles the worker source (`?raw` import) and passes it to `setWorkerUrl` as a `blob:` URL. Not yet checked in the built app (task 8.3 hand check).
 - No remote scripts or fonts. Fonts are bundled files, covered by `default-src 'self'`. Tauri adds hashes for its own scripts at build time.
 - `style-src 'unsafe-inline'` is needed because Astryx adds `<style>` elements at runtime with no nonce option. See TDR-002.
 - Capabilities: the `main` window has an empty permission list. The UI calls no plugin and no core JavaScript API; folder and zip picking runs in Rust.
@@ -82,13 +82,14 @@ default-src 'self'; connect-src ipc: http://ipc.localhost https://tiles.openfree
 - **Repo:** `https://github.com/cmdaltctr/activity-vault` (public, MIT).
 - **Updater feed:** `https://github.com/cmdaltctr/activity-vault/releases/latest/download/latest.json`, checked on every launch.
 - **Downloads:** each release holds `.dmg` (first install), `.app.tar.gz` and `.sig` (updater) and `latest.json`. Built for `aarch64-apple-darwin` by `tauri-action@v1`.
-- **Client:** `tauri-plugin-updater` and `tauri-plugin-process` 2.x. The public key is in `tauri.conf.json`. Decision: [ADR-009](../adr/009-github-releases-updater.md).
+- **Client:** `tauri-plugin-updater` 2.14, used from Rust only (`src-tauri/src/commands/updates.rs`). The webview has no updater permission. Restart goes through Tauri core `AppHandle::request_restart()`, so `tauri-plugin-process` is not used. The public key is in `tauri.conf.json`. Decisions: [ADR-009](../adr/009-github-releases-updater.md), [ADR-010](../adr/010-ui-driven-import-and-rebuild-sessions.md).
+- **Update guard:** "Update and restart" queues the update, so new imports and rebuilds are refused (`update_pending`). The download runs at once. The install waits until running imports and rebuilds end, then the app restarts.
 - **Terms:** GitHub Actions and Releases are free for public repos on standard runners. App licence: MIT.
 - **Failure behaviour:**
-  - Offline or feed down: the check is silent apart from a log line. The profile picker opens normally.
-  - Download stops: "Update failed" with "Try again". The installed version keeps working.
-  - Signature does not match: "Update could not be verified" (spec `app-updates`). The update is not installed.
-  - App runs from the disk image or another read-only location: the app asks the user to move it to Applications first.
+  - Offline or feed down: `check_for_update` fails with `update_check_failed`. The launch check ignores it apart from one log line. The profile picker opens normally.
+  - Download or install stops: `update_failed` ("Update failed" with "Try again"). The installed version keeps working, and "Try again" reuses the checked update.
+  - Signature does not match, or the signed version differs from the feed: `update_not_verified` ("Update could not be verified", spec `app-updates`). The update is not installed.
+  - App runs from the disk image, from App Translocation, or from a folder it cannot write to: `app_not_in_applications`. The app asks the user to move it to Applications first. Rust checks the executable path and makes a test write next to the `.app`.
   - Bad release: delete `latest.json` from it so clients stop updating, then fix forward.
 
 ## MCP clients
