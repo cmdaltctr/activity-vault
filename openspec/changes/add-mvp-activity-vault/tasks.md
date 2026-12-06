@@ -161,7 +161,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
 - [x] 7.1 Picker from an Astryx template (tiles, "Add profile", first-launch text, keyboard focus). Verify by hand against the `profiles` and `appearance` scenarios
 - [x] 7.2 Create, rename and delete dialogs (colour palette, trimmed names, type-the-name confirm, watch-move warning). Verify: a Vitest test for the disabled delete button; check the rest by hand
-- [ ] 7.3 App header.
+- [x] 7.3 App header.
   - Navigation: List, Totals, Settings.
   - "Switch profile" and "Import folder or zip".
   - The watch banner: new count, "Up to date", progress, summary.

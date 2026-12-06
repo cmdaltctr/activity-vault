@@ -50,6 +50,7 @@ jobs:
         id: semrel
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE_PATH: ${{ runner.temp }}/semantic-release/node_modules
         # The JavaScript API returns the next version and notes, which become job outputs.
         run: |
           node --input-type=module <<'EOF'

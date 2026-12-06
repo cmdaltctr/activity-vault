@@ -61,7 +61,7 @@ default-src 'self'; connect-src ipc: http://ipc.localhost https://tiles.openfree
 ```
 
 - `ipc:` and `http://ipc.localhost` are needed for Tauri v2 commands (Tauri CSP docs).
-- MapLibre needs `blob:` workers and `blob:`/`data:` images (design D8). MapLibre 6 would load its worker from `maplibre-gl-worker.mjs` next to its own script, which Vite does not copy and `worker-src blob:` would block. So `RouteMap.tsx` bundles the worker source (`?raw` import) and passes it to `setWorkerUrl` as a `blob:` URL. Not yet checked in the built app (task 8.3 hand check).
+- MapLibre needs `blob:` workers and `blob:`/`data:` images (design D8). MapLibre 6 would load its worker from `maplibre-gl-worker.mjs` next to its own script, which Vite does not copy and `worker-src blob:` would block. So `RouteMap.tsx` bundles the worker source (`?raw` import) and passes it to `setWorkerUrl` as a `blob:` URL. Rendered tiles verified in the built app on 2026-12-06; Wi-Fi-off check remains in task 8.3.
 - No remote scripts or fonts. Fonts are bundled files, covered by `default-src 'self'`. Tauri adds hashes for its own scripts at build time.
 - `style-src 'unsafe-inline'` is needed because Astryx adds `<style>` elements at runtime with no nonce option. See TDR-002.
 - Capabilities: the `main` window has an empty permission list. The UI calls no plugin and no core JavaScript API; folder and zip picking runs in Rust.
