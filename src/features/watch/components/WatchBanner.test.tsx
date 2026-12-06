@@ -1,8 +1,9 @@
+import { mockIPC } from '@tauri-apps/api/mocks';
 import { act } from 'react';
 import { expect, test, vi } from 'vitest';
 
 import type { WatchStatus } from '../../../ipc/bindings/WatchStatus';
-import { render } from '../../../test/render';
+import { render, settle } from '../../../test/render';
 import type { ImportPhase, ImportRunner } from '../../import/hooks/use-import-runner';
 import type { WatchImport } from '../hooks/use-watch-import';
 import { bannerItems } from '../lib/watch-banner';
@@ -61,12 +62,26 @@ test('up to date: no Import button', async () => {
   expect(buttons(container)).not.toContain('Import');
 });
 
-test('access denied shows the "Removable Volumes" message', async () => {
+test('access denied shows the "Removable Volumes" message and a Grant access button', async () => {
+  const sent: string[] = [];
+  mockIPC((cmd) => {
+    sent.push(cmd);
+    return null;
+  });
   const message = 'Allow "Removable Volumes" for Activity Vault in System Settings.';
   const { container } = await render(
     <WatchBanner runner={runner()} watch={watch([], message)} link={vi.fn()} />,
   );
-  expect(container.textContent).toBe(message);
+  expect(container.textContent).toContain(message);
+  const button = [...container.querySelectorAll('button')].find(
+    (b) => b.textContent === 'Grant access',
+  );
+  expect(button).toBeDefined();
+  act(() => {
+    button?.click();
+  });
+  await settle();
+  expect(sent).toContain('open_watch_access_settings');
 });
 
 test('a link error shows beside the watch, and Import stays to try again', async () => {

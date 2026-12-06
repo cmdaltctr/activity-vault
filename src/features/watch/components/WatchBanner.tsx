@@ -7,6 +7,7 @@ import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { VStack } from '@astryxdesign/core/VStack';
 
+import { openWatchAccessSettings } from '../../../ipc/watch';
 import { ImportProgress } from '../../import/components/ImportProgress';
 import type { ImportRunner } from '../../import/hooks/use-import-runner';
 import type { LinkWatch, WatchImport } from '../hooks/use-watch-import';
@@ -21,7 +22,22 @@ interface WatchBannerProps {
 export function WatchBanner({ runner, watch, link }: WatchBannerProps) {
   if (runner.phase.name !== 'idle') return <ImportProgress runner={runner} />;
   if (watch.problem !== null) {
-    return <Banner status="error" container="section" collapsible={false} title={watch.problem} />;
+    return (
+      <Banner
+        status="error"
+        container="section"
+        collapsible={false}
+        title={watch.problem}
+        endContent={
+          <Button
+            label="Grant access"
+            size="sm"
+            variant="primary"
+            clickAction={() => openWatchAccessSettings()}
+          />
+        }
+      />
+    );
   }
   if (watch.items.length === 0) return null;
   return (

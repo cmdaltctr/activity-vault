@@ -18,6 +18,7 @@ import { useWatchBackupCard } from '../hooks/use-watch-backup';
 import { formatBytes, formatSnapshotDate } from '../lib/snapshot-format';
 import { ActivityRestoreSection } from './ActivityRestoreSection';
 import { RestoreDialog } from './RestoreDialog';
+import { WatchAccessCard } from './WatchAccessCard';
 
 interface WatchBackupsSectionProps {
   profile: Profile;
@@ -259,30 +260,32 @@ export function WatchBackupsSection({
   watchProblem = null,
   onProfileChanged,
 }: WatchBackupsSectionProps) {
-  if (profile.watches.length === 0) {
-    return (
-      <Text type="supporting" color="secondary">
-        Link a Garmin watch during import to back up and restore its files.
-      </Text>
-    );
-  }
   return (
     <VStack gap={4}>
       {watchProblem !== null && <Banner status="error" collapsible={false} title={watchProblem} />}
-      {profile.watches.map((watch) => (
-        <WatchBackupCard
-          key={watch.unitId}
-          profileId={profile.id}
-          watch={watch}
-          isMounted={mountedWatches.some((m) => m.unitId === watch.unitId)}
-          onProfileChanged={onProfileChanged}
-        />
-      ))}
-      <ActivityRestoreSection
-        profileId={profile.id}
-        watches={profile.watches}
-        mountedWatches={mountedWatches}
-      />
+      <WatchAccessCard watchProblem={watchProblem} />
+      {profile.watches.length === 0 ? (
+        <Text type="supporting" color="secondary">
+          Link a Garmin watch during import to back up and restore its files.
+        </Text>
+      ) : (
+        <>
+          {profile.watches.map((watch) => (
+            <WatchBackupCard
+              key={watch.unitId}
+              profileId={profile.id}
+              watch={watch}
+              isMounted={mountedWatches.some((m) => m.unitId === watch.unitId)}
+              onProfileChanged={onProfileChanged}
+            />
+          ))}
+          <ActivityRestoreSection
+            profileId={profile.id}
+            watches={profile.watches}
+            mountedWatches={mountedWatches}
+          />
+        </>
+      )}
     </VStack>
   );
 }

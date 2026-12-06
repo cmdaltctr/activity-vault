@@ -75,6 +75,7 @@ pub fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         import::skip_import_file,
         import::end_import,
         watch::detect_watches,
+        watch::open_watch_access_settings,
         rebuild::begin_rebuild,
         rebuild::read_rebuild_file,
         rebuild::insert_rebuilt_file,

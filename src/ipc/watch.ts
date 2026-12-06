@@ -13,3 +13,11 @@ import { invokeTyped } from './invoke';
 export function detectWatches(): Promise<WatchStatus[]> {
   return invokeTyped('detect_watches');
 }
+
+/**
+ * Opens macOS System Settings at Privacy & Security > Files & Folders so the owner can
+ * allow Removable Volumes for Activity Vault. Rejects with kind `io` on launch failure.
+ */
+export async function openWatchAccessSettings(): Promise<void> {
+  await invokeTyped<null>('open_watch_access_settings');
+}

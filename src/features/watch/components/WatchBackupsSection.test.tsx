@@ -166,3 +166,40 @@ test('Restore dialog leaves Sport profiles unticked by default and previews file
   ]);
   expect(document.body.textContent).toContain('Eject the watch cleanly from Finder');
 });
+
+test('shows watchProblem and WatchAccessCard even when profile has no linked watches yet', async () => {
+  const sent: string[] = [];
+  mockIPC((cmd) => {
+    sent.push(cmd);
+    return null;
+  });
+
+  const emptyProfile: Profile = { ...PROFILE, watches: [] };
+  const accessWarning = 'Allow "Removable Volumes" for Activity Vault in System Settings.';
+  const { container } = await render(
+    <WatchBackupsSection
+      profile={emptyProfile}
+      mountedWatches={[]}
+      watchProblem={accessWarning}
+      onProfileChanged={vi.fn()}
+    />,
+  );
+  await settle();
+
+  expect(container.textContent).toContain(accessWarning);
+  expect(container.textContent).toContain('Watch access (macOS)');
+  expect(container.textContent).toContain(
+    'Link a Garmin watch during import to back up and restore its files.',
+  );
+
+  const grantBtn = [...container.querySelectorAll('button')].find(
+    (b) => b.textContent === 'Grant access',
+  );
+  expect(grantBtn).toBeDefined();
+  act(() => {
+    grantBtn?.click();
+  });
+  await settle();
+
+  expect(sent).toContain('open_watch_access_settings');
+});
