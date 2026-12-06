@@ -1,0 +1,165 @@
+import { mockIPC } from '@tauri-apps/api/mocks';
+import { act } from 'react';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+import type { Profile } from '../../../ipc/bindings/Profile';
+import type { RestorePlan } from '../../../ipc/bindings/RestorePlan';
+import type { SnapshotSummary } from '../../../ipc/bindings/SnapshotSummary';
+import type { WatchStatus } from '../../../ipc/bindings/WatchStatus';
+import { throwValue } from '../../../ipc/test-helpers';
+import { render, settle } from '../../../test/render';
+import { WatchBackupsSection } from './WatchBackupsSection';
+
+const PROFILE: Profile = {
+  id: '11111111-1111-4111-8111-111111111111',
+  name: 'Me',
+  colour: 'blue',
+  timeZone: 'Europe/London',
+  agentAccess: 'off',
+  watches: [{ unitId: 3_900_000_001, model: 'fenix 3 HR', autoBackup: false }],
+};
+
+const SNAPSHOT: SnapshotSummary = {
+  id: '2026-12-06T105045',
+  unitId: 3_900_000_001,
+  model: 'fenix 3 HR',
+  firmware: '540',
+  createdAt: '2026-12-06T105045',
+  createdAtUtc: 1_796_554_245,
+  fileCount: 12,
+  totalBytes: 4096,
+  changedDuringBackup: [],
+  status: 'verified',
+};
+
+const MOUNTED: WatchStatus = {
+  unitId: 3_900_000_001,
+  model: 'fenix 3 HR',
+  ownerId: PROFILE.id,
+  newFiles: 0,
+};
+
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.open = false;
+  };
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    media: query,
+    matches: false,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+test('disables "Back up watch" with "Plug in your watch" when unmounted and wires auto-backup toggle', async () => {
+  const sent: [string, unknown][] = [];
+  mockIPC((cmd, args) => {
+    sent.push([cmd, args]);
+    if (cmd === 'list_watch_snapshots') return [SNAPSHOT];
+    if (cmd === 'list_activities') return [];
+    if (cmd === 'set_watch_auto_backup') {
+      return {
+        ...PROFILE,
+        watches: [{ unitId: 3_900_000_001, model: 'fenix 3 HR', autoBackup: true }],
+      };
+    }
+    return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+  });
+
+  const onProfileChanged = vi.fn();
+  const { container } = await render(
+    <WatchBackupsSection
+      profile={PROFILE}
+      mountedWatches={[]}
+      onProfileChanged={onProfileChanged}
+    />,
+  );
+  await settle();
+
+  expect(container.textContent).toContain('Plug in your watch');
+  const backupBtn = [...container.querySelectorAll('button')].find(
+    (b) => b.textContent === 'Back up watch',
+  );
+  expect(backupBtn?.getAttribute('aria-disabled')).toBe('true');
+
+  const toggle = container.querySelector('input[type="checkbox"]');
+  expect(toggle).not.toBeNull();
+  act(() => {
+    (toggle as HTMLInputElement).click();
+  });
+  await settle();
+
+  expect(sent).toContainEqual([
+    'set_watch_auto_backup',
+    { id: PROFILE.id, unitId: 3_900_000_001, enabled: true },
+  ]);
+  expect(onProfileChanged).toHaveBeenCalledOnce();
+});
+
+test('Restore dialog leaves Sport profiles unticked by default and previews files in GARMIN/NEWFILES', async () => {
+  const sent: [string, unknown][] = [];
+  const plan: RestorePlan = {
+    snapshotId: SNAPSHOT.id,
+    model: 'fenix 3 HR',
+    groups: ['settings', 'locations', 'records', 'totals'],
+    fileNames: ['SETTINGS.FIT', 'LOCATIONS.FIT'],
+    totalBytes: 2048,
+  };
+  mockIPC((cmd, args) => {
+    sent.push([cmd, args]);
+    if (cmd === 'list_watch_snapshots') return [SNAPSHOT];
+    if (cmd === 'list_activities') return [];
+    if (cmd === 'plan_watch_restore') return plan;
+    if (cmd === 'restore_watch_snapshot') {
+      return { snapshotId: SNAPSHOT.id, writtenFiles: ['SETTINGS.FIT', 'LOCATIONS.FIT'] };
+    }
+    return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+  });
+
+  const { container } = await render(
+    <WatchBackupsSection profile={PROFILE} mountedWatches={[MOUNTED]} onProfileChanged={vi.fn()} />,
+  );
+  await settle();
+
+  const restoreBtn = [...container.querySelectorAll('button')].find(
+    (b) => b.textContent === 'Restore',
+  );
+  act(() => {
+    restoreBtn?.click();
+  });
+  await settle();
+  await settle();
+
+  const checkboxes = [...document.body.querySelectorAll('dialog input[type="checkbox"]')];
+  const checkedValues = checkboxes
+    .filter((box) => (box as HTMLInputElement).checked)
+    .map((box) => box.getAttribute('value'));
+  expect(checkedValues).not.toContain('sports');
+  expect(document.body.textContent).toContain('2 file(s)');
+  expect(document.body.textContent).toContain('GARMIN/NEWFILES');
+
+  const confirmBtn = [...document.body.querySelectorAll<HTMLButtonElement>('dialog button')].find(
+    (b) => b.textContent === 'Restore to watch',
+  );
+  act(() => {
+    confirmBtn?.click();
+  });
+  await settle();
+
+  expect(sent).toContainEqual([
+    'restore_watch_snapshot',
+    {
+      unitId: 3_900_000_001,
+      snapshotId: SNAPSHOT.id,
+      groups: ['settings', 'locations', 'records', 'totals'],
+    },
+  ]);
+  expect(document.body.textContent).toContain('Eject the watch cleanly from Finder');
+});

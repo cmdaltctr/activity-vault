@@ -39,6 +39,14 @@ function TotalsIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+function WorkoutsIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" {...props}>
+      <path d="M4 7v6M16 7v6M7 5v10M13 5v10M7 10h6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 // The activity page sits under the list, so List stays selected there.
 const NAV = [
   {
@@ -52,6 +60,12 @@ const NAV = [
     view: { name: 'totals' } as View,
     selectedFor: ['totals'] as View['name'][],
     icon: TotalsIcon,
+  },
+  {
+    label: 'Workouts',
+    view: { name: 'workouts' } as View,
+    selectedFor: ['workouts'] as View['name'][],
+    icon: WorkoutsIcon,
   },
   {
     label: 'Settings',

@@ -1,0 +1,285 @@
+// Settings section for full watch snapshots, auto-backup toggle, verify, and restore.
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
+import { HStack, VStack } from '@astryxdesign/core/Layout';
+import { Spinner } from '@astryxdesign/core/Spinner';
+import { StatusDot } from '@astryxdesign/core/StatusDot';
+import { Switch } from '@astryxdesign/core/Switch';
+import { Heading, Text } from '@astryxdesign/core/Text';
+import type { UseQueryResult } from '@tanstack/react-query';
+
+import type { Profile } from '../../../ipc/bindings/Profile';
+import type { SnapshotSummary } from '../../../ipc/bindings/SnapshotSummary';
+import type { SnapshotVerification } from '../../../ipc/bindings/SnapshotVerification';
+import type { Watch } from '../../../ipc/bindings/Watch';
+import type { WatchStatus } from '../../../ipc/bindings/WatchStatus';
+import { useWatchBackupCard } from '../hooks/use-watch-backup';
+import { formatBytes, formatSnapshotDate } from '../lib/snapshot-format';
+import { ActivityRestoreSection } from './ActivityRestoreSection';
+import { RestoreDialog } from './RestoreDialog';
+
+interface WatchBackupsSectionProps {
+  profile: Profile;
+  mountedWatches: WatchStatus[];
+  onProfileChanged: (profile: Profile) => void;
+}
+
+function VerificationBanner({
+  verification,
+  onDismiss,
+}: {
+  verification: SnapshotVerification | null;
+  onDismiss: () => void;
+}) {
+  if (verification === null) return null;
+  const isVerified = verification.status === 'verified';
+  const label = formatSnapshotDate(verification.snapshotId);
+  return (
+    <Banner
+      status={isVerified ? 'success' : 'error'}
+      collapsible={false}
+      isDismissable
+      onDismiss={onDismiss}
+      title={
+        isVerified
+          ? `${label}: all ${String(verification.verifiedFiles)} file(s) verified`
+          : `${label}: snapshot is damaged`
+      }
+      description={
+        isVerified
+          ? 'Every checksum in SHA256SUMS matches.'
+          : `Missing: ${String(verification.missingFiles.length)}, changed: ${String(verification.changedFiles.length)}, extra: ${String(verification.extraFiles.length)}.`
+      }
+    />
+  );
+}
+
+function SnapshotRow({
+  snap,
+  isMounted,
+  verifyingId,
+  onVerify,
+  onRestore,
+}: {
+  snap: SnapshotSummary;
+  isMounted: boolean;
+  verifyingId: string | null;
+  onVerify: (snapshotId: string) => Promise<void>;
+  onRestore: (snap: SnapshotSummary) => void;
+}) {
+  const isVerified = snap.status === 'verified';
+  const firmwareText = snap.firmware === null ? '' : ` · fw ${snap.firmware}`;
+  const restoreTooltip = !isMounted
+    ? { tooltip: 'Plug in your watch' }
+    : isVerified
+      ? {}
+      : { tooltip: 'Damaged snapshots cannot be restored' };
+  return (
+    <Card padding={3}>
+      <VStack gap={2}>
+        <HStack hAlign="between" vAlign="center" gap={3} wrap="wrap">
+          <VStack gap={1}>
+            <HStack gap={2} vAlign="center">
+              <Text type="label" weight="semibold" hasTabularNumbers>
+                {formatSnapshotDate(snap.createdAt)}
+              </Text>
+              <StatusDot
+                variant={isVerified ? 'success' : 'error'}
+                label={isVerified ? 'Verified' : 'Damaged'}
+              />
+              <Text type="supporting" color="secondary">
+                {isVerified ? 'Verified' : 'Damaged'}
+              </Text>
+            </HStack>
+            <Text type="supporting" color="secondary" hasTabularNumbers>
+              {`${String(snap.fileCount)} files · ${formatBytes(snap.totalBytes)}${firmwareText}`}
+            </Text>
+          </VStack>
+          <HStack gap={2}>
+            <Button
+              label={verifyingId === snap.id ? 'Verifying...' : 'Verify'}
+              size="sm"
+              isDisabled={verifyingId !== null}
+              clickAction={() => onVerify(snap.id)}
+            />
+            <Button
+              label="Restore"
+              size="sm"
+              isDisabled={!isMounted || !isVerified}
+              {...restoreTooltip}
+              onClick={() => {
+                onRestore(snap);
+              }}
+            />
+          </HStack>
+        </HStack>
+        {snap.changedDuringBackup.length > 0 && (
+          <Text type="supporting" color="secondary">
+            {`Rewritten by the watch while copying: ${snap.changedDuringBackup.join(', ')}`}
+          </Text>
+        )}
+      </VStack>
+    </Card>
+  );
+}
+
+function WatchSnapshotsList({
+  snapshots,
+  isMounted,
+  verifyingId,
+  onVerify,
+  onRestore,
+}: {
+  snapshots: UseQueryResult<SnapshotSummary[]>;
+  isMounted: boolean;
+  verifyingId: string | null;
+  onVerify: (snapshotId: string) => Promise<void>;
+  onRestore: (snap: SnapshotSummary) => void;
+}) {
+  if (snapshots.isLoading) return <Spinner label="Loading snapshots" />;
+  if (snapshots.error !== null) {
+    return (
+      <Banner
+        status="error"
+        collapsible={false}
+        title={
+          snapshots.error instanceof Error ? snapshots.error.message : 'Could not load snapshots.'
+        }
+      />
+    );
+  }
+  if (!snapshots.data || snapshots.data.length === 0) {
+    return (
+      <Text type="supporting" color="secondary">
+        No snapshots saved for this watch yet.
+      </Text>
+    );
+  }
+  return (
+    <VStack gap={2}>
+      {snapshots.data.map((snap) => (
+        <SnapshotRow
+          key={snap.id}
+          snap={snap}
+          isMounted={isMounted}
+          verifyingId={verifyingId}
+          onVerify={onVerify}
+          onRestore={onRestore}
+        />
+      ))}
+    </VStack>
+  );
+}
+
+function WatchBackupCard({
+  profileId,
+  watch,
+  isMounted,
+  onProfileChanged,
+}: {
+  profileId: string;
+  watch: Watch;
+  isMounted: boolean;
+  onProfileChanged: (profile: Profile) => void;
+}) {
+  const card = useWatchBackupCard(profileId, watch.unitId, onProfileChanged);
+  const statusText = isMounted ? 'Connected' : 'Not plugged in';
+
+  return (
+    <Card variant="muted" padding={4}>
+      <VStack gap={4}>
+        <HStack hAlign="between" vAlign="center" gap={3} wrap="wrap">
+          <VStack gap={1}>
+            <Heading level={3}>{watch.model}</Heading>
+            <Text type="supporting" color="secondary" hasTabularNumbers>
+              {`Unit ${String(watch.unitId)}`}
+            </Text>
+          </VStack>
+          <HStack gap={2} vAlign="center">
+            <StatusDot variant={isMounted ? 'success' : 'neutral'} label={statusText} />
+            <Text type="supporting" color="secondary">
+              {statusText}
+            </Text>
+          </HStack>
+        </HStack>
+        <Switch
+          label="Back up when plugged in"
+          description="Takes at most one verified full snapshot per day when this watch mounts."
+          value={watch.autoBackup}
+          isLoading={card.toggling}
+          onChange={(checked) => {
+            void card.toggleAutoBackup(checked);
+          }}
+        />
+        <HStack gap={3} vAlign="center" wrap="wrap">
+          <Button
+            label={card.taking ? 'Backing up watch...' : 'Back up watch'}
+            variant="primary"
+            isDisabled={!isMounted || card.taking}
+            {...(isMounted ? {} : { tooltip: 'Plug in your watch' })}
+            clickAction={card.takeNow}
+          />
+          {!isMounted && (
+            <Text type="supporting" color="secondary">
+              Plug in your watch
+            </Text>
+          )}
+        </HStack>
+        {card.problem !== null && (
+          <Banner status="error" collapsible={false} title={card.problem} />
+        )}
+        <VerificationBanner verification={card.verification} onDismiss={card.dismissVerification} />
+        <WatchSnapshotsList
+          snapshots={card.snapshots}
+          isMounted={isMounted}
+          verifyingId={card.verifyingId}
+          onVerify={card.verify}
+          onRestore={card.setRestoreTarget}
+        />
+      </VStack>
+      {card.restoreTarget !== null && (
+        <RestoreDialog
+          unitId={watch.unitId}
+          watchModel={watch.model}
+          snapshot={card.restoreTarget}
+          onClose={() => {
+            card.setRestoreTarget(null);
+          }}
+        />
+      )}
+    </Card>
+  );
+}
+
+export function WatchBackupsSection({
+  profile,
+  mountedWatches,
+  onProfileChanged,
+}: WatchBackupsSectionProps) {
+  if (profile.watches.length === 0) {
+    return (
+      <Text type="supporting" color="secondary">
+        Link a Garmin watch during import to back up and restore its files.
+      </Text>
+    );
+  }
+  return (
+    <VStack gap={4}>
+      {profile.watches.map((watch) => (
+        <WatchBackupCard
+          key={watch.unitId}
+          profileId={profile.id}
+          watch={watch}
+          isMounted={mountedWatches.some((m) => m.unitId === watch.unitId)}
+          onProfileChanged={onProfileChanged}
+        />
+      ))}
+      <ActivityRestoreSection
+        profileId={profile.id}
+        watches={profile.watches}
+        mountedWatches={mountedWatches}
+      />
+    </VStack>
+  );
+}

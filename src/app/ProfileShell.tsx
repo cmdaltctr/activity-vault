@@ -17,11 +17,14 @@ import { AppearanceSection } from '../features/settings/components/AppearanceSec
 import { RebuildSection } from '../features/settings/components/RebuildSection';
 import { SettingsPage } from '../features/settings/components/SettingsPage';
 import { TotalsPage } from '../features/totals/components/TotalsPage';
+import { WorkoutsPage } from '../features/transfer/components/WorkoutsPage';
 import { UpdateNotice } from '../features/updates/components/UpdateNotice';
 import { UpdatesSection } from '../features/updates/components/UpdatesSection';
+import { WatchBackupsSection } from '../features/watch/components/WatchBackupsSection';
 import { WatchBanner } from '../features/watch/components/WatchBanner';
 import { useWatchImport } from '../features/watch/hooks/use-watch-import';
 import type { Profile } from '../ipc/bindings/Profile';
+import type { WatchStatus } from '../ipc/bindings/WatchStatus';
 import { AppHeader } from './AppHeader';
 import type { AppState } from './use-app-state';
 
@@ -33,10 +36,11 @@ interface ProfileShellProps {
 interface PageProps {
   app: AppState;
   profile: Profile;
+  mountedWatches: WatchStatus[];
   onImport: () => void;
 }
 
-function Page({ app, profile, onImport }: PageProps) {
+function Page({ app, profile, mountedWatches, onImport }: PageProps) {
   const { view, navigate } = app;
   switch (view.name) {
     case 'activity':
@@ -44,6 +48,8 @@ function Page({ app, profile, onImport }: PageProps) {
         <ActivityPage
           profileId={profile.id}
           activityId={view.id}
+          profile={profile}
+          mountedWatches={mountedWatches}
           onBack={() => {
             navigate({ name: 'list' });
           }}
@@ -51,10 +57,19 @@ function Page({ app, profile, onImport }: PageProps) {
       );
     case 'totals':
       return <TotalsPage profileId={profile.id} />;
+    case 'workouts':
+      return <WorkoutsPage profile={profile} mountedWatches={mountedWatches} />;
     case 'settings':
       return (
         <SettingsPage
           appearance={<AppearanceSection />}
+          watchBackups={
+            <WatchBackupsSection
+              profile={profile}
+              mountedWatches={mountedWatches}
+              onProfileChanged={app.updateProfile}
+            />
+          }
           updates={<UpdatesSection />}
           rebuild={
             <RebuildSection
@@ -110,7 +125,12 @@ export function ProfileShell({ app, profile }: ProfileShellProps) {
         />
       }
     >
-      <Page app={app} profile={profile} onImport={runner.openChooser} />
+      <Page
+        app={app}
+        profile={profile}
+        mountedWatches={watch.watches}
+        onImport={runner.openChooser}
+      />
       <WatchMoveDialog move={watchMove} profileName={profile.name} />
     </AppShell>
   );

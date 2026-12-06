@@ -191,3 +191,20 @@ test('the back button returns to the list', async () => {
   });
   expect(onBack).toHaveBeenCalledOnce();
 });
+
+test('shows "Send course to watch" when GPS points exist and hides it without GPS (spec watch-transfer)', async () => {
+  serve({});
+  const withGps = await open();
+  expect([...withGps.querySelectorAll('button')].map((b) => b.textContent)).toContain(
+    'Send course to watch',
+  );
+
+  const withoutPositions: Series = { ...series };
+  delete withoutPositions.lat;
+  delete withoutPositions.lon;
+  serve({ detail: { ...detail, hasPositions: false }, series: withoutPositions });
+  const withoutGps = await open();
+  expect([...withoutGps.querySelectorAll('button')].map((b) => b.textContent)).not.toContain(
+    'Send course to watch',
+  );
+});

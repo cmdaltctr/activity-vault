@@ -5,4 +5,5 @@ export type View =
   | { name: 'list' }
   | { name: 'activity'; id: number }
   | { name: 'totals' }
+  | { name: 'workouts' }
   | { name: 'settings' };

@@ -8,6 +8,8 @@ import type { ReactNode } from 'react';
 interface SettingsPageProps {
   /** Global theme and map style preference (not scoped to one profile). */
   appearance?: ReactNode;
+  /** Slot (watch-backup): full snapshots, restore and experimental activity restore. */
+  watchBackups?: ReactNode;
   /** Slot (task 11.1): the installed version, update check and "Update and restart". */
   updates?: ReactNode;
   /** Slot (task 5.8, rebuild runner): the "Rebuild database" control and its progress. */
@@ -40,7 +42,13 @@ function SettingsSection({
   );
 }
 
-export function SettingsPage({ appearance, updates, rebuild, agentAccess }: SettingsPageProps) {
+export function SettingsPage({
+  appearance,
+  watchBackups,
+  updates,
+  rebuild,
+  agentAccess,
+}: SettingsPageProps) {
   return (
     <Layout
       height="fill"
@@ -58,6 +66,12 @@ export function SettingsPage({ appearance, updates, rebuild, agentAccess }: Sett
               description="Applies across all profiles on this Mac."
             >
               {appearance}
+            </SettingsSection>
+            <SettingsSection
+              title="Watch backups"
+              description="Full verified snapshots of your Garmin watch, plus restore into GARMIN/NEWFILES."
+            >
+              {watchBackups}
             </SettingsSection>
             <SettingsSection
               title="Updates"

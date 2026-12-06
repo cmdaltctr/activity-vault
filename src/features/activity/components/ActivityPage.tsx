@@ -12,10 +12,13 @@ import { Heading, Text } from '@astryxdesign/core/Text';
 import { useMemo, useState } from 'react';
 
 import type { ActivityDetail } from '../../../ipc/bindings/ActivityDetail';
+import type { Profile } from '../../../ipc/bindings/Profile';
 import type { Series } from '../../../ipc/bindings/Series';
+import type { WatchStatus } from '../../../ipc/bindings/WatchStatus';
 import { sport, sportName } from '../../../shared/lib/sports';
 import { type MapStylePreference, useMapStyle } from '../../../shared/lib/use-appearance';
 import { ColourSwatch } from '../../profiles/components/ColourSwatch';
+import { SendCourseDialog } from '../../transfer/components/SendCourseDialog';
 import { useActivity } from '../hooks/use-activity';
 import { createCursorChannel } from '../lib/cursor';
 import { routeCoordinates } from '../lib/route';
@@ -31,6 +34,8 @@ const MAP_HEIGHT = 420;
 interface ActivityPageProps {
   profileId: string;
   activityId: number;
+  profile?: Profile;
+  mountedWatches?: WatchStatus[];
   onBack: () => void;
 }
 
@@ -38,10 +43,21 @@ function asMapStyle(value: string): MapStylePreference {
   return value === 'light' || value === 'dark' ? value : 'auto';
 }
 
-function MapSection({ detail, series }: { detail: ActivityDetail; series: Series }) {
+function MapSection({
+  profile,
+  mountedWatches,
+  detail,
+  series,
+}: {
+  profile: Profile | undefined;
+  mountedWatches: WatchStatus[];
+  detail: ActivityDetail;
+  series: Series;
+}) {
   // One channel per page: the charts publish the cursor index, the map marker listens.
   const [cursor] = useState(createCursorChannel);
   const [mapStyle, setMapStyle] = useMapStyle();
+  const [courseOpen, setCourseOpen] = useState(false);
   const coords = useMemo(() => routeCoordinates(series), [series]);
   return (
     <>
@@ -51,24 +67,44 @@ function MapSection({ detail, series }: { detail: ActivityDetail; series: Series
         </Card>
       ) : (
         <VStack gap={3}>
-          <HStack hAlign="between" vAlign="center" gap={3}>
+          <HStack hAlign="between" vAlign="center" gap={3} wrap="wrap">
             <Heading level={2}>Route</Heading>
-            <SegmentedControl
-              label="Map style"
-              size="sm"
-              value={mapStyle}
-              onChange={(value) => {
-                setMapStyle(asMapStyle(value));
-              }}
-            >
-              <SegmentedControlItem value="auto" label="Auto" />
-              <SegmentedControlItem value="light" label="Light" />
-              <SegmentedControlItem value="dark" label="Dark" />
-            </SegmentedControl>
+            <HStack gap={2} vAlign="center" wrap="wrap">
+              <SegmentedControl
+                label="Map style"
+                size="sm"
+                value={mapStyle}
+                onChange={(value) => {
+                  setMapStyle(asMapStyle(value));
+                }}
+              >
+                <SegmentedControlItem value="auto" label="Auto" />
+                <SegmentedControlItem value="light" label="Light" />
+                <SegmentedControlItem value="dark" label="Dark" />
+              </SegmentedControl>
+              <Button
+                label="Send course to watch"
+                size="sm"
+                onClick={() => {
+                  setCourseOpen(true);
+                }}
+              />
+            </HStack>
           </HStack>
           <Card padding={0} elevation="low" height={MAP_HEIGHT}>
             <RouteMap coords={coords} positions={series} sportKey={detail.sport} cursor={cursor} />
           </Card>
+          {courseOpen && profile !== undefined && (
+            <SendCourseDialog
+              profile={profile}
+              mountedWatches={mountedWatches}
+              detail={detail}
+              series={series}
+              onClose={() => {
+                setCourseOpen(false);
+              }}
+            />
+          )}
         </VStack>
       )}
       <ActivityCharts
@@ -82,7 +118,17 @@ function MapSection({ detail, series }: { detail: ActivityDetail; series: Series
   );
 }
 
-function Body({ profileId, activityId }: Omit<ActivityPageProps, 'onBack'>) {
+function Body({
+  profileId,
+  activityId,
+  profile,
+  mountedWatches,
+}: {
+  profileId: string;
+  activityId: number;
+  profile: Profile | undefined;
+  mountedWatches: WatchStatus[];
+}) {
   const { detail, series } = useActivity(profileId, activityId);
   const error = detail.error ?? series.error;
   if (error !== null) return <Banner status="error" title={error.message} />;
@@ -92,7 +138,12 @@ function Body({ profileId, activityId }: Omit<ActivityPageProps, 'onBack'>) {
   return (
     <VStack gap={5}>
       <SummaryPanel detail={detail.data} />
-      <MapSection detail={detail.data} series={series.data} />
+      <MapSection
+        profile={profile}
+        mountedWatches={mountedWatches}
+        detail={detail.data}
+        series={series.data}
+      />
       {detail.data.laps.length > 0 && <LapsTable detail={detail.data} />}
     </VStack>
   );
@@ -115,7 +166,13 @@ function Title({ detail }: { detail: ActivityDetail | undefined }) {
   );
 }
 
-export function ActivityPage({ profileId, activityId, onBack }: ActivityPageProps) {
+export function ActivityPage({
+  profileId,
+  activityId,
+  profile,
+  mountedWatches = [],
+  onBack,
+}: ActivityPageProps) {
   // The same query as the body, so the title costs no extra call.
   const { detail } = useActivity(profileId, activityId);
   return (
@@ -139,7 +196,12 @@ export function ActivityPage({ profileId, activityId, onBack }: ActivityPageProp
       }
       content={
         <LayoutContent padding={6}>
-          <Body profileId={profileId} activityId={activityId} />
+          <Body
+            profileId={profileId}
+            activityId={activityId}
+            profile={profile}
+            mountedWatches={mountedWatches}
+          />
         </LayoutContent>
       }
     />

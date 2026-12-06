@@ -22,6 +22,7 @@ export interface WatchImportRunner {
 export type LinkWatch = (unitId: number, model: string) => Promise<void>;
 
 export interface WatchImport {
+  watches: WatchStatus[];
   items: BannerItem[];
   /** The "Removable Volumes" message. It replaces the watch items. */
   problem: string | null;
@@ -75,6 +76,7 @@ export function useWatchImport(profileId: string, runner: WatchImportRunner): Wa
   }
 
   return {
+    watches: poll.watches,
     items: bannerItems(poll.watches, profileId),
     problem: poll.problem,
     linkProblem: linkProblem?.message ?? null,

@@ -29,6 +29,7 @@ function watch(
   linkProblem: string | null = null,
 ): WatchImport {
   return {
+    watches,
     items: bannerItems(watches, 'me'),
     problem,
     linkProblem,
