@@ -64,7 +64,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 - [x] 3.1 Create the public GitHub repo (ask the owner first: this is outward-facing). Push `main` and `chore/bootstrap`. Put the full Releases URL in the README and the updater endpoint. Verify: the README renders and `scripts/check-privacy.mjs` passes on the whole history
 - [x] 3.2 Generate the updater key pair with `tauri signer generate`. Store the private key and password as GitHub secrets and in a local file outside the repo. Put the public key in `tauri.conf.json`. Verify: the key never appears in git or logs
 - [x] 3.3 Add `ci.yml` (pull requests, `macos-latest`, `npm run check`). Verify: the bootstrap PR runs green
-- [ ] 3.4 Add `release.yml` (`workflow_dispatch` only) as in design D12.
+- [ ] 3.4 Add `release.yml` (runs on push to `main` plus `workflow_dispatch`) as in design D12.
   - Job 1: semantic-release with `releaseRules` for refactor and revert. It pushes the tag only and outputs the version and notes.
   - Job 2: check out the tag, run `scripts/bump-version.mjs` (`package.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json`), then `tauri-action@v1` creates the release with all assets.
 
@@ -147,7 +147,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
   Verify: both pass on this Mac
 
-- [ ] 5.10 Update `docs/api/ipc.md` for the import and rebuild commands and write `docs/import.md`. Verify: the steps match the app
+- [x] 5.10 Update `docs/api/ipc.md` for the import and rebuild commands and write `docs/import.md`. Verify: the steps match the app
 
 ## 6. Core: queries
 
@@ -159,8 +159,8 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
 ## 7. Profile picker and shell UI
 
-- [ ] 7.1 Picker from an Astryx template (tiles, "Add profile", first-launch text, keyboard focus). Verify by hand against the `profiles` and `appearance` scenarios
-- [ ] 7.2 Create, rename and delete dialogs (colour palette, trimmed names, type-the-name confirm, watch-move warning). Verify: a Vitest test for the disabled delete button; check the rest by hand
+- [x] 7.1 Picker from an Astryx template (tiles, "Add profile", first-launch text, keyboard focus). Verify by hand against the `profiles` and `appearance` scenarios
+- [x] 7.2 Create, rename and delete dialogs (colour palette, trimmed names, type-the-name confirm, watch-move warning). Verify: a Vitest test for the disabled delete button; check the rest by hand
 - [ ] 7.3 App header.
   - Navigation: List, Totals, Settings.
   - "Switch profile" and "Import folder or zip".
@@ -169,14 +169,14 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
   Verify: by plugging in the Fenix 3 HR
 
-- [ ] 7.4 Settings view shell (sections: Updates, Database rebuild, Agent access) and the `user_version` mismatch prompt that offers a rebuild. Verify by hand
+- [x] 7.4 Settings view shell (sections: Updates, Database rebuild, Agent access) and the `user_version` mismatch prompt that offers a rebuild. Verify by hand
 
 ## 8. Activity list and activity page UI
 
-- [ ] 8.1 List page (Astryx Table, dash for missing values, units, tabular numbers), filters and empty state. Verify by hand against the `activity-list` scenarios, plus Vitest for the formatters
-- [ ] 8.2 Summary panel (pace and speed for every sport as in the `activity-detail` spec). Verify against the `activity-detail` scenarios
+- [x] 8.1 List page (Astryx Table, dash for missing values, units, tabular numbers), filters and empty state. Verify by hand against the `activity-list` scenarios, plus Vitest for the formatters
+- [x] 8.2 Summary panel (pace and speed for every sport as in the `activity-detail` spec). Verify against the `activity-detail` scenarios
 - [ ] 8.3 MapLibre route view (positron and dark styles, route casing, fit bounds, start and finish markers, blank-style fallback, "No GPS"). Verify with Wi-Fi on and off
-- [ ] 8.4 uPlot charts linked to the map marker.
+- [x] 8.4 uPlot charts linked to the map marker.
   - HR, elevation, and speed or pace.
   - Distance axis, or time when there is no distance.
   - Pace gaps at low speed.
@@ -184,12 +184,12 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
   Verify: hovering at a known distance puts the marker at the right point
 
-- [ ] 8.5 Laps table (durations as m:ss). Verify: an activity with 5 or more laps shows them all
-- [ ] 8.6 Measure page load for the 10,000-sample fixture and the largest real activity. Verify: under 1 second, recorded in `docs/performance.md`
+- [x] 8.5 Laps table (durations as m:ss). Verify: an activity with 5 or more laps shows them all
+- [x] 8.6 Measure page load for the 10,000-sample fixture and the largest real activity. Verify: under 1 second, recorded in `docs/performance.md`
 
 ## 9. Totals and appearance UI
 
-- [ ] 9.1 Totals page and the stacked monthly chart with hover values.
+- [x] 9.1 Totals page and the stacked monthly chart with hover values.
   - Month and year views, with previous and next.
   - No move past the current month or year.
   - Empty state.
@@ -214,7 +214,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
   Verify: an MCP handshake test that lists the tools
 
-- [ ] 10.4 Agent access settings section: level selector and privacy note, plus a copyable `claude mcp add` command and a Claude Desktop JSON entry, both with the shell-quoted app path. Verify by hand
+- [x] 10.4 Agent access settings section: level selector and privacy note, plus a copyable `claude mcp add` command and a Claude Desktop JSON entry, both with the shell-quoted app path. Verify by hand
 - [ ] 10.5 Write `docs/api/mcp.md`. Then connect Claude Code to the installed build and ask "How far did I cycle in 2019?". Verify: the answer matches the totals page
 
 ## 11. Updates in the app
@@ -241,7 +241,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
   Record the result in a TDR
 
-- [ ] 12.6 Run `npm run check` and `openspec validate add-mvp-activity-vault --strict`. Verify: both pass
+- [x] 12.6 Run `npm run check` and `openspec validate add-mvp-activity-vault --strict`. Verify: both pass
 
 ## Workflow follow-up
 
