@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import type { SportTotals } from '../../../ipc/bindings/SportTotals';
-import { totalsRows } from './rows';
+import { periodSummary, totalsRows } from './rows';
 
 const totals = (over: Partial<SportTotals> & { sport: string }): SportTotals => ({
   count: 1,
@@ -25,6 +25,7 @@ describe('totalsRows (spec activity-totals, "Month totals per sport")', () => {
     expect(row).toEqual({
       id: 'cycling',
       sport: 'Cycling',
+      badge: 'blue',
       count: '12',
       distance: '123.5 km',
       movingTime: '5:02',
@@ -75,5 +76,77 @@ describe('totalsRows (spec activity-totals, "Month totals per sport")', () => {
 
   test('no totals give no rows', () => {
     expect(totalsRows([])).toEqual([]);
+  });
+
+  test('maps every sport to its consistent badge colour (spec appearance)', () => {
+    const rows = totalsRows([
+      totals({ sport: 'yoga' }),
+      totals({ sport: 'walking' }),
+      totals({ sport: 'unknown_sport' }),
+    ]);
+    expect(rows.map((row) => [row.sport, row.badge])).toEqual([
+      ['Unknown sport', 'neutral'],
+      ['Walking', 'green'],
+      ['Yoga', 'purple'],
+    ]);
+  });
+});
+
+describe('periodSummary', () => {
+  test('sums distance, moving time, activities and ascent across sports', () => {
+    expect(
+      periodSummary([
+        totals({ sport: 'cycling', count: 3, distance: 40_000, movingTime: 7200, ascent: 300 }),
+        totals({ sport: 'yoga', count: 2, distance: null, movingTime: 3600, ascent: 0 }),
+      ]),
+    ).toEqual([
+      { label: 'Distance', value: '40.0 km' },
+      { label: 'Moving time', value: '3:00' },
+      { label: 'Activities', value: '5' },
+      { label: 'Ascent', value: '300 m' },
+    ]);
+  });
+
+  test('returns empty array when no sports have activities', () => {
+    expect(periodSummary([])).toEqual([]);
+  });
+
+  test('shows dashes when distance or ascent are absent across all sports', () => {
+    expect(
+      periodSummary([
+        totals({ sport: 'yoga', count: 4, distance: 0, movingTime: 3600, ascent: 0 }),
+      ]),
+    ).toEqual([
+      { label: 'Distance', value: '–' },
+      { label: 'Moving time', value: '1:00' },
+      { label: 'Activities', value: '4' },
+      { label: 'Ascent', value: '–' },
+    ]);
+  });
+
+  test('keeps 0 m ascent when a sport moved, and keeps non-zero ascent without distance', () => {
+    expect(periodSummary([totals({ sport: 'walking', distance: 5000, ascent: 0 })])).toEqual([
+      { label: 'Distance', value: '5.0 km' },
+      { label: 'Moving time', value: '–' },
+      { label: 'Activities', value: '1' },
+      { label: 'Ascent', value: '0 m' },
+    ]);
+    expect(periodSummary([totals({ sport: 'rock_climbing', ascent: 50 })])).toEqual([
+      { label: 'Distance', value: '–' },
+      { label: 'Moving time', value: '–' },
+      { label: 'Activities', value: '1' },
+      { label: 'Ascent', value: '50 m' },
+    ]);
+  });
+
+  test('shows a dash for ascent when all rows have null ascent', () => {
+    expect(periodSummary([totals({ sport: 'lap_swimming', distance: 600, ascent: null })])).toEqual(
+      [
+        { label: 'Distance', value: '0.6 km' },
+        { label: 'Moving time', value: '–' },
+        { label: 'Activities', value: '1' },
+        { label: 'Ascent', value: '–' },
+      ],
+    );
   });
 });

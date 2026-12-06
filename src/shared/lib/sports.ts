@@ -173,3 +173,23 @@ export function colourVar(colour: string): string {
   if (colour === 'yellow') return '--color-data-yellow-4';
   return CATEGORICAL.has(colour) ? `--color-data-categorical-${colour}` : '--color-data-neutral';
 }
+
+const BADGE_COLOURS = [
+  'blue',
+  'cyan',
+  'green',
+  'orange',
+  'pink',
+  'purple',
+  'red',
+  'teal',
+  'yellow',
+] as const;
+
+/** Astryx Badge variant for a sport colour key. */
+export type SportBadge = (typeof BADGE_COLOURS)[number] | 'neutral';
+
+/** The Badge variant for a sport colour key. Only the neutral `other` family has none. */
+export function badgeVariant(colour: string): SportBadge {
+  return BADGE_COLOURS.find((badge) => badge === colour) ?? 'neutral';
+}

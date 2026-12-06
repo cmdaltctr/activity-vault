@@ -2,23 +2,8 @@
 // first", "Units"; spec appearance: "One colour per sport").
 import type { ActivityRow } from '../../../ipc/bindings/ActivityRow';
 import { formatDuration, formatLocalDate, formatLocalTime } from '../../../shared/lib/dates';
-import { sport } from '../../../shared/lib/sports';
+import { badgeVariant, sport, type SportBadge } from '../../../shared/lib/sports';
 import { formatDistance, formatHeartRate } from '../../../shared/lib/units';
-
-/** Astryx Badge variants that match a sport colour key. */
-const BADGE_COLOURS = [
-  'blue',
-  'cyan',
-  'green',
-  'orange',
-  'pink',
-  'purple',
-  'red',
-  'teal',
-  'yellow',
-] as const;
-
-type SportBadge = (typeof BADGE_COLOURS)[number] | 'neutral';
 
 /** The text of one list row. Missing values are already a dash. */
 export type ListRow = {
@@ -31,10 +16,7 @@ export type ListRow = {
   heartRate: string;
 };
 
-/** The Badge variant for a sport colour key. Only the neutral `other` family has none. */
-export function badgeVariant(colour: string): SportBadge {
-  return BADGE_COLOURS.find((badge) => badge === colour) ?? 'neutral';
-}
+export { badgeVariant };
 
 /**
  * Display text for one activity. The duration is the moving time, the value the totals
