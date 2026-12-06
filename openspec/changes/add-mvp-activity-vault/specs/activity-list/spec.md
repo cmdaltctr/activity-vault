@@ -72,9 +72,14 @@ Choosing a row SHALL open that activity's page.
 
 ### Requirement: Units
 
-The app SHALL show distance in kilometres, elevation in metres, speed in km/h, pace in min/km, and activity duration as h:mm.
+The app SHALL show distance in kilometres, elevation in metres, speed in km/h, pace in min/km, and activity duration as h:mm. On the activity page, a pool swim's distance SHALL be shown in metres.
 
 #### Scenario: Distance format
 
 - **WHEN** an activity covered 12,345 metres
 - **THEN** the list shows "12.3 km"
+
+#### Scenario: Pool swim distance
+
+- **WHEN** a pool swim covered 630 metres
+- **THEN** its activity page shows "630 m" and the list shows "0.6 km"
