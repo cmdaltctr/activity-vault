@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="src-tauri/icons/128x128@2x.png" width="88" height="88" alt="Activity Vault icon" />
+</p>
+
 # Activity Vault
 
 A small macOS app that keeps every activity from your Garmin watch safe on your own Mac, and shows it clearly.
@@ -14,10 +18,9 @@ Garmin watches have little storage and overwrite old activities when they are fu
 - **Activity page**: route on a map, heart-rate, elevation and speed charts with a linked cursor, and laps.
 - **Totals**: distance, time and count per sport for each month and year.
 - **Light and dark mode**, following macOS.
+- **Watch backups and transfers**: verified full watch snapshots (`SHA256SUMS`), safe restore of settings or activities to `GARMIN/NEWFILES`, plus sending GPS routes as courses and interval workouts.
 - **Auto-update**: the app offers new versions on launch.
 - **AI agent access (optional)**: a read-only MCP server, so an agent such as Claude can answer questions about your data. Off by default for each profile.
-
-Planned next: full watch backup and restore, and sending courses and workouts to the watch.
 
 ## Requirements
 
