@@ -175,7 +175,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
 - [x] 8.1 List page (Astryx Table, dash for missing values, units, tabular numbers), filters and empty state. Verify by hand against the `activity-list` scenarios, plus Vitest for the formatters
 - [x] 8.2 Summary panel (pace and speed for every sport as in the `activity-detail` spec). Verify against the `activity-detail` scenarios
-- [ ] 8.3 MapLibre route view (positron and dark styles, route casing, fit bounds, start and finish markers, blank-style fallback, "No GPS"). Verify with Wi-Fi on and off
+- [x] 8.3 MapLibre route view (positron and dark styles, route casing, fit bounds, start and finish markers, blank-style fallback, "No GPS"). Verify with Wi-Fi on and off (verified in built app on 2026-12-06: tiles render online; route, markers and clean background render with Wi-Fi off)
 - [x] 8.4 uPlot charts linked to the map marker.
   - HR, elevation, and speed or pace.
   - Distance axis, or time when there is no distance.
