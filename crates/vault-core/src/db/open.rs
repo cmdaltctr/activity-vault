@@ -63,7 +63,8 @@ pub fn open_mcp(path: &Path) -> Result<Connection> {
     conn.pragma_update(None, "query_only", true)?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
     schema::check_version(&conn)?;
-    // Task 10.2: install the allowlist authorizer here, before the connection is returned.
+    // Agent queries go through `db::open_agent`, which installs the allowlist authorizer
+    // after this version check (the authorizer denies PRAGMA).
     Ok(conn)
 }
 

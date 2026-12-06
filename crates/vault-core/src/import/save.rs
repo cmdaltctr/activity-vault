@@ -124,13 +124,13 @@ pub fn record_skipped(
     insert_file(conn, INSERT_SKIPPED_FILE, sha, source_name, size, status)
 }
 
-const INSERT_FILE: &str = "INSERT INTO files (sha256, source_name, size, status, seen_at) \
+pub(crate) const INSERT_FILE: &str = "INSERT INTO files (sha256, source_name, size, status, seen_at) \
                            VALUES (?1, ?2, ?3, ?4, ?5)";
 
 const INSERT_SKIPPED_FILE: &str = "INSERT INTO files (sha256, source_name, size, status, seen_at) \
                                    VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (sha256) DO NOTHING";
 
-fn insert_file(
+pub(crate) fn insert_file(
     conn: &Connection,
     sql: &str,
     sha: &str,
@@ -146,7 +146,11 @@ fn insert_file(
 }
 
 /// True when an activity with this duplicate key is stored (design D3).
-fn activity_exists(conn: &Connection, device_serial: u32, time_created: i64) -> Result<bool> {
+pub(crate) fn activity_exists(
+    conn: &Connection,
+    device_serial: u32,
+    time_created: i64,
+) -> Result<bool> {
     let found = conn
         .query_row(
             "SELECT 1 FROM activities WHERE device_serial = ?1 AND time_created = ?2",

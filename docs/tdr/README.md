@@ -22,6 +22,7 @@ For decisions about direction (stack, storage, data model, privacy, distribution
 | [003](./003-typescript-6-and-tauri-mocks-in-tests.md) | TypeScript held at 6.0, and tests may import Tauri mocks             | Accepted | 2026-12-05 |
 | [004](./004-local-build-needs-updater-key.md)         | A local `tauri build` needs the updater key                          | Accepted | 2026-12-05 |
 | [005](./005-fitsdk-encoder-and-decoder-quirks.md)     | `@garmin/fitsdk` encoder and decoder quirks                          | Accepted | 2026-12-05 |
+| [006](./006-query-only-does-not-stop-vacuum-into.md)  | `query_only` does not stop `VACUUM INTO`                             | Accepted | 2026-12-06 |
 
 ## How to add a TDR
 

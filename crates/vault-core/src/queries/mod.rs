@@ -7,6 +7,7 @@
 //! - [`get_activity`]: one activity's summary and laps.
 //! - [`get_series`]: one activity's samples, thinned and without positions on request.
 //! - [`totals`], [`monthly_distance`]: totals per sport by local month, year or date range.
+//! - [`agent`]: the same reads for an AI agent, with access checks and the SQL tool.
 //!
 //! **Local time.** Years, months and dates are the watch's local time:
 //! `start_time_utc + utc_offset_s` (design D4). No query reads the Mac's time zone.
@@ -14,6 +15,7 @@
 //! **Privacy.** Only [`get_series`] with `include_positions` returns positions. Callers
 //! must pass `include_positions: false` for an agent at the `stats` access level.
 
+pub mod agent;
 mod detail;
 mod list;
 mod period;
