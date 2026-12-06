@@ -63,19 +63,28 @@ describe('counting files (spec activity-import, "Import progress and summary")',
 });
 
 describe('wording', () => {
-  test('summary uses the spec wording', () => {
+  test('hides zero counts when files were imported', () => {
     const counts = { ...startCounts(PLAN), imported: 72, duplicates: 0 };
-    expect(summaryText(counts)).toBe('72 imported, 0 duplicates, 0 not an activity, 0 failed');
+    expect(summaryText(counts)).toBe('72 imported');
   });
 
-  test('one duplicate is singular', () => {
+  test('shows already saved instead of duplicates alongside new imports', () => {
+    const counts = { ...startCounts(PLAN), imported: 1, duplicates: 72 };
+    expect(summaryText(counts)).toBe('1 imported, 72 already saved');
+  });
+
+  test('shows already saved alone when nothing new was imported', () => {
     const counts = { ...startCounts(PLAN), duplicates: 1 };
-    expect(summaryText(counts)).toBe('0 imported, 1 duplicate, 0 not an activity, 0 failed');
+    expect(summaryText(counts)).toBe('1 already saved');
   });
 
-  test('failed counts the listed failures', () => {
-    const counts = addFailure(addFailure(startCounts(PLAN), 'a', 'r'), 'b', 'r');
-    expect(summaryText(counts)).toContain('2 failed');
+  test('shows not an activity, failed counts, or 0 imported when everything is zero', () => {
+    const withSkipped = { ...startCounts(PLAN), duplicates: 0, notActivity: 1 };
+    const counts = addFailure(addFailure(withSkipped, 'a', 'r'), 'b', 'r');
+    expect(summaryText(counts)).toBe('1 not an activity, 2 failed');
+
+    const empty = { ...startCounts(PLAN), duplicates: 0 };
+    expect(summaryText(empty)).toBe('0 imported');
   });
 
   test('progress shows files done of total', () => {

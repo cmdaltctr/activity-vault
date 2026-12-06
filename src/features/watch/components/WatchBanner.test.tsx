@@ -121,8 +121,30 @@ test('the summary uses the spec wording; no files found says so', async () => {
   const { container } = await render(
     <WatchBanner runner={done} watch={watch([])} link={vi.fn()} />,
   );
-  expect(container.textContent).toContain('72 imported, 0 duplicates, 0 not an activity, 0 failed');
+  expect(container.textContent).toContain('72 imported');
   const none = runner({ name: 'finished', total: 0, cancelled: false, counts });
   const second = await render(<WatchBanner runner={none} watch={watch([])} link={vi.fn()} />);
   expect(second.container.textContent).toContain('No activity files were found.');
+});
+
+test('dismissing Up to date hides the banner until the watch state changes or it mounts again', async () => {
+  const { container, unmount } = await render(
+    <WatchBanner runner={runner()} watch={watch([{ ...FENIX, newFiles: 0 }])} link={vi.fn()} />,
+  );
+  expect(container.textContent).toContain('Up to date');
+  const closeButton = container.querySelector<HTMLButtonElement>(
+    'button[aria-label="Close banner"]',
+  );
+  expect(closeButton).not.toBeNull();
+  act(() => {
+    closeButton?.click();
+  });
+  await settle();
+  expect(container.textContent).not.toContain('Up to date');
+
+  unmount();
+  const remounted = await render(
+    <WatchBanner runner={runner()} watch={watch([FENIX])} link={vi.fn()} />,
+  );
+  expect(remounted.container.textContent).toContain('fenix 3 HR: 4 new activities');
 });

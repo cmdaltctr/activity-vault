@@ -24,9 +24,12 @@ export function WatchBanner({ runner, watch, link }: WatchBannerProps) {
   if (watch.problem !== null) {
     return (
       <Banner
+        key={watch.problem}
         status="error"
         container="section"
         collapsible={false}
+        isDismissable
+        dismissLabel="Close banner"
         title={watch.problem}
         endContent={
           <Button
@@ -44,10 +47,12 @@ export function WatchBanner({ runner, watch, link }: WatchBannerProps) {
     <VStack gap={0}>
       {watch.items.map((item) => (
         <Banner
-          key={item.watch.unitId}
+          key={`${String(item.watch.unitId)}-${item.text}`}
           status={item.canImport ? 'info' : 'success'}
           container="section"
           collapsible={false}
+          isDismissable
+          dismissLabel="Close banner"
           title={item.text}
           {...(watch.linkProblem !== null ? { description: watch.linkProblem } : {})}
           {...(item.canImport

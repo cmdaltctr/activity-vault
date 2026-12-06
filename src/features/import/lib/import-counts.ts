@@ -54,18 +54,14 @@ export function addResult(
   return { ...counts, duplicates: counts.duplicates + 1 };
 }
 
-function plural(count: number, one: string, many: string): string {
-  return `${String(count)} ${count === 1 ? one : many}`;
-}
-
-/** For example "72 imported, 0 duplicates, 0 not an activity, 0 failed". */
+/** For example "1 imported, 72 already saved" (hides zero counts unless all are zero). */
 export function summaryText(counts: ImportCounts): string {
-  return [
-    `${String(counts.imported)} imported`,
-    plural(counts.duplicates, 'duplicate', 'duplicates'),
-    `${String(counts.notActivity)} not an activity`,
-    `${String(counts.failed.length)} failed`,
-  ].join(', ');
+  const parts: string[] = [];
+  if (counts.imported > 0) parts.push(`${String(counts.imported)} imported`);
+  if (counts.duplicates > 0) parts.push(`${String(counts.duplicates)} already saved`);
+  if (counts.notActivity > 0) parts.push(`${String(counts.notActivity)} not an activity`);
+  if (counts.failed.length > 0) parts.push(`${String(counts.failed.length)} failed`);
+  return parts.length > 0 ? parts.join(', ') : '0 imported';
 }
 
 /** Progress while hashing. Before the first count the total is not known yet. */
