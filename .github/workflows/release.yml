@@ -6,9 +6,10 @@
 name: Release
 
 on:
-  # Manual until the MVP works end to end. Task 11.2 adds:
-  #   push:
-  #     branches: [main]
+  # Each merge to main releases when it holds a feat, fix, perf, refactor or revert commit
+  # (task 11.2). A manual run is kept for a retry after a failed build.
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:

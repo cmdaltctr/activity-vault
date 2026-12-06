@@ -40,14 +40,12 @@ Then the first run sees `0.0.0` as the last release, and one `feat` commit makes
 
 ## Normal flow
 
-Until task 11.2, a release is manual:
+Since task 11.2, `release.yml` runs on every push to `main`, so each merged `feat` or `fix` ships:
 
 1. Merge the PR to `main`. CI (`ci.yml`) must be green.
-2. Open Actions, choose **Release**, then **Run workflow** on `main`.
-3. Job 1 prints "The next release version is X.Y.Z", or "no relevant changes" (then job 2 is skipped).
-4. Job 2 builds and creates release `vX.Y.Z`. Check that it has 4 assets: `.dmg`, `.app.tar.gz`, `.app.tar.gz.sig`, `latest.json`.
-
-After task 11.2, `release.yml` also runs on every push to `main`, so each merged `feat` or `fix` ships.
+2. The **Release** workflow starts by itself. Job 1 prints "The next release version is X.Y.Z", or "no relevant changes" (then job 2 is skipped).
+3. Job 2 builds and creates release `vX.Y.Z`. Check that it has 4 assets: `.dmg`, `.app.tar.gz`, `.app.tar.gz.sig`, `latest.json`.
+4. To retry after a failed build, open Actions, choose **Release**, then **Run workflow** on `main`.
 
 ## Manual flow (GitHub Actions is down)
 

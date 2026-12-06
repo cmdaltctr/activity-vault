@@ -219,21 +219,21 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
 ## 11. Updates in the app
 
-- [x] 11.1 Add the updater and process plugins.
+- [x] 11.1 Add the updater plugin (restart through Tauri core, ADR-010).
   - Launch check, the "Update available" notice, "Update and restart", "Later", and "Check for updates" in Settings.
   - The Rust update guard that refuses new imports and rebuilds once an update is queued.
   - Error states: download failed, and running from the disk image or a read-only location.
 
   Verify: a `cargo test` for the guard, and Vitest (mocked updater) for the notice states
 
-- [ ] 11.2 Switch `release.yml` to run on push to `main` as well as by hand. Verify: the workflow file and `AGENTS.md` section 12 agree
+- [x] 11.2 Switch `release.yml` to run on push to `main` as well as by hand. Verify: the workflow file and `AGENTS.md` section 12 agree
 
 ## 12. Integration
 
 - [ ] 12.1 Fresh install on this Mac: create a profile and import from the Fenix 3 HR. Verify: 72 activities, with totals matching `docs/research.md` (cycling 442.2 km, walking 135.1 km)
 - [ ] 12.2 Re-plug the watch. Verify: it shows "Up to date". Then rebuild the database. Verify: the counts are the same
 - [ ] 12.3 Second Mac: create a profile and import the Fenix 5S (USB Mode: Mass Storage). Verify: 197 activities as in `docs/research.md`, pool swims show pace per 100 m, yoga shows no distance. Record any other differences in a TDR
-- [ ] 12.4 Add the app UI rules (sport colours, map and chart conventions) to `AGENTS.md` section 10. Verify: they match the code
+- [x] 12.4 Add the app UI rules (sport colours, map and chart conventions) to `AGENTS.md` section 10. Verify: they match the code
 - [ ] 12.5 Ship a second release.
   - Verify: both Macs show "Update available".
   - Verify: they update without an "Open Anyway" step and keep all data.

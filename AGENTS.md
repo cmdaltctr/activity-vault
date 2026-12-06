@@ -192,7 +192,18 @@ Write the record in the same PR as the code. Link it from the OpenSpec design or
 - Use components and tokens only (`var(--color-*|--spacing-*|--radius-*)`). No raw `<div>`, hex or px. Theme changes go through the theme.
 - **Exception:** the MapLibre and uPlot mount elements may be plain elements sized by their Astryx parent. Map and chart colours come from tokens, read at runtime by `src/shared/lib/tokens.ts`.
 - One sport-to-colour map (Astryx categorical palette) in `src/shared/lib/sports.ts`, used by list, map, charts and totals.
-- Tabular numbers in tables. Units: km, m, km/h, min/km. Durations: h:mm (activities), m:ss (laps).
+  - Every sport family colour is also an Astryx Badge variant, so list badges match the map and charts. Only the `other` family is neutral. Profile colours (`PALETTE`) are separate and may use any data colour.
+  - Canvas code (map, charts) reads plain colours through `tokens.ts` and redraws when `useAppearance()` (`src/shared/lib/use-appearance.ts`) changes.
+- Tabular numbers in tables. Units: km, m, km/h, min/km. Durations: h:mm (activities), m:ss (laps). A missing value is `DASH` from `src/shared/lib/units.ts`.
+- **Map** (`src/features/activity/`):
+  - OpenFreeMap `positron` in light mode and `dark` in dark mode. If the style fails, a blank style with only a background keeps the route visible.
+  - The route is the sport colour over a casing (`--color-text-primary`), with green start and red finish markers, fitted to the route bounds. Keep the OSM attribution.
+  - The MapLibre worker is bundled and loaded from a `blob:` URL, because the CSP allows workers only from `blob:` (`docs/api/integrations.md`).
+- **Charts** (uPlot):
+  - One instance per data type with one shared `cursor.sync` key. The cursor index moves the map marker; the marker hides on samples with no position.
+  - X axis: distance, or elapsed time when the activity has no distance (the toggle is then hidden).
+  - Pace (walking, running, hiking) is a gap below 0.5 m/s (`MIN_PACE_SPEED`). Pool swims and other sports show speed.
+  - The activity page asks for at most 2,000 points. The totals chart stacks monthly distance per sport, with each sport's own value on hover.
 
 ## 11. Watches
 
@@ -209,7 +220,7 @@ Write the record in the same PR as the code. Link it from the OpenSpec design or
 
 - **Public repo, MIT licence.** Anything committed is public. `npm run check` runs `scripts/check-privacy.mjs` on every tracked file. It looks for home paths, emails, tracked `.fit` or `.db` files, and the private values listed in the git-ignored `.privacy-deny` file (watch serials, names). CI runs the same check without that file.
 - **Release flow:**
-  - `release.yml` is manual (`workflow_dispatch`) until the MVP is done (task 11.2). After that it runs on each push to `main`.
+  - `release.yml` runs on each push to `main` (task 11.2), and by hand (`workflow_dispatch`) for a retry.
   - Job 1 runs semantic-release. A breaking change (`!` or a `BREAKING CHANGE` footer) gives a major release. `feat` gives a minor release. `fix`, `perf`, `refactor` and `revert` give a patch (custom `releaseRules`). Other types give no release.
   - semantic-release only pushes the tag. It makes no commit, so branch protection is not in the way.
   - Job 2 checks out the tag and runs `scripts/bump-version.mjs` (`package.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json`).

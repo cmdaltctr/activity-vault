@@ -222,7 +222,7 @@ release.yml  (workflow_dispatch until task 11.2, then push to main)
 - **No commits from CI.** semantic-release only pushes a tag, so branch protection on `main` is not in the way. The version in the repo files stays `0.0.0`, and the released version lives in tags and releases.
 - **One release creator.** Only tauri-action creates the release. It creates it with all assets in one job, so `latest.json` never points at a release with missing files.
 - **Release gate.** `release.yml` is manual until the MVP works end to end. Merging an unfinished bootstrap PR then publishes nothing.
-- **Updater.** The app uses `tauri-plugin-updater` and `tauri-plugin-process`.
+- **Updater.** The app uses `tauri-plugin-updater` through Rust commands and restarts with Tauri core `request_restart` (ADR-010).
   - Endpoint: `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`, set when the repo exists (task 3.1).
   - The public key is in `tauri.conf.json`.
 - **Signing.** There are two kinds; never mix them up:
