@@ -1,0 +1,193 @@
+//! Watch backup, restore, and transfer state operations (change `add-watch-backup-and-transfer`).
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use vault_core::profiles::Profile;
+use vault_core::watch::restore::{
+    ActivityRestoreOutcome, RestoreGroup, RestoreOutcome, RestorePlan, execute_restore,
+    plan_restore, restore_activities_to_watch,
+};
+use vault_core::watch::snapshot::{
+    SnapshotSummary, SnapshotVerification, list_snapshots, take_snapshot, verify_snapshot,
+};
+use vault_core::watch::write::{WriteBatch, WriteFile, WriteKind, WriteOutcome, write_to_newfiles};
+use vault_core::watch::{MountedWatch, find_watches};
+use vault_core::{Error, Uuid};
+
+use super::AppState;
+use crate::error::CommandError;
+
+impl AppState {
+    /// Lists snapshots for `unit_id` under the open profile, newest first.
+    pub fn list_watch_snapshots(&self, unit_id: u32) -> Result<Vec<SnapshotSummary>, CommandError> {
+        let profile_id = self.open_profile_id()?;
+        let dir = self.paths.watch_unit_backups_dir(profile_id, unit_id);
+        Ok(list_snapshots(&dir)?)
+    }
+
+    /// Takes a manual full snapshot of owned mounted watch `unit_id` immediately.
+    pub fn take_watch_snapshot(&self, unit_id: u32) -> Result<SnapshotSummary, CommandError> {
+        let _work = self.guard.start_work()?;
+        let profile_id = self.open_profile_id()?;
+        self.ensure_owns_watch(profile_id, unit_id)?;
+        let _lease = self.watch_queue.acquire(unit_id)?;
+        let watch = self.mounted_watch(unit_id)?;
+        let dir = self.paths.watch_unit_backups_dir(profile_id, unit_id);
+        Ok(take_snapshot(&watch.volume, &dir, Duration::ZERO)?)
+    }
+
+    /// Re-verifies every file of `snapshot_id` for `unit_id` against `SHA256SUMS`.
+    pub fn verify_watch_snapshot(
+        &self,
+        unit_id: u32,
+        snapshot_id: &str,
+    ) -> Result<SnapshotVerification, CommandError> {
+        let profile_id = self.open_profile_id()?;
+        let snap_dir = self.snapshot_dir(profile_id, unit_id, snapshot_id)?;
+        Ok(verify_snapshot(&snap_dir)?)
+    }
+
+    /// Toggles automatic daily snapshot on mount for an owned watch.
+    pub fn set_watch_auto_backup(
+        &self,
+        profile_id: Uuid,
+        unit_id: u32,
+        enabled: bool,
+    ) -> Result<Profile, CommandError> {
+        Ok(self
+            .store
+            .set_watch_auto_backup(profile_id, unit_id, enabled)?)
+    }
+
+    /// Previews which files will be copied when restoring `groups` from `snapshot_id`.
+    pub fn plan_watch_restore(
+        &self,
+        unit_id: u32,
+        snapshot_id: &str,
+        groups: &[RestoreGroup],
+    ) -> Result<RestorePlan, CommandError> {
+        let profile_id = self.open_profile_id()?;
+        let snap_dir = self.snapshot_dir(profile_id, unit_id, snapshot_id)?;
+        let watch = self.mounted_watch(unit_id)?;
+        Ok(plan_restore(&watch.volume, &snap_dir, groups)?)
+    }
+
+    /// Copies verified restore groups from `snapshot_id` into `GARMIN/NEWFILES`.
+    pub fn restore_watch_snapshot(
+        &self,
+        unit_id: u32,
+        snapshot_id: &str,
+        groups: &[RestoreGroup],
+    ) -> Result<RestoreOutcome, CommandError> {
+        let _work = self.guard.start_work()?;
+        let profile_id = self.open_profile_id()?;
+        self.ensure_owns_watch(profile_id, unit_id)?;
+        let snap_dir = self.snapshot_dir(profile_id, unit_id, snapshot_id)?;
+        let _lease = self.watch_queue.acquire(unit_id)?;
+        let watch = self.mounted_watch(unit_id)?;
+        Ok(execute_restore(&watch.volume, &snap_dir, groups)?)
+    }
+
+    /// Restores selected archived activity hashes into `GARMIN/NEWFILES` (experimental).
+    pub fn restore_watch_activities(
+        &self,
+        unit_id: u32,
+        activity_ids: &[i64],
+    ) -> Result<ActivityRestoreOutcome, CommandError> {
+        let _work = self.guard.start_work()?;
+        if activity_ids.is_empty() {
+            return Err(
+                Error::InvalidInput("Select at least one activity to restore.".into()).into(),
+            );
+        }
+        let profile_id = self.open_profile_id()?;
+        self.ensure_owns_watch(profile_id, unit_id)?;
+        let hashes = self.archived_hashes_for_ids(activity_ids)?;
+        let _lease = self.watch_queue.acquire(unit_id)?;
+        let watch = self.mounted_watch(unit_id)?;
+        let archive_dir = self.paths.archive_dir(profile_id);
+        Ok(restore_activities_to_watch(
+            &watch.volume,
+            &archive_dir,
+            &hashes,
+        )?)
+    }
+
+    /// Writes an encoded course or workout `.fit` buffer into `GARMIN/NEWFILES`.
+    pub fn send_fit_to_watch(
+        &self,
+        unit_id: u32,
+        kind: WriteKind,
+        name: String,
+        bytes: Vec<u8>,
+    ) -> Result<WriteOutcome, CommandError> {
+        let _work = self.guard.start_work()?;
+        let profile_id = self.open_profile_id()?;
+        self.ensure_owns_watch(profile_id, unit_id)?;
+        let _lease = self.watch_queue.acquire(unit_id)?;
+        let watch = self.mounted_watch(unit_id)?;
+        Ok(write_to_newfiles(
+            &watch.volume,
+            &WriteBatch {
+                kind,
+                files: vec![WriteFile { name, bytes }],
+            },
+        )?)
+    }
+
+    fn open_profile_id(&self) -> Result<Uuid, CommandError> {
+        let sessions = self.lock_sessions()?;
+        let open = sessions.open.as_ref().ok_or_else(super::no_open_profile)?;
+        Ok(open.id)
+    }
+
+    fn ensure_owns_watch(&self, profile_id: Uuid, unit_id: u32) -> Result<(), CommandError> {
+        let profile = self.store.get(profile_id)?;
+        if profile.watches.iter().any(|w| w.unit_id == unit_id) {
+            return Ok(());
+        }
+        Err(Error::InvalidInput(
+            "Link this watch to the profile before backing up or writing to it.".into(),
+        )
+        .into())
+    }
+
+    fn mounted_watch(&self, unit_id: u32) -> Result<MountedWatch, CommandError> {
+        find_watches(&self.volumes_root)?
+            .into_iter()
+            .find(|w| w.unit_id == unit_id)
+            .ok_or_else(|| Error::NotFound("Plug in your watch and try again.".into()).into())
+    }
+
+    fn snapshot_dir(
+        &self,
+        profile_id: Uuid,
+        unit_id: u32,
+        snapshot_id: &str,
+    ) -> Result<PathBuf, CommandError> {
+        let invalid = snapshot_id.is_empty()
+            || snapshot_id == "."
+            || snapshot_id == ".."
+            || snapshot_id.contains('/')
+            || snapshot_id.contains('\\')
+            || snapshot_id.contains('\0');
+        if invalid {
+            return Err(Error::InvalidInput("Snapshot ID is not valid.".into()).into());
+        }
+        Ok(self
+            .paths
+            .watch_unit_backups_dir(profile_id, unit_id)
+            .join(snapshot_id))
+    }
+
+    fn archived_hashes_for_ids(&self, activity_ids: &[i64]) -> Result<Vec<String>, CommandError> {
+        self.with_open(|conn| {
+            let mut hashes = Vec::with_capacity(activity_ids.len());
+            for &id in activity_ids {
+                hashes.push(vault_core::queries::activity_file_sha256(conn, id)?);
+            }
+            Ok(hashes)
+        })
+    }
+}

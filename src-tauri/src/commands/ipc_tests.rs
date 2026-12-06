@@ -113,7 +113,7 @@ fn watch_commands_link_move_and_report_the_owner() {
         "link_watch",
         json!({ "id": a, "unitId": UNIT, "model": "fenix 3 HR" }),
     );
-    let watch = json!([{ "unitId": UNIT, "model": "fenix 3 HR" }]);
+    let watch = json!([{ "unitId": UNIT, "model": "fenix 3 HR", "autoBackup": false }]);
     assert_eq!(linked["watches"], watch);
     assert_eq!(owner(&h), json!(a));
 

@@ -20,6 +20,7 @@ use vault_core::{Error, Uuid};
 use super::{AppState, ImportJob, PickKind, is_session, no_open_profile};
 use crate::error::CommandError;
 use crate::guard::Work;
+use crate::watch_queue::WatchLease;
 
 /// The files to hash, the scan that owns any extracted files, and whether they are on a
 /// watch (so a refused read becomes the "Removable Volumes" error).
@@ -45,6 +46,10 @@ impl AppState {
     ) -> Result<Option<ImportPlan>, CommandError> {
         let work = self.guard.start_work()?;
         let profile = self.import_target()?;
+        let watch_lease = match source {
+            ImportSource::Watch { unit_id } => Some(self.watch_queue.acquire(*unit_id)?),
+            ImportSource::Folder | ImportSource::Zip => None,
+        };
         let Some(found) = self.find_files(profile, source)? else {
             return Ok(None);
         };
@@ -55,7 +60,8 @@ impl AppState {
                 error
             }
         })?;
-        self.store_import(profile, hashed, work).map(Some)
+        self.store_import(profile, hashed, work, watch_lease)
+            .map(Some)
     }
 
     /// Runs `step` on the import session `session_id`, the open profile's connection and
@@ -160,6 +166,7 @@ impl AppState {
         profile: Uuid,
         hashed: HashedFiles,
         work: Work,
+        watch_lease: Option<WatchLease>,
     ) -> Result<ImportPlan, CommandError> {
         let mut sessions = self.lock_sessions()?;
         let open = sessions
@@ -177,6 +184,7 @@ impl AppState {
         open.import = Some(ImportJob {
             session,
             _work: work,
+            _watch_lease: watch_lease,
         });
         Ok(plan)
     }

@@ -8,7 +8,7 @@ use tauri_plugin_dialog::DialogExt;
 use vault_core::import::scan::clean_leftover_imports;
 use vault_core::paths::VaultPaths;
 
-use crate::commands::{import, profiles, queries, rebuild, updates, watch};
+use crate::commands::{import, profiles, queries, rebuild, updates, watch, watch_ops};
 use crate::state::{AppState, PickKind};
 
 pub fn run() -> tauri::Result<()> {
@@ -84,5 +84,14 @@ pub fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         updates::app_info,
         updates::check_for_update,
         updates::install_update,
+        watch_ops::list_watch_snapshots,
+        watch_ops::take_watch_snapshot,
+        watch_ops::verify_watch_snapshot,
+        watch_ops::set_watch_auto_backup,
+        watch_ops::plan_watch_restore,
+        watch_ops::restore_watch_snapshot,
+        watch_ops::restore_watch_activities,
+        watch_ops::send_course_to_watch,
+        watch_ops::send_workout_to_watch,
     ])
 }

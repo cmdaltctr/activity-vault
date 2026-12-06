@@ -16,6 +16,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use tauri_plugin_updater::Update;
 use vault_core::db::{Connection, open_app};
@@ -24,10 +25,12 @@ use vault_core::import::session::ImportSession;
 use vault_core::paths::VaultPaths;
 use vault_core::profiles::{Profile, ProfileStore, move_to_bin};
 use vault_core::watch::poll::HashCache;
+use vault_core::watch::snapshot::DEFAULT_MOUNT_DELAY;
 use vault_core::{Error, Uuid};
 
 use crate::error::CommandError;
 use crate::guard::{UpdateGuard, Work};
+use crate::watch_queue::{WatchLease, WatchQueue};
 
 #[path = "state_import.rs"]
 mod import;
@@ -35,6 +38,8 @@ mod import;
 mod rebuild;
 #[path = "state_watch.rs"]
 mod watch;
+#[path = "state_watch_ops.rs"]
+mod watch_ops;
 
 /// The state Tauri manages. Shared with blocking tasks through the [`Arc`].
 pub type SharedState = Arc<AppState>;
@@ -56,6 +61,7 @@ pub type Picker = Box<dyn Fn(PickKind) -> Option<PathBuf> + Send + Sync>;
 struct ImportJob {
     session: ImportSession,
     _work: Work,
+    _watch_lease: Option<WatchLease>,
 }
 
 /// The profile that is open, its database connection and its running import, if any.
@@ -94,8 +100,12 @@ pub struct AppState {
     pub picker: Picker,
     /// Where watches mount: `/Volumes`. Tests set a temporary folder.
     pub volumes_root: PathBuf,
-    /// Refuses new imports and rebuilds once an update is queued (design D12).
+    /// Refuses new imports, rebuilds and watch writes once an update is queued (design D12).
     pub guard: Arc<UpdateGuard>,
+    /// Serialises watch jobs (imports, snapshots, writes) per mounted unit ID.
+    pub watch_queue: Arc<WatchQueue>,
+    /// Post-mount settle delay before an automatic snapshot starts (10 s in the app).
+    pub watch_mount_delay: Duration,
     sessions: Mutex<Sessions>,
     hash_cache: Mutex<HashCache>,
     pending_update: Mutex<Option<Update>>,
@@ -117,6 +127,8 @@ impl AppState {
             picker: Box::new(|_| None),
             volumes_root: PathBuf::from("/Volumes"),
             guard: Arc::default(),
+            watch_queue: Arc::default(),
+            watch_mount_delay: DEFAULT_MOUNT_DELAY,
             sessions: Mutex::default(),
             hash_cache: Mutex::default(),
             pending_update: Mutex::default(),

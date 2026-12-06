@@ -1,0 +1,80 @@
+/**
+ * Typed wrappers for watch snapshot backups, restore, and course/workout transfers.
+ * Rust: `src-tauri/src/commands/watch_ops.rs`.
+ */
+import type { ActivityRestoreOutcome } from './bindings/ActivityRestoreOutcome';
+import type { Profile } from './bindings/Profile';
+import type { RestoreGroup } from './bindings/RestoreGroup';
+import type { RestoreOutcome } from './bindings/RestoreOutcome';
+import type { RestorePlan } from './bindings/RestorePlan';
+import type { SnapshotSummary } from './bindings/SnapshotSummary';
+import type { SnapshotVerification } from './bindings/SnapshotVerification';
+import type { WriteOutcome } from './bindings/WriteOutcome';
+import { invokeTyped } from './invoke';
+
+/** Lists snapshots for `unitId` under the open profile, newest first. */
+export function listWatchSnapshots(unitId: number): Promise<SnapshotSummary[]> {
+  return invokeTyped('list_watch_snapshots', { unitId });
+}
+
+/** Takes a verified full snapshot of mounted watch `unitId`. */
+export function takeWatchSnapshot(unitId: number): Promise<SnapshotSummary> {
+  return invokeTyped('take_watch_snapshot', { unitId });
+}
+
+/** Re-verifies every file of `snapshotId` against its `SHA256SUMS` manifest. */
+export function verifyWatchSnapshot(
+  unitId: number,
+  snapshotId: string,
+): Promise<SnapshotVerification> {
+  return invokeTyped('verify_watch_snapshot', { unitId, snapshotId });
+}
+
+/** Enables or disables automatic daily snapshots on watch mount. */
+export function setWatchAutoBackup(id: string, unitId: number, enabled: boolean): Promise<Profile> {
+  return invokeTyped('set_watch_auto_backup', { id, unitId, enabled });
+}
+
+/** Previews which files will be copied into `GARMIN/NEWFILES` during restore. */
+export function planWatchRestore(
+  unitId: number,
+  snapshotId: string,
+  groups: RestoreGroup[],
+): Promise<RestorePlan> {
+  return invokeTyped('plan_watch_restore', { unitId, snapshotId, groups });
+}
+
+/** Copies selected snapshot groups into `GARMIN/NEWFILES`. */
+export function restoreWatchSnapshot(
+  unitId: number,
+  snapshotId: string,
+  groups: RestoreGroup[],
+): Promise<RestoreOutcome> {
+  return invokeTyped('restore_watch_snapshot', { unitId, snapshotId, groups });
+}
+
+/** Copies selected archived activity `.FIT` files into `GARMIN/NEWFILES` (experimental). */
+export function restoreWatchActivities(
+  unitId: number,
+  activityIds: number[],
+): Promise<ActivityRestoreOutcome> {
+  return invokeTyped('restore_watch_activities', { unitId, activityIds });
+}
+
+/** Writes an encoded course `.FIT` file into `GARMIN/NEWFILES`. */
+export function sendCourseToWatch(
+  unitId: number,
+  name: string,
+  bytes: Uint8Array,
+): Promise<WriteOutcome> {
+  return invokeTyped('send_course_to_watch', { unitId, name, bytes: Array.from(bytes) });
+}
+
+/** Writes an encoded workout `.FIT` file into `GARMIN/NEWFILES`. */
+export function sendWorkoutToWatch(
+  unitId: number,
+  name: string,
+  bytes: Uint8Array,
+): Promise<WriteOutcome> {
+  return invokeTyped('send_workout_to_watch', { unitId, name, bytes: Array.from(bytes) });
+}

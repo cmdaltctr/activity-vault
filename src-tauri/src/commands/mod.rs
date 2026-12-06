@@ -11,6 +11,7 @@ pub mod queries;
 pub mod rebuild;
 pub mod updates;
 pub mod watch;
+pub mod watch_ops;
 
 use std::sync::Arc;
 
@@ -46,6 +47,9 @@ mod ipc_import_tests;
 #[cfg(test)]
 #[path = "ipc_tests.rs"]
 mod ipc_tests;
+#[cfg(test)]
+#[path = "ipc_watch_ops_tests.rs"]
+mod ipc_watch_ops_tests;
 
 #[cfg(test)]
 mod tests {

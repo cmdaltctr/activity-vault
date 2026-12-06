@@ -5,6 +5,7 @@ mod guard;
 mod install_location;
 mod mcp;
 mod state;
+mod watch_queue;
 
 fn main() -> tauri::Result<()> {
     // MCP mode is chosen before Tauri starts, so it never builds a window (design D11).
