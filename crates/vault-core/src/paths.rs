@@ -105,6 +105,18 @@ impl VaultPaths {
         self.profile_dir(id).join("archive")
     }
 
+    /// `<data>/profiles/<uuid>/watch-backups/`: full watch snapshots per unit ID.
+    #[must_use]
+    pub fn watch_backups_dir(&self, id: Uuid) -> PathBuf {
+        self.profile_dir(id).join("watch-backups")
+    }
+
+    /// `<data>/profiles/<uuid>/watch-backups/<unit_id>/`: snapshots for one watch.
+    #[must_use]
+    pub fn watch_unit_backups_dir(&self, id: Uuid, unit_id: u32) -> PathBuf {
+        self.watch_backups_dir(id).join(unit_id.to_string())
+    }
+
     /// The home folder these paths are under.
     #[must_use]
     pub fn home(&self) -> &Path {

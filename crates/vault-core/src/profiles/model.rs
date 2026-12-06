@@ -51,6 +51,9 @@ pub struct Watch {
     pub unit_id: u32,
     /// `<Description>` in `GarminDevice.xml`, for example `fenix 3 HR`.
     pub model: String,
+    /// Whether an automatic daily snapshot runs when this watch mounts (off by default).
+    #[serde(default)]
+    pub auto_backup: bool,
 }
 
 /// The whole `profiles.json` file.
@@ -227,6 +230,7 @@ mod tests {
         p.watches.push(Watch {
             unit_id: 3_000_000_001,
             model: "fenix 3 HR".into(),
+            auto_backup: false,
         });
         let value = serde_json::to_value(&p).unwrap();
         assert_eq!(
@@ -237,10 +241,20 @@ mod tests {
                 "colour": "blue",
                 "timeZone": "UTC",
                 "agentAccess": "off",
-                "watches": [{ "unitId": 3_000_000_001_u32, "model": "fenix 3 HR" }],
+                "watches": [{ "unitId": 3_000_000_001_u32, "model": "fenix 3 HR", "autoBackup": false }],
             })
         );
         assert_eq!(serde_json::from_value::<Profile>(value).unwrap(), p);
+        // Existing profiles.json files written without autoBackup still load with false.
+        let legacy = serde_json::json!({
+            "id": ID,
+            "name": "Alex",
+            "colour": "blue",
+            "timeZone": "UTC",
+            "agentAccess": "off",
+            "watches": [{ "unitId": 3_000_000_001_u32, "model": "fenix 3 HR" }],
+        });
+        assert_eq!(serde_json::from_value::<Profile>(legacy).unwrap(), p);
     }
 
     #[test]

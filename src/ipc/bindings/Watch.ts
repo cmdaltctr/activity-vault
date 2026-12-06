@@ -11,4 +11,8 @@ unitId: number,
 /**
  * `<Description>` in `GarminDevice.xml`, for example `fenix 3 HR`.
  */
-model: string, };
+model: string, 
+/**
+ * Whether an automatic daily snapshot runs when this watch mounts (off by default).
+ */
+autoBackup: boolean, };

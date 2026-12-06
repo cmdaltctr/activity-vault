@@ -11,6 +11,8 @@ name = "vault_core"
 [dependencies]
 flate2 = "1.1"
 roxmltree = "0.21"
+# Safe POSIX statvfs for checking free space on a watch volume under unsafe_code = "forbid".
+rustix = { version = "1", features = ["fs"] }
 # limits: the SQL tool caps one value at 1 MB (SQLITE_LIMIT_LENGTH), so an agent query
 # cannot build a huge string or blob in memory.
 rusqlite = { version = "0.43", features = ["bundled", "hooks", "limits"] }

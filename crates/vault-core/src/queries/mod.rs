@@ -34,7 +34,7 @@ pub use list::{ActivityFilter, ActivityRow, list_activities, list_sports, list_y
 pub use series::{AGENT_MAX_POINTS, RouteBounds, Series, SeriesOptions, get_series};
 pub use totals::{SportMonthlyDistance, SportTotals, TotalsPeriod, monthly_distance, totals};
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 
 use crate::{Error, Result};
 
@@ -51,4 +51,30 @@ fn activity_exists(conn: &Connection, id: i64) -> Result<bool> {
         .prepare_cached("SELECT EXISTS (SELECT 1 FROM activities WHERE id = ?1)")?
         .query_row([id], |r| r.get(0))?;
     Ok(found)
+}
+
+/// Returns the archived `.FIT` SHA-256 hash for activity `id`.
+pub fn activity_file_sha256(conn: &Connection, id: i64) -> Result<String> {
+    let sha: Option<String> = conn
+        .prepare_cached("SELECT file_sha256 FROM activities WHERE id = ?1")?
+        .query_row([id], |r| r.get(0))
+        .optional()?;
+    sha.ok_or_else(not_found)
+}
+
+#[cfg(test)]
+mod mod_tests {
+    use super::*;
+    use crate::queries::test_support::{Seed, insert, new_db};
+
+    #[test]
+    fn activity_file_sha256_returns_hash_and_errors_on_missing() {
+        let (_dir, conn) = new_db();
+        let id = insert(&conn, &Seed::new("running", 1_700_000_000, 0));
+        let sha = activity_file_sha256(&conn, id).expect("hash");
+        assert_eq!(sha.len(), 64);
+
+        let err = activity_file_sha256(&conn, id + 999).expect_err("missing");
+        assert!(matches!(err, Error::NotFound(_)));
+    }
 }

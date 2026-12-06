@@ -35,6 +35,7 @@ impl ProfileStore {
                 None => profiles[index].watches.push(Watch {
                     unit_id,
                     model: model.to_owned(),
+                    auto_backup: false,
                 }),
             }
             Ok(profiles[index].clone())
@@ -65,6 +66,30 @@ impl ProfileStore {
             let watch = profiles[owner].watches.remove(watch);
             profiles[to_index].watches.push(watch);
             Ok(profiles[to_index].clone())
+        })
+    }
+
+    /// Sets `"Back up when plugged in"` for an owned watch.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`] when the profile or watch is unknown; [`Error::Io`] when save fails.
+    pub fn set_watch_auto_backup(
+        &self,
+        profile: Uuid,
+        unit_id: u32,
+        enabled: bool,
+    ) -> Result<Profile> {
+        self.update(|profiles| {
+            let index = position(profiles, profile)?;
+            let watch = profiles[index]
+                .watches
+                .iter_mut()
+                .find(|w| w.unit_id == unit_id)
+                .ok_or_else(|| {
+                    Error::NotFound("This profile does not own that watch yet.".into())
+                })?;
+            watch.auto_backup = enabled;
+            Ok(profiles[index].clone())
         })
     }
 }

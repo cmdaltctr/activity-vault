@@ -17,7 +17,10 @@ function profile(id: string, name: string): Profile {
   return { id, name, colour: 'blue', timeZone: 'Europe/London', agentAccess: 'off', watches: [] };
 }
 
-const LINKED = { ...profile(ME, 'Me'), watches: [{ unitId: UNIT, model: 'fenix 3 HR' }] };
+const LINKED = {
+  ...profile(ME, 'Me'),
+  watches: [{ unitId: UNIT, model: 'fenix 3 HR', autoBackup: false }],
+};
 
 type Failure = { kind: string; message: string } | undefined;
 

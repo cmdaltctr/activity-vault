@@ -358,7 +358,8 @@ fn link_watch_records_unit_id_and_model() {
         a.watches,
         vec![Watch {
             unit_id: FENIX_3,
-            model: "fenix 3 HR".into()
+            model: "fenix 3 HR".into(),
+            auto_backup: false,
         }]
     );
     assert_eq!(store.get(a.id).unwrap(), a);
@@ -433,7 +434,8 @@ fn move_watch_with_confirm_moves_it_to_one_profile() {
         b.watches,
         vec![Watch {
             unit_id: FENIX_3,
-            model: "fenix 3 HR".into()
+            model: "fenix 3 HR".into(),
+            auto_backup: false,
         }]
     );
     assert_eq!(store.get(b.id).unwrap(), b);
@@ -469,4 +471,25 @@ fn move_watch_needs_an_owned_watch_and_a_known_profile() {
         true
     )));
     assert_eq!(store.owner_of(FENIX_3).unwrap(), Some(a.id));
+}
+
+#[test]
+fn auto_backup_defaults_to_false_and_toggles_per_watch() {
+    let (_dir, store) = test_store();
+    let a = store.create("A", "blue").unwrap();
+    let a = store.link_watch(a.id, FENIX_3, "fenix 3 HR").unwrap();
+    assert!(!a.watches[0].auto_backup);
+
+    let a = store.set_watch_auto_backup(a.id, FENIX_3, true).unwrap();
+    assert!(a.watches[0].auto_backup);
+    assert!(store.get(a.id).unwrap().watches[0].auto_backup);
+
+    assert!(is_not_found(
+        store.set_watch_auto_backup(a.id, FENIX_5S, true)
+    ));
+    assert!(is_not_found(store.set_watch_auto_backup(
+        Uuid::new_v4(),
+        FENIX_3,
+        true
+    )));
 }

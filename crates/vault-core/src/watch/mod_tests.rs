@@ -96,6 +96,7 @@ fn finds_a_watch_and_reads_its_model_and_unit_id() {
             volume: volume.clone(),
             unit_id: UNIT_ID,
             model: "fenix 3 HR".into(),
+            firmware: Some("100".into()),
             activity_dir: volume.join("GARMIN/ACTIVITY"),
         }]
     );

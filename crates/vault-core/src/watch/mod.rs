@@ -18,6 +18,9 @@
 //! folder and for a volume named `GARMIN`; other denied volumes are skipped.
 
 pub mod poll;
+pub mod restore;
+pub mod snapshot;
+pub mod write;
 
 use std::fs;
 use std::io;
@@ -38,8 +41,21 @@ pub struct MountedWatch {
     pub unit_id: u32,
     /// `<Model><Description>` in `GARMIN/GarminDevice.xml`, for example `fenix 3 HR`.
     pub model: String,
+    /// `<Model><SoftwareVersion>` in `GARMIN/GarminDevice.xml`, when present.
+    pub firmware: Option<String>,
     /// The `GARMIN/ACTIVITY` folder, with the letter case found on the volume.
     pub activity_dir: PathBuf,
+}
+
+/// Reads the mounted watch metadata from `volume`, returning `None` if it is not a watch.
+///
+/// # Errors
+/// [`Error::VolumeAccessDenied`] when macOS refuses access; [`Error::Io`] on read errors.
+pub fn read_mounted_watch(volume: &Path) -> Result<Option<MountedWatch>> {
+    match read_watch(volume) {
+        Ok(found) => Ok(found),
+        Err(error) => Err(access_error(error)),
+    }
 }
 
 /// Finds the watches mounted under `volumes_root`, sorted by volume name.
@@ -136,10 +152,11 @@ fn read_watch(volume: &Path) -> io::Result<Option<MountedWatch>> {
     }
     let text = fs::read_to_string(xml_path)?;
     Ok(
-        parse_device_xml(&text).map(|(unit_id, model)| MountedWatch {
+        parse_device_xml(&text).map(|(unit_id, model, firmware)| MountedWatch {
             volume: volume.to_path_buf(),
             unit_id,
             model,
+            firmware,
             activity_dir,
         }),
     )
@@ -154,7 +171,7 @@ fn is_garmin(volume: &Path) -> bool {
 }
 
 /// The entry in `dir` whose name equals `name` ignoring ASCII letter case.
-fn find_child(dir: &Path, name: &str) -> io::Result<Option<PathBuf>> {
+pub(crate) fn find_child(dir: &Path, name: &str) -> io::Result<Option<PathBuf>> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
         if entry
@@ -168,20 +185,22 @@ fn find_child(dir: &Path, name: &str) -> io::Result<Option<PathBuf>> {
     Ok(None)
 }
 
-/// `(unit ID, model)` from `GarminDevice.xml`: the root's `<Id>` child and its
-/// `<Model><Description>`. Namespaces are ignored. `None` when either is missing or invalid.
-fn parse_device_xml(text: &str) -> Option<(u32, String)> {
+/// `(unit ID, model, firmware)` from `GarminDevice.xml`: the root's `<Id>` child and
+/// `<Model><Description>` plus optional `<Model><SoftwareVersion>`.
+fn parse_device_xml(text: &str) -> Option<(u32, String, Option<String>)> {
     let doc = Document::parse(text).ok()?;
     let device = doc.root_element();
     let unit_id = child(device, "Id")?.text()?.trim().parse::<u32>().ok()?;
-    let model = child(child(device, "Model")?, "Description")?
-        .text()?
-        .trim()
-        .to_owned();
+    let model_node = child(device, "Model")?;
+    let model = child(model_node, "Description")?.text()?.trim().to_owned();
     if model.is_empty() {
         return None;
     }
-    Some((unit_id, model))
+    let firmware = child(model_node, "SoftwareVersion")
+        .and_then(|n| n.text())
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty());
+    Some((unit_id, model, firmware))
 }
 
 fn child<'a, 'input>(node: Node<'a, 'input>, name: &str) -> Option<Node<'a, 'input>> {

@@ -96,6 +96,7 @@ mod tests {
             watches: vec![Watch {
                 unit_id: 42,
                 model: "fenix 5S".into(),
+                auto_backup: false,
             }],
         }]
     }
