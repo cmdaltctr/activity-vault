@@ -1,7 +1,7 @@
 // The app's update state and its actions (task 11.1, spec app-updates, design D12). The
 // launch check runs once after the first render, so it never blocks the profile picker.
 // `UpdatesProvider` holds the state; the notice and Settings read it with `useUpdates`.
-import { createContext, useContext, useEffect, useReducer } from 'react';
+import { createContext, useContext, useEffect, useReducer, useRef } from 'react';
 
 import { IpcError } from '../../../ipc/invoke';
 import { checkForUpdate, installUpdate } from '../../../ipc/updates';
@@ -24,6 +24,8 @@ const CHECK_FAILED = 'The update check failed. Try again later.';
 /** The state behind `UpdatesProvider`. Use `useUpdates` everywhere else. */
 export function useUpdateState(): Updates {
   const [state, dispatch] = useReducer(updateReducer, INITIAL_STATE);
+  // A second click before React draws the progress must not send a second install.
+  const isInstalling = useRef(false);
 
   async function check(isLaunch: boolean) {
     dispatch({ type: 'check_started' });
@@ -36,6 +38,8 @@ export function useUpdateState(): Updates {
   }
 
   async function install() {
+    if (isInstalling.current) return;
+    isInstalling.current = true;
     dispatch({ type: 'install_started' });
     try {
       // On success the app restarts, so nothing comes after this call.
@@ -43,6 +47,7 @@ export function useUpdateState(): Updates {
         dispatch({ type: 'progress', progress });
       });
     } catch (error: unknown) {
+      isInstalling.current = false;
       dispatch({ type: 'install_failed', failure: failureOf(error) });
     }
   }

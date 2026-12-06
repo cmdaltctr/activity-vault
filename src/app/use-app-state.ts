@@ -37,12 +37,18 @@ export interface AppState {
   /** Shows the picker after Rust closed the profile (delete), with an optional notice. */
   leave: (notice: string | null) => void;
   dismissMismatch: () => void;
+  /**
+   * Set while a rebuild runs. Rust has the profile closed until the rebuild ends, so
+   * `navigate` and `switchProfile` do nothing then (a late abort or commit reopens it).
+   */
+  setRebuilding: (isRebuilding: boolean) => void;
 }
 
 export function useAppState(): AppState {
   const [session, setSession] = useState<Session>({ profile: null, view: PICKER });
   const [mismatch, setMismatch] = useState<Profile | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [isRebuilding, setRebuilding] = useState(false);
 
   const opening = useMutation({
     mutationFn: (profile: Profile) => openProfile(profile.id),
@@ -66,6 +72,7 @@ export function useAppState(): AppState {
   }
 
   async function switchProfile() {
+    if (isRebuilding) return;
     try {
       await closeProfile();
       leave(null);
@@ -85,6 +92,7 @@ export function useAppState(): AppState {
       opening.mutate(profile);
     },
     navigate: (view) => {
+      if (isRebuilding) return;
       setSession((current) => ({ ...current, view }));
     },
     switchProfile,
@@ -95,5 +103,6 @@ export function useAppState(): AppState {
     dismissMismatch: () => {
       setMismatch(null);
     },
+    setRebuilding,
   };
 }

@@ -49,13 +49,17 @@ export function useWatchMove(profileId: string, onLinked: (profile: Profile) => 
   }
 
   async function link(unitId: number, model: string) {
+    let profile: Profile;
     try {
-      onLinked(await linkWatch(profileId, unitId, model));
+      profile = await linkWatch(profileId, unitId, model);
     } catch (error: unknown) {
       if (!(error instanceof IpcError) || error.kind !== 'watch_owned') throw error;
       setProblem(null);
       setPending({ unitId, model, ownerName: await ownerName(unitId) });
+      return;
     }
+    await queryClient.invalidateQueries({ queryKey: PROFILES_KEY });
+    onLinked(profile);
   }
 
   async function confirm() {

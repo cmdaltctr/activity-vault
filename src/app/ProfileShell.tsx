@@ -53,7 +53,13 @@ function Page({ app, profile, onImport }: PageProps) {
       return (
         <SettingsPage
           updates={<UpdatesSection />}
-          rebuild={<RebuildSection profile={profile} onProfileClosed={app.leave} />}
+          rebuild={
+            <RebuildSection
+              profile={profile}
+              onProfileClosed={app.leave}
+              onRunningChange={app.setRebuilding}
+            />
+          }
           agentAccess={<AgentAccessSection profile={profile} onChanged={app.updateProfile} />}
         />
       );

@@ -67,9 +67,10 @@ function mockRebuild(fail: Partial<Record<string, { kind: string; message: strin
 async function renderHook() {
   const onRebuilt = vi.fn();
   const onProfileClosed = vi.fn();
+  const onRunningChange = vi.fn();
   const latest: { rebuild?: Rebuild; hide?: () => void } = {};
   function Probe() {
-    latest.rebuild = useRebuild(PROFILE, { onRebuilt, onProfileClosed });
+    latest.rebuild = useRebuild(PROFILE, { onRebuilt, onProfileClosed, onRunningChange });
     return null;
   }
   function Gate() {
@@ -87,7 +88,7 @@ async function renderHook() {
   const leave = () => {
     act(() => latest.hide?.());
   };
-  return { rebuild, leave, client, onRebuilt, onProfileClosed };
+  return { rebuild, leave, client, onRebuilt, onProfileClosed, onRunningChange };
 }
 
 test('asks first: nothing runs until the user confirms (spec "Rebuild": "and confirms")', async () => {
@@ -206,4 +207,18 @@ test('start is ignored while a rebuild runs', async () => {
   release();
   await settle();
   expect(sent.filter((cmd) => cmd === 'begin_rebuild')).toHaveLength(1);
+});
+
+test('tells the app while a rebuild runs, so it can hold the user on the page', async () => {
+  const { release } = mockRebuild();
+  const { rebuild, onRunningChange } = await renderHook();
+  act(() => {
+    rebuild().start();
+  });
+  await settle();
+  expect(onRunningChange.mock.calls).toEqual([[true]]);
+  release();
+  await settle();
+  expect(onRunningChange.mock.calls).toEqual([[true], [false]]);
+  expect(rebuild().state).toEqual({ name: 'done', counts: COUNTS });
 });

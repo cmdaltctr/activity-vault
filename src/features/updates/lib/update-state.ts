@@ -18,7 +18,7 @@ type KnownUpdate =
   | { name: 'available'; info: UpdateInfo }
   | { name: 'install_failed'; info: UpdateInfo; failure: UpdateFailure };
 
-export type UpdatePhase =
+type UpdatePhase =
   | { name: 'idle' }
   /** `known` is the phase before the check, so a failed check can go back to it. */
   | { name: 'checking'; known: KnownUpdate | null }

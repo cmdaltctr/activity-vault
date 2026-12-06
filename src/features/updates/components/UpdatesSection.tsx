@@ -7,9 +7,25 @@ import { Text } from '@astryxdesign/core/Text';
 
 import { useAppInfo } from '../hooks/use-app-info';
 import { useUpdates } from '../hooks/use-updates';
-import { canCheck, type UpdatePhase } from '../lib/update-state';
+import { canCheck, isNoticeShown, type UpdateState } from '../lib/update-state';
 
-function checkResult(phase: UpdatePhase, version: string): string | null {
+/** Points to the notice only when it shows and has the button the text names. */
+function availableText(state: UpdateState): string | null {
+  const { phase } = state;
+  if (phase.name !== 'available' && phase.name !== 'install_failed') return null;
+  const { version } = phase.info;
+  if (phase.name === 'install_failed' && !phase.failure.canRetry) {
+    return `Version ${version} could not be installed. The notice at the top of the window says why.`;
+  }
+  if (!isNoticeShown(state)) {
+    return `Version ${version} is available. Choose “Check for updates” to show the notice again.`;
+  }
+  const action = phase.name === 'available' ? 'Update and restart' : 'Try again';
+  return `Version ${version} is available. Use “${action}” at the top of the window.`;
+}
+
+function checkResult(state: UpdateState, version: string): string | null {
+  const { phase } = state;
   switch (phase.name) {
     case 'latest':
       return `You have the latest version (${version}).`;
@@ -17,7 +33,7 @@ function checkResult(phase: UpdatePhase, version: string): string | null {
       return phase.message;
     case 'available':
     case 'install_failed':
-      return `Version ${phase.info.version} is available. Use “Update and restart” at the top of the window.`;
+      return availableText(state);
     default:
       return null;
   }
@@ -27,7 +43,7 @@ export function UpdatesSection() {
   const { state, check } = useUpdates();
   const info = useAppInfo();
   const version = info.data?.version ?? '';
-  const result = checkResult(state.phase, version);
+  const result = checkResult(state, version);
   return (
     <VStack gap={3}>
       <HStack gap={3} vAlign="center">

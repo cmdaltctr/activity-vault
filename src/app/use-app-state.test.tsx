@@ -137,3 +137,30 @@ test('opening the profile after a rebuild closes the mismatch dialog', async () 
   expect(state().profile).toEqual(ALEX);
   expect(state().mismatch).toBeNull();
 });
+
+// A rebuild closes the profile in Rust until it ends. Leaving mid-run would show pages with
+// no open profile, and a late abort or commit would reopen this profile over another one.
+test('while a rebuild runs, navigation and "Switch profile" are ignored', async () => {
+  const sent = mockCommands();
+  const state = await renderState();
+  await openAlex(state);
+  act(() => {
+    state().navigate({ name: 'settings' });
+    state().setRebuilding(true);
+  });
+  act(() => {
+    state().navigate({ name: 'list' });
+  });
+  await act(() => state().switchProfile());
+  expect(state().view).toEqual({ name: 'settings' });
+  expect(state().profile).toEqual(ALEX);
+  expect(sent.map(([cmd]) => cmd)).not.toContain('close_profile');
+
+  act(() => {
+    state().setRebuilding(false);
+  });
+  act(() => {
+    state().navigate({ name: 'list' });
+  });
+  expect(state().view).toEqual({ name: 'list' });
+});

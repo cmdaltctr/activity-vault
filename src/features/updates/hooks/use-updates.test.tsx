@@ -147,6 +147,21 @@ test('a failed download offers "Try again", which installs again (spec "Download
   expect(sent.filter((cmd) => cmd === 'install_update')).toHaveLength(2);
 });
 
+test('a second "Update and restart" while one installs sends nothing', async () => {
+  const { sent, held } = mockUpdates({ checks: [INFO] });
+  const updates = await renderHook();
+  // Two clicks before React draws the progress: the second must not start a second install.
+  act(() => {
+    updates().install();
+    updates().install();
+  });
+  await settle();
+  expect(sent.filter((cmd) => cmd === 'install_update')).toHaveLength(1);
+  expect(updates().state.phase).toMatchObject({ name: 'installing' });
+  held.finish?.();
+  await settle();
+});
+
 test('"Later" hides the notice and keeps the update for Settings', async () => {
   mockUpdates({ checks: [INFO] });
   const updates = await renderHook();

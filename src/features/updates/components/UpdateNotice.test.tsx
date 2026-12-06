@@ -134,3 +134,34 @@ test('Settings shows the version and "You have the latest version" after a check
   await settle();
   expect(container.textContent).toContain('You have the latest version (1.2.0).');
 });
+
+test('after "Later", Settings does not point to the hidden notice', async () => {
+  mockUpdates(INFO);
+  const container = await show();
+  click(container, 'Later');
+  expect(container.textContent).toContain('Version 1.3.0 is available.');
+  expect(container.textContent).not.toContain('at the top of the window');
+  expect(container.textContent).toContain('Check for updates');
+});
+
+test('after a failure with no retry, Settings does not offer "Update and restart"', async () => {
+  mockUpdates(INFO, { kind: 'update_not_verified', message: 'It was not installed.' });
+  const container = await show();
+  click(container, 'Update and restart');
+  await settle();
+  expect(container.textContent).not.toContain('Use “Update and restart”');
+  expect(container.textContent).toContain('Version 1.3.0 could not be installed.');
+});
+
+test('while the notice shows, Settings names the button in it', async () => {
+  mockUpdates(INFO, { kind: 'update_download_failed', message: 'The download stopped.' });
+  const container = await show();
+  expect(container.textContent).toContain(
+    'Version 1.3.0 is available. Use “Update and restart” at the top of the window.',
+  );
+  click(container, 'Update and restart');
+  await settle();
+  expect(container.textContent).toContain(
+    'Version 1.3.0 is available. Use “Try again” at the top of the window.',
+  );
+});

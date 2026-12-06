@@ -1,6 +1,6 @@
 // The rebuild section of Settings (task 5.8, spec activity-import "Rebuild"): "Rebuild
-// database", a confirmation, then progress and the result. Leaving Settings mid-run
-// cancels the rebuild, and the old database stays.
+// database", a confirmation, then progress and the result. The app holds the user on
+// Settings while it runs; Cancel stops it, and the old database stays.
 import { Button } from '@astryxdesign/core/Button';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { HStack, Layout, LayoutContent, LayoutFooter, VStack } from '@astryxdesign/core/Layout';
@@ -14,6 +14,8 @@ interface RebuildSectionProps {
   profile: Profile;
   /** A failure left the profile closed in Rust; the app shows the picker with `message`. */
   onProfileClosed: (message: string) => void;
+  /** The app holds the user on Settings while a rebuild runs. */
+  onRunningChange: (isRunning: boolean) => void;
 }
 
 function ConfirmRebuild({ profile, rebuild }: { profile: Profile; rebuild: Rebuild }) {
@@ -53,8 +55,8 @@ function ConfirmRebuild({ profile, rebuild }: { profile: Profile; rebuild: Rebui
   );
 }
 
-export function RebuildSection({ profile, onProfileClosed }: RebuildSectionProps) {
-  const rebuild = useRebuild(profile, { onProfileClosed });
+export function RebuildSection({ profile, onProfileClosed, onRunningChange }: RebuildSectionProps) {
+  const rebuild = useRebuild(profile, { onProfileClosed, onRunningChange });
   const { state } = rebuild;
   const isRunning = state.name === 'running';
   return (

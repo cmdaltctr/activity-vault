@@ -108,3 +108,31 @@ test('closing the dialog mid-run aborts the rebuild and never commits', async ()
   expect(sent).toContain('abort_rebuild');
   expect(sent).not.toContain('commit_rebuild');
 });
+
+test('the dialog cannot be closed while the rebuild runs', async () => {
+  const { release } = mockRebuild(true);
+  const onClose = vi.fn();
+  await render(<SchemaMismatchDialog profile={PROFILE} onClose={onClose} onRebuilt={vi.fn()} />);
+  click('Rebuild database');
+  await settle();
+  const close = document.querySelector<HTMLButtonElement>('button[aria-label="Close"]');
+  if (!close) throw new Error('no close button');
+  act(() => {
+    close.click();
+  });
+  expect(onClose).not.toHaveBeenCalled();
+  release();
+  await settle();
+});
+
+test('before a rebuild, the close button closes the dialog', async () => {
+  mockRebuild(false);
+  const onClose = vi.fn();
+  await render(<SchemaMismatchDialog profile={PROFILE} onClose={onClose} onRebuilt={vi.fn()} />);
+  const close = document.querySelector<HTMLButtonElement>('button[aria-label="Close"]');
+  if (!close) throw new Error('no close button');
+  act(() => {
+    close.click();
+  });
+  expect(onClose).toHaveBeenCalledOnce();
+});

@@ -44,6 +44,8 @@ export interface ImportRunner {
 interface RunState {
   isBusy: boolean;
   isCancelled: boolean;
+  /** True from the start until the plan, a failure or the end: only then scan messages show. */
+  isScanning: boolean;
   sessionId: string | null;
 }
 
@@ -65,8 +67,8 @@ function ipcSteps(
   return {
     start: () =>
       startImport(source, ({ done, total }) => {
-        // Channel messages can arrive after the plan; they must not undo the import phase.
-        if (run.sessionId === null) show({ name: 'scanning', done, total });
+        // Channel messages can arrive after the plan or the end; they must not undo either.
+        if (run.isScanning) show({ name: 'scanning', done, total });
       }),
     process: (sessionId, file) =>
       processFile(
@@ -81,6 +83,7 @@ function ipcSteps(
     isCancelled: () => run.isCancelled,
     onPlan: (plan) => {
       run.sessionId = plan.sessionId;
+      run.isScanning = false;
       show({ name: 'importing', done: 0, total: plan.newFiles.length });
     },
     onFile: (done, total) => {
@@ -93,7 +96,12 @@ export function useImportRunner(profileId: string, timeZone: string): ImportRunn
   const queryClient = useQueryClient();
   const [phase, setPhase] = useState<ImportPhase>(IDLE);
   const [isChooserOpen, setChooserOpen] = useState(false);
-  const runRef = useRef<RunState>({ isBusy: false, isCancelled: false, sessionId: null });
+  const runRef = useRef<RunState>({
+    isBusy: false,
+    isCancelled: false,
+    isScanning: false,
+    sessionId: null,
+  });
 
   useEffect(() => {
     const run = runRef.current;
@@ -106,7 +114,7 @@ export function useImportRunner(profileId: string, timeZone: string): ImportRunn
   async function start(source: ImportSource) {
     const run = runRef.current;
     if (run.isBusy) return;
-    Object.assign(run, { isBusy: true, isCancelled: false, sessionId: null });
+    Object.assign(run, { isBusy: true, isCancelled: false, isScanning: true, sessionId: null });
     setPhase({ name: 'scanning', done: 0, total: 0 });
     try {
       const outcome = await runImport(ipcSteps(source, timeZone, run, setPhase));
@@ -122,7 +130,7 @@ export function useImportRunner(profileId: string, timeZone: string): ImportRunn
         message: error instanceof IpcError ? error.message : START_FAILED,
       });
     } finally {
-      Object.assign(run, { isBusy: false, sessionId: null });
+      Object.assign(run, { isBusy: false, isScanning: false, sessionId: null });
     }
   }
 

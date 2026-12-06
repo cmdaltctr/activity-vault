@@ -205,6 +205,31 @@ test('scan progress shows files done of total, and a late message does not undo 
   expect(runner().phase).toEqual({ name: 'importing', done: 0, total: 2 });
 });
 
+test('a late scan message after a run with no new files keeps the summary', async () => {
+  let progress: { onmessage: (p: ImportProgress) => void } | undefined;
+  mockImport({ plan: { ...PLAN, newFiles: [] }, onStart: (p) => (progress = p) });
+  const { runner } = await renderRunner();
+  await act(() => runner().start({ kind: 'folder' }));
+  expect(runner().phase).toMatchObject({ name: 'finished' });
+  act(() => {
+    progress?.onmessage({ done: 2, total: 2 });
+  });
+  expect(runner().phase).toMatchObject({ name: 'finished' });
+  expect(runner().isBusy).toBe(false);
+});
+
+test('a late scan message after a failed start keeps the error', async () => {
+  let progress: { onmessage: (p: ImportProgress) => void } | undefined;
+  const startError = { kind: 'io', message: 'The folder could not be read.' };
+  mockImport({ startError, onStart: (p) => (progress = p) });
+  const { runner } = await renderRunner();
+  await act(() => runner().start({ kind: 'folder' }));
+  act(() => {
+    progress?.onmessage({ done: 1, total: 2 });
+  });
+  expect(runner().phase).toEqual({ name: 'failed', message: startError.message });
+});
+
 test('a second start while one runs is ignored (one import at a time)', async () => {
   const sent = mockImport({ files: {} });
   const { runner, begin } = await renderRunner();

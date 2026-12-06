@@ -23,6 +23,8 @@ interface RebuildEvents {
   onRebuilt?: (counts: RebuildCounts) => void;
   /** After a failure that left the profile closed in Rust. The app shows the picker. */
   onProfileClosed?: (message: string) => void;
+  /** `true` as a run starts, `false` once it has ended in Rust (aborted or committed). */
+  onRunningChange?: (isRunning: boolean) => void;
 }
 
 export interface Rebuild {
@@ -69,10 +71,12 @@ export function useRebuild(profile: Profile, events: RebuildEvents = {}): Rebuil
     const controller = new AbortController();
     running.current = controller;
     setState({ name: 'running', progress: null, isCancelling: false });
+    events.onRunningChange?.(true);
     const outcome = await runRebuild(profile, controller.signal, (progress) => {
       setState((current) => (current.name === 'running' ? { ...current, progress } : current));
     });
     running.current = null;
+    events.onRunningChange?.(false);
     await finish(outcome);
   }
 

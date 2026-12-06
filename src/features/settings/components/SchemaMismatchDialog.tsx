@@ -1,7 +1,7 @@
 // Shown when `open_profile` fails with kind `schema_mismatch`: the profile's database is
 // from another app version (`user_version` differs), so it must be rebuilt from the
 // original files before the profile can open (tasks 7.4 and 5.8, design D13). The rebuild
-// runs in this dialog; closing it mid-run cancels the rebuild and keeps the old database.
+// runs in this dialog, which cannot be closed mid-run (Cancel stops it and keeps the old one).
 import { Button } from '@astryxdesign/core/Button';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { HStack, Layout, LayoutContent, LayoutFooter, VStack } from '@astryxdesign/core/Layout';
@@ -58,16 +58,20 @@ function Actions({
 /** Mount it only while it shows: closing it mid-run then cancels the rebuild. */
 export function SchemaMismatchDialog({ profile, onClose, onRebuilt }: SchemaMismatchDialogProps) {
   const rebuild = useRebuild(profile);
+  // A late commit would open this profile over one opened meanwhile, so the dialog stays.
+  const close = () => {
+    if (rebuild.state.name !== 'running') onClose();
+  };
   return (
     <Dialog
       isOpen
       onOpenChange={(isOpen) => {
-        if (!isOpen) onClose();
+        if (!isOpen) close();
       }}
       width={480}
     >
       <Layout
-        header={<DialogHeader title="This database needs a rebuild" onOpenChange={onClose} />}
+        header={<DialogHeader title="This database needs a rebuild" onOpenChange={close} />}
         content={
           <LayoutContent>
             <VStack gap={4}>

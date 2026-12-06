@@ -6,6 +6,7 @@ import type { Profile } from '../../../ipc/bindings/Profile';
 import { IpcError } from '../../../ipc/invoke';
 import { throwValue } from '../../../ipc/test-helpers';
 import { render, settle } from '../../../test/render';
+import { PROFILES_KEY } from './use-profiles';
 import { useWatchMove, type WatchMove } from './use-watch-move';
 
 const ME = '11111111-1111-4111-8111-111111111111';
@@ -50,12 +51,12 @@ async function renderHook() {
     latest.move = useWatchMove(ME, onLinked);
     return null;
   }
-  await render(<Probe />);
+  const { client } = await render(<Probe />);
   const move = () => {
     if (!latest.move) throw new Error('hook did not render');
     return latest.move;
   };
-  return { move, onLinked };
+  return { move, onLinked, client };
 }
 
 test('a free watch links at once, with no warning', async () => {
@@ -116,4 +117,12 @@ test('a failed move keeps the warning open and says why', async () => {
   expect(move().problem).toBe('This profile no longer exists.');
   expect(move().pending).not.toBeNull();
   expect(onLinked).not.toHaveBeenCalled();
+});
+
+test('a free watch link refreshes the profile list, so the picker shows the watch', async () => {
+  mockCommands();
+  const { move, client } = await renderHook();
+  const invalidate = vi.spyOn(client, 'invalidateQueries');
+  await act(() => move().link(UNIT, 'fenix 3 HR'));
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: PROFILES_KEY });
 });
