@@ -2,6 +2,7 @@
 // Rust opens the macOS dialog for the folder or the zip; the UI never sends a path.
 import { Button } from '@astryxdesign/core/Button';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+import { Icon } from '@astryxdesign/core/Icon';
 import { HStack, Layout, LayoutContent, LayoutFooter } from '@astryxdesign/core/Layout';
 import { Text } from '@astryxdesign/core/Text';
 
@@ -9,6 +10,7 @@ import type { ImportRunner } from '../hooks/use-import-runner';
 
 interface ImportButtonProps {
   runner: ImportRunner;
+  isSidebar?: boolean;
 }
 
 function ImportChooser({ runner }: ImportButtonProps) {
@@ -59,11 +61,14 @@ function ImportChooser({ runner }: ImportButtonProps) {
   );
 }
 
-export function ImportButton({ runner }: ImportButtonProps) {
+export function ImportButton({ runner, isSidebar = false }: ImportButtonProps) {
   return (
     <>
       <Button
         label="Import folder or zip"
+        variant={isSidebar ? 'primary' : 'secondary'}
+        icon={<Icon icon="upload" size="sm" />}
+        {...(isSidebar ? { width: '100%' } : {})}
         isDisabled={runner.isBusy}
         onClick={runner.openChooser}
       />

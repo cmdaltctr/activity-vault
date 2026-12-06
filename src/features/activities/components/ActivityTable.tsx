@@ -11,8 +11,24 @@ interface ActivityTableProps {
 }
 
 /** A right-aligned number that lines up with the rows above and below it. */
-function Figure({ children }: { children: string }) {
-  return <Text hasTabularNumbers>{children}</Text>;
+function Figure({
+  children,
+  weight,
+  color,
+}: {
+  children: string;
+  weight?: 'semibold';
+  color?: 'secondary';
+}) {
+  return (
+    <Text
+      hasTabularNumbers
+      {...(weight === undefined ? {} : { weight })}
+      {...(color === undefined ? {} : { color })}
+    >
+      {children}
+    </Text>
+  );
 }
 
 function columns(onOpen: (activityId: number) => void): TableColumn<ListRow>[] {
@@ -38,7 +54,7 @@ function columns(onOpen: (activityId: number) => void): TableColumn<ListRow>[] {
       key: 'time',
       header: 'Start',
       width: pixel(80),
-      renderCell: (row) => <Figure>{row.time}</Figure>,
+      renderCell: (row) => <Figure color="secondary">{row.time}</Figure>,
     },
     {
       key: 'sport',
@@ -51,7 +67,7 @@ function columns(onOpen: (activityId: number) => void): TableColumn<ListRow>[] {
       header: 'Distance',
       width: pixel(110),
       align: 'end',
-      renderCell: (row) => <Figure>{row.distance}</Figure>,
+      renderCell: (row) => <Figure weight="semibold">{row.distance}</Figure>,
     },
     {
       key: 'duration',
@@ -65,7 +81,7 @@ function columns(onOpen: (activityId: number) => void): TableColumn<ListRow>[] {
       header: 'Avg HR',
       width: pixel(100),
       align: 'end',
-      renderCell: (row) => <Figure>{row.heartRate}</Figure>,
+      renderCell: (row) => <Figure color="secondary">{row.heartRate}</Figure>,
     },
   ];
 }

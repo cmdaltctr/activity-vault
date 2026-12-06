@@ -1,6 +1,7 @@
 // The agent access section of Settings (task 10.4, spec agent-access "Access level per
 // profile" and "Connection instructions"): the level, the privacy note, and the setup
 // text for Claude Code and Claude Desktop with the app's real, quoted path.
+import { Banner } from '@astryxdesign/core/Banner';
 import { CodeBlock } from '@astryxdesign/core/CodeBlock';
 import { VStack } from '@astryxdesign/core/Layout';
 import { RadioList, RadioListItem } from '@astryxdesign/core/RadioList';
@@ -62,10 +63,12 @@ export function AgentAccessSection({ profile, onChanged }: AgentAccessSectionPro
           description="Everything in Stats only, plus GPS positions and routes."
         />
       </RadioList>
-      <Text>
-        Whatever an agent reads from this profile is sent to the company that runs its AI model (for
-        example, Anthropic for Claude). Routes show where you live and move.
-      </Text>
+      <Banner
+        status="info"
+        collapsible={false}
+        title="Shared data leaves this Mac through the AI client"
+        description="Whatever an agent reads from this profile is sent to the company that runs its AI model (for example, Anthropic for Claude). Routes show where you live and move."
+      />
       {info.data && <SetupText executablePath={info.data.executablePath} />}
       {info.isError && <Text>{info.error.message}</Text>}
     </VStack>

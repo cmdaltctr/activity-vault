@@ -1,10 +1,8 @@
-// The app header while a profile is open (task 7.3, design D7): the profile, navigation
-// (List, Totals, Settings), the profile menu and "Switch profile". The import button and
-// the watch banner are slots that later tasks fill; an empty slot renders nothing.
+// The app sidebar while a profile is open (task 7.3, design D7): the profile, navigation
+// (List, Totals, Settings), the profile menu, "Import folder or zip" and "Switch profile".
 import { Button } from '@astryxdesign/core/Button';
-import { HStack } from '@astryxdesign/core/Layout';
-import { TopNav, TopNavHeading, TopNavItem } from '@astryxdesign/core/TopNav';
-import type { ReactNode } from 'react';
+import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from '@astryxdesign/core/SideNav';
+import type { ReactNode, SVGProps } from 'react';
 
 import { ColourSwatch } from '../features/profiles/components/ColourSwatch';
 import { ProfileMenu } from '../features/profiles/components/ProfileMenu';
@@ -14,8 +12,6 @@ import type { View } from './views';
 interface AppHeaderSlots {
   /** Slot (task 5.5): the "Import folder or zip" button. */
   importAction?: ReactNode;
-  /** Slot (task 5.6): the watch banner: new count, "Up to date", progress, summary. */
-  watchStatus?: ReactNode;
 }
 
 interface AppHeaderProps extends AppHeaderSlots {
@@ -27,43 +23,86 @@ interface AppHeaderProps extends AppHeaderSlots {
   onDeleted: (problem: string | null) => void;
 }
 
+function ActivitiesIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" {...props}>
+      <path d="M3 10h3l2.2-5 3.6 10 2.2-5H17" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function TotalsIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" {...props}>
+      <path d="M4 16V10M10 16V4M16 16V7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 // The activity page sits under the list, so List stays selected there.
-const NAV: { label: string; view: View; selectedFor: View['name'][] }[] = [
-  { label: 'List', view: { name: 'list' }, selectedFor: ['list', 'activity'] },
-  { label: 'Totals', view: { name: 'totals' }, selectedFor: ['totals'] },
-  { label: 'Settings', view: { name: 'settings' }, selectedFor: ['settings'] },
+const NAV = [
+  {
+    label: 'List',
+    view: { name: 'list' } as View,
+    selectedFor: ['list', 'activity'] as View['name'][],
+    icon: ActivitiesIcon,
+  },
+  {
+    label: 'Totals',
+    view: { name: 'totals' } as View,
+    selectedFor: ['totals'] as View['name'][],
+    icon: TotalsIcon,
+  },
+  {
+    label: 'Settings',
+    view: { name: 'settings' } as View,
+    selectedFor: ['settings'] as View['name'][],
+    icon: 'wrench' as const,
+  },
 ];
 
 export function AppHeader(props: AppHeaderProps) {
   const { profile, view } = props;
   return (
-    <TopNav
-      label="Main"
-      heading={
-        <TopNavHeading
-          logo={<ColourSwatch colour={profile.colour} />}
+    <SideNav
+      aria-label="Main"
+      header={
+        <SideNavHeading
+          icon={<ColourSwatch colour={profile.colour} size="md" />}
           heading={profile.name}
-          superheading="Activity Vault"
+          subheading="Activity Vault"
+          headerEndContent={
+            <ProfileMenu
+              profile={profile}
+              onRenamed={props.onRenamed}
+              onDeleted={props.onDeleted}
+            />
+          }
         />
       }
-      startContent={NAV.map((item) => (
-        <TopNavItem
-          key={item.label}
-          label={item.label}
-          isSelected={item.selectedFor.includes(view.name)}
-          onClick={() => {
-            props.onNavigate(item.view);
-          }}
+      {...(props.importAction === undefined ? {} : { topContent: props.importAction })}
+      footer={
+        <Button
+          label="Switch profile"
+          variant="ghost"
+          width="100%"
+          onClick={props.onSwitchProfile}
         />
-      ))}
-      {...(props.watchStatus === undefined ? {} : { centerContent: props.watchStatus })}
-      endContent={
-        <HStack gap={2} vAlign="center">
-          {props.importAction}
-          <ProfileMenu profile={profile} onRenamed={props.onRenamed} onDeleted={props.onDeleted} />
-          <Button label="Switch profile" onClick={props.onSwitchProfile} />
-        </HStack>
       }
-    />
+    >
+      <SideNavSection title="Vault" isHeaderHidden>
+        {NAV.map((item) => (
+          <SideNavItem
+            key={item.label}
+            label={item.label}
+            icon={item.icon}
+            isSelected={item.selectedFor.includes(view.name)}
+            onClick={() => {
+              props.onNavigate(item.view);
+            }}
+          />
+        ))}
+      </SideNavSection>
+    </SideNav>
   );
 }

@@ -1,9 +1,10 @@
 // Month or year switch, the period title, and previous and next (spec activity-totals,
 // "Month and year navigation").
 import { Button } from '@astryxdesign/core/Button';
-import { Heading } from '@astryxdesign/core/Heading';
-import { HStack } from '@astryxdesign/core/HStack';
+import { Icon } from '@astryxdesign/core/Icon';
+import { HStack } from '@astryxdesign/core/Layout';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { Text } from '@astryxdesign/core/Text';
 
 import { periodTitle, type PeriodState, type TotalsView } from '../lib/period';
 
@@ -18,24 +19,34 @@ interface PeriodBarProps {
 export function PeriodBar({ state, canNext, onPrevious, onNext, onView }: PeriodBarProps) {
   const unit = state.view === 'year' ? 'year' : 'month';
   return (
-    <HStack hAlign="between" vAlign="center" gap={4} wrap="wrap">
-      <Heading level={3} accessibilityLevel={2}>
-        {periodTitle(state)}
-      </Heading>
+    <HStack gap={3} vAlign="center" wrap="wrap">
+      <SegmentedControl
+        label="Totals period"
+        size="sm"
+        value={state.view}
+        onChange={(value) => {
+          onView(value === 'year' ? 'year' : 'month');
+        }}
+      >
+        <SegmentedControlItem value="month" label="Month" />
+        <SegmentedControlItem value="year" label="Year" />
+      </SegmentedControl>
       <HStack gap={2} vAlign="center">
-        <SegmentedControl
-          label="Totals period"
-          value={state.view}
-          onChange={(value) => {
-            onView(value === 'year' ? 'year' : 'month');
-          }}
-        >
-          <SegmentedControlItem value="month" label="Month" />
-          <SegmentedControlItem value="year" label="Year" />
-        </SegmentedControl>
-        <Button label={`Previous ${unit}`} onClick={onPrevious} />
+        <Button
+          label={`Previous ${unit}`}
+          isIconOnly
+          size="sm"
+          icon={<Icon icon="chevronLeft" size="sm" />}
+          onClick={onPrevious}
+        />
+        <Text weight="semibold" hasTabularNumbers>
+          {periodTitle(state)}
+        </Text>
         <Button
           label={`Next ${unit}`}
+          isIconOnly
+          size="sm"
+          icon={<Icon icon="chevronRight" size="sm" />}
           onClick={onNext}
           isDisabled={!canNext}
           {...(canNext ? {} : { tooltip: `This is the current ${unit}.` })}

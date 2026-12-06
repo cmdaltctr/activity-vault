@@ -18,11 +18,9 @@ export function MonthlyChart({ year, rows }: { year: number; rows: SportMonthlyD
   const mount = useMonthlyChart(stack);
   if (stack.sports.length === 0) return null;
   return (
-    <Card>
+    <Card elevation="low" padding={5}>
       <VStack gap={4}>
-        <Heading level={4} accessibilityLevel={3}>
-          {`Distance per month, ${String(year)}`}
-        </Heading>
+        <Heading level={2}>{`Distance per month, ${String(year)}`}</Heading>
         <div ref={mount} />
       </VStack>
     </Card>

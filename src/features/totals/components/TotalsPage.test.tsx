@@ -184,6 +184,8 @@ describe('table and empty state', () => {
       ['Cycling', '3', '42.0 km', '2:00', '310 m'],
       ['Yoga', '10', '–', '10:00', '–'],
     ]);
+    const badges = [...container.querySelectorAll('tbody tr td:first-child [data-variant]')];
+    expect(badges.map((el) => el.getAttribute('data-variant'))).toEqual(['blue', 'purple']);
     expect(container.textContent).not.toContain('No activities this month');
   });
 

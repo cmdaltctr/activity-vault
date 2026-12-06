@@ -19,6 +19,8 @@ export default defineConfig(
       'src-tauri/target/',
       'src-tauri/gen/',
       'src/ipc/bindings/',
+      'src/themes/*/*.js',
+      'src/themes/*/*.d.ts',
       'coverage/',
       'reports/',
       '.stryker-tmp/',

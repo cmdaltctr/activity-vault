@@ -25,20 +25,56 @@ function Ring(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+function monogramIcon(initial: string) {
+  return function Monogram(props: SVGProps<SVGSVGElement>) {
+    return (
+      <svg viewBox="0 0 24 24" {...props}>
+        <circle cx="12" cy="12" r="12" fill="currentColor" />
+        <text
+          x="12"
+          y="12.5"
+          textAnchor="middle"
+          dominantBaseline="central"
+          fill="var(--color-on-accent)"
+          fontSize="11"
+          fontWeight="600"
+        >
+          {initial}
+        </text>
+      </svg>
+    );
+  };
+}
+
 interface ColourSwatchProps {
   /** A palette key, for example `blue`. */
   colour: string;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
   /** Draws the swatch as a ring, for the chosen colour in a picker. */
   isSelected?: boolean;
+  /** Optional name whose initial is shown inside the swatch. */
+  monogram?: string;
 }
 
-export function ColourSwatch({ colour, size = 'md', isSelected = false }: ColourSwatchProps) {
+export function ColourSwatch({
+  colour,
+  size = 'md',
+  isSelected = false,
+  monogram,
+}: ColourSwatchProps) {
+  const initial = monogram?.trim().charAt(0).toUpperCase() ?? '';
+  const glyph = isSelected ? Ring : initial ? monogramIcon(initial) : Disc;
+  const iconSize = size === 'xl' ? 'lg' : size;
   return (
     <Icon
-      icon={isSelected ? Ring : Disc}
-      size={size}
-      style={{ color: `var(${colourVar(colour)})` }}
+      icon={glyph}
+      size={iconSize}
+      style={{
+        color: `var(${colourVar(colour)})`,
+        ...(size === 'xl'
+          ? { width: 'var(--size-element-lg)', height: 'var(--size-element-lg)' }
+          : {}),
+      }}
     />
   );
 }

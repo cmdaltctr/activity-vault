@@ -23,6 +23,11 @@ interface SummaryItem {
   value: string;
 }
 
+/** One headline metric tile at the top of the activity page. */
+interface HeroItem extends SummaryItem {
+  isAccented?: boolean;
+}
+
 /** True when the activity covered some distance. A yoga session of 0 m has none. */
 export function hasDistance(metres: number | null): boolean {
   return metres !== null && metres > 0;
@@ -79,4 +84,47 @@ export function summaryItems(detail: ActivityDetail): SummaryItem[] {
     { label: 'Calories', value: formatCalories(detail.calories) },
     { label: 'Watch', value: detail.deviceProduct ?? DASH },
   ];
+}
+
+/** Up to four headline metrics for the Apple Fitness hero row. */
+export function heroItems(detail: ActivityDetail): HeroItem[] {
+  if (!hasDistance(detail.distance)) {
+    return [
+      { label: 'Moving time', value: formatDuration(detail.movingTime), isAccented: true },
+      { label: 'Elapsed time', value: formatDuration(detail.elapsedTime) },
+      { label: 'Avg heart rate', value: formatHeartRate(detail.avgHeartRate) },
+      { label: 'Calories', value: formatCalories(detail.calories) },
+    ];
+  }
+  const speed = sport(detail.sport).speed;
+  const primarySpeed =
+    speed === 'swim_pace'
+      ? { label: 'Pace', value: formatSwimPace(detail.avgSpeed) }
+      : speed === 'pace_and_speed'
+        ? { label: 'Pace', value: formatPace(detail.avgSpeed) }
+        : { label: 'Speed', value: formatSpeed(detail.avgSpeed) };
+  return [
+    {
+      label: 'Distance',
+      value: formatSportDistance(detail.sport, detail.distance),
+      isAccented: true,
+    },
+    { label: 'Moving time', value: formatDuration(detail.movingTime) },
+    primarySpeed,
+    { label: 'Avg heart rate', value: formatHeartRate(detail.avgHeartRate) },
+  ];
+}
+
+/** Remaining summary fields shown beneath the hero row without repeating hero metrics. */
+export function detailItems(detail: ActivityDetail): SummaryItem[] {
+  const shown = new Set(heroItems(detail).map((item) => item.label));
+  return summaryItems(detail).filter((item) => !shown.has(item.label));
+}
+
+/** Concise subtitle for the activity header: local date, start time and recording watch. */
+export function activitySubtitle(detail: ActivityDetail): string {
+  const date = formatLocalDate(detail.startTimeUtc, detail.utcOffsetS);
+  const parts = [date, startTime(detail)];
+  if (detail.deviceProduct !== null) parts.push(detail.deviceProduct);
+  return parts.join(' · ');
 }

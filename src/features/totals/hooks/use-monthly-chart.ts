@@ -9,7 +9,7 @@ import { useAppearance } from '../../../shared/lib/use-appearance';
 import { chartData, chartOptions, type MonthlyStack } from '../lib/chart';
 
 /** Chart height in CSS pixels; the width follows the mount element. */
-const HEIGHT = 240;
+const HEIGHT = 260;
 
 /** Returns the ref for the mount element. Nothing is drawn for a stack without sports. */
 export function useMonthlyChart(stack: MonthlyStack) {

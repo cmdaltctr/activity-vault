@@ -1,13 +1,14 @@
 // The profile picker at launch (spec profiles, "Profile picker at launch"). Built from the
-// Astryx `library` template: header, then a grid of tiles. Each tile is a ClickableCard,
-// so Tab moves from tile to tile with a focus ring and Return opens the focused profile
-// (spec appearance, "Tab through the picker").
+// Astryx `library` template: centered welcome stage, then a grid of tiles. Each tile is a
+// ClickableCard, so Tab moves from tile to tile with a focus ring and Return opens the
+// focused profile (spec appearance, "Tab through the picker").
 import { Banner } from '@astryxdesign/core/Banner';
 import { ClickableCard } from '@astryxdesign/core/ClickableCard';
 import { Grid } from '@astryxdesign/core/Grid';
-import { Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout';
+import { Icon } from '@astryxdesign/core/Icon';
+import { Layout, LayoutContent, VStack } from '@astryxdesign/core/Layout';
 import { Heading, Text } from '@astryxdesign/core/Text';
-import { useState } from 'react';
+import { type SVGProps, useState } from 'react';
 
 import type { Profile } from '../../../ipc/bindings/Profile';
 import { createProfile } from '../../../ipc/profiles';
@@ -22,6 +23,15 @@ interface ProfilePickerProps {
   /** A problem to show above the tiles, for example why a profile did not open. */
   notice: string | null;
   onOpen: (profile: Profile) => void;
+}
+
+function AddIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" {...props}>
+      <circle cx="12" cy="12" r="10" strokeOpacity="0.45" />
+      <path d="M12 8v8M8 12h8" strokeLinecap="round" />
+    </svg>
+  );
 }
 
 function watchLine(profile: Profile): string {
@@ -42,15 +52,19 @@ function ProfileTile({
     <ClickableCard
       label={`Open ${profile.name}`}
       isDisabled={isDisabled}
+      elevation="low"
+      padding={6}
       onClick={() => {
         onOpen(profile);
       }}
     >
-      <VStack gap={3}>
-        <ColourSwatch colour={profile.colour} size="lg" />
-        <VStack gap={1}>
-          <Heading level={2}>{profile.name}</Heading>
-          <Text type="supporting" color="secondary">
+      <VStack gap={4} hAlign="center">
+        <ColourSwatch colour={profile.colour} size="xl" monogram={profile.name} />
+        <VStack gap={1} hAlign="center">
+          <Heading level={2} justify="center">
+            {profile.name}
+          </Heading>
+          <Text type="supporting" color="secondary" justify="center">
             {watchLine(profile)}
           </Text>
         </VStack>
@@ -74,21 +88,31 @@ function ProfileGrid({
   return (
     <VStack gap={6}>
       {profiles.length === 0 && (
-        <Text color="secondary">
+        <Text color="secondary" justify="center" display="block">
           A profile keeps one person&apos;s activities and watches apart from everyone else&apos;s.
           Add one for each person who uses this Mac.
         </Text>
       )}
-      <Grid columns={{ minWidth: 240, max: 6 }} gap={4}>
+      <Grid columns={{ minWidth: 220, max: 3 }} gap={4}>
         {profiles.map((profile) => (
           <ProfileTile key={profile.id} profile={profile} isDisabled={isOpening} onOpen={onOpen} />
         ))}
-        <ClickableCard label="Add profile" variant="muted" onClick={onAdd}>
-          <VStack gap={1}>
-            <Heading level={2}>Add profile</Heading>
-            <Text type="supporting" color="secondary">
-              A name and a colour
-            </Text>
+        <ClickableCard label="Add profile" variant="muted" padding={6} onClick={onAdd}>
+          <VStack gap={4} hAlign="center">
+            <Icon
+              icon={AddIcon}
+              size="lg"
+              color="secondary"
+              style={{ width: 'var(--size-element-lg)', height: 'var(--size-element-lg)' }}
+            />
+            <VStack gap={1} hAlign="center">
+              <Heading level={2} justify="center">
+                Add profile
+              </Heading>
+              <Text type="supporting" color="secondary" justify="center">
+                A name and a colour
+              </Text>
+            </VStack>
           </VStack>
         </ClickableCard>
       </Grid>
@@ -102,14 +126,18 @@ export function ProfilePicker({ isOpening, notice, onOpen }: ProfilePickerProps)
 
   return (
     <Layout
-      header={
-        <LayoutHeader hasDivider padding={6}>
-          <Heading level={1}>Choose a profile</Heading>
-        </LayoutHeader>
-      }
+      contentWidth={820}
       content={
-        <LayoutContent role="main" padding={6}>
-          <VStack gap={6}>
+        <LayoutContent padding={8}>
+          <VStack gap={8}>
+            <VStack gap={2} hAlign="center">
+              <Heading level={1} type="display-2" justify="center">
+                Activity Vault
+              </Heading>
+              <Text color="secondary" justify="center">
+                Choose a profile to open your local Garmin activity archive.
+              </Text>
+            </VStack>
             {notice !== null && <Banner status="error" title={notice} />}
             {profiles.isError && <Banner status="error" title={profiles.error.message} />}
             {profiles.isSuccess && (

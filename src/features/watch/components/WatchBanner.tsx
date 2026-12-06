@@ -1,11 +1,11 @@
-// The watch banner in the header (task 5.6, spec activity-import "Detect a plugged-in
-// watch"): "fenix 3 HR: 4 new activities" with Import, "Up to date", or the "Removable
-// Volumes" message. A failed link shows beside the watch, so Import can try again. While an
-// import runs, or its summary shows, the import progress takes its place. Renders nothing
-// when no watch is mounted and no import has run.
+// The watch banner in the app banner slot (task 5.6, spec activity-import "Detect a
+// plugged-in watch"): "fenix 3 HR: 4 new activities" with Import, "Up to date", or the
+// "Removable Volumes" message. A failed link shows beside the watch, so Import can try
+// again. While an import runs, or its summary shows, the import progress takes its place.
+// Renders nothing when no watch is mounted and no import has run.
+import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
-import { HStack } from '@astryxdesign/core/Layout';
-import { Text } from '@astryxdesign/core/Text';
+import { VStack } from '@astryxdesign/core/VStack';
 
 import { ImportProgress } from '../../import/components/ImportProgress';
 import type { ImportRunner } from '../../import/hooks/use-import-runner';
@@ -20,27 +20,37 @@ interface WatchBannerProps {
 
 export function WatchBanner({ runner, watch, link }: WatchBannerProps) {
   if (runner.phase.name !== 'idle') return <ImportProgress runner={runner} />;
-  if (watch.problem !== null) return <Text>{watch.problem}</Text>;
+  if (watch.problem !== null) {
+    return <Banner status="error" container="section" collapsible={false} title={watch.problem} />;
+  }
   if (watch.items.length === 0) return null;
   return (
-    <HStack gap={3} vAlign="center">
+    <VStack gap={0}>
       {watch.items.map((item) => (
-        <HStack key={item.watch.unitId} gap={2} vAlign="center">
-          <Text hasTabularNumbers>{item.text}</Text>
-          {item.canImport && (
-            <Button
-              label="Import"
-              size="sm"
-              variant="primary"
-              {...(item.isOwnedElsewhere
-                ? { tooltip: 'This watch belongs to another profile' }
-                : {})}
-              clickAction={() => watch.importWatch(item.watch, link)}
-            />
-          )}
-        </HStack>
+        <Banner
+          key={item.watch.unitId}
+          status={item.canImport ? 'info' : 'success'}
+          container="section"
+          collapsible={false}
+          title={item.text}
+          {...(watch.linkProblem !== null ? { description: watch.linkProblem } : {})}
+          {...(item.canImport
+            ? {
+                endContent: (
+                  <Button
+                    label="Import"
+                    size="sm"
+                    variant="primary"
+                    {...(item.isOwnedElsewhere
+                      ? { tooltip: 'This watch belongs to another profile' }
+                      : {})}
+                    clickAction={() => watch.importWatch(item.watch, link)}
+                  />
+                ),
+              }
+            : {})}
+        />
       ))}
-      {watch.linkProblem !== null && <Text>{watch.linkProblem}</Text>}
-    </HStack>
+    </VStack>
   );
 }

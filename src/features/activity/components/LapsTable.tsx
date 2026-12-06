@@ -1,5 +1,6 @@
 // The laps table (task 8.5, spec activity-detail "Laps"). Renders nothing when the activity
 // has no laps, so the page shows no laps section. The rules live in `lib/laps.ts`.
+import { Card } from '@astryxdesign/core/Card';
 import { VStack } from '@astryxdesign/core/Layout';
 import { Table, pixel, proportional, type TableColumn } from '@astryxdesign/core/Table';
 import { Heading, Text } from '@astryxdesign/core/Text';
@@ -38,12 +39,14 @@ export function LapsTable({ detail }: LapsTableProps) {
   return (
     <VStack gap={3}>
       <Heading level={2}>Laps</Heading>
-      <Table<LapRow>
-        data={table.rows}
-        columns={columns(table.columns)}
-        idKey="id"
-        density="compact"
-      />
+      <Card padding={0} elevation="low">
+        <Table<LapRow>
+          data={table.rows}
+          columns={columns(table.columns)}
+          idKey="id"
+          density="compact"
+        />
+      </Card>
     </VStack>
   );
 }

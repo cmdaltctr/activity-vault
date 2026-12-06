@@ -1,11 +1,14 @@
 // The activity list page (task 8.1, spec activity-list). Frame from the Astryx `table-page`
-// template: Layout, LayoutContent with padding 0, then a padded VStack.
+// template: Layout with header, then filters and an elevated Table card.
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
-import { Layout, LayoutContent, VStack } from '@astryxdesign/core/Layout';
+import { Icon } from '@astryxdesign/core/Icon';
+import { HStack, Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout';
 import { Spinner } from '@astryxdesign/core/Spinner';
-import { Heading } from '@astryxdesign/core/Text';
+import { Heading, Text } from '@astryxdesign/core/Text';
+import type { SVGProps } from 'react';
 
 import { useActivityList, type ActivityList } from '../hooks/useActivityList';
 import { ActivityFilters } from './ActivityFilters';
@@ -24,6 +27,18 @@ interface ListBodyProps {
   onImport: (() => void) | undefined;
 }
 
+function PulseIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" {...props}>
+      <path d="M3 12h4l2.5-6 5 12 2.5-6H21" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function countLabel(count: number): string {
+  return `${count.toLocaleString('en-GB')} ${count === 1 ? 'activity' : 'activities'}`;
+}
+
 /** The table, or the loading, error or empty state in its place. */
 function ListBody({ list, onOpen, onImport }: ListBodyProps) {
   if (list.error !== null) {
@@ -32,24 +47,36 @@ function ListBody({ list, onOpen, onImport }: ListBodyProps) {
     );
   }
   if (list.rows === undefined) return <Spinner label="Loading activities" />;
-  if (list.rows.length > 0) return <ActivityTable rows={list.rows} onOpen={onOpen} />;
+  if (list.rows.length > 0) {
+    return (
+      <Card padding={0} elevation="low">
+        <ActivityTable rows={list.rows} onOpen={onOpen} />
+      </Card>
+    );
+  }
   if (list.isFiltered) {
     return (
-      <EmptyState
-        title="No matching activities"
-        description="No activity matches the current filters."
-        actions={<Button label="Clear filters" onClick={list.clearFilters} />}
-      />
+      <Card padding={8} elevation="low">
+        <EmptyState
+          icon={<Icon icon="search" size="lg" color="secondary" />}
+          title="No matching activities"
+          description="No activity matches the current filters."
+          actions={<Button label="Clear filters" onClick={list.clearFilters} />}
+        />
+      </Card>
     );
   }
   return (
-    <EmptyState
-      title="No activities yet"
-      description="Import a folder or zip of FIT files. A plugged-in watch is detected automatically."
-      actions={
-        onImport && <Button label="Import folder or zip" variant="primary" onClick={onImport} />
-      }
-    />
+    <Card padding={8} elevation="low">
+      <EmptyState
+        icon={<Icon icon={PulseIcon} size="lg" color="secondary" />}
+        title="No activities yet"
+        description="Import a folder or zip of FIT files. A plugged-in watch is detected automatically."
+        actions={
+          onImport && <Button label="Import folder or zip" variant="primary" onClick={onImport} />
+        }
+      />
+    </Card>
   );
 }
 
@@ -60,10 +87,21 @@ export function ActivitiesPage({ profileId, onOpen, onImport }: ActivitiesPagePr
   return (
     <Layout
       height="fill"
-      content={
-        <LayoutContent role="main" padding={0}>
-          <VStack padding={4} gap={8}>
+      header={
+        <LayoutHeader hasDivider padding={5}>
+          <HStack hAlign="between" vAlign="center" gap={4}>
             <Heading level={1}>Activities</Heading>
+            {list.rows !== undefined && list.rows.length > 0 && (
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                {countLabel(list.rows.length)}
+              </Text>
+            )}
+          </HStack>
+        </LayoutHeader>
+      }
+      content={
+        <LayoutContent padding={6}>
+          <VStack gap={5}>
             {hasFilters && <ActivityFilters list={list} />}
             <ListBody list={list} onOpen={onOpen} onImport={onImport} />
           </VStack>
