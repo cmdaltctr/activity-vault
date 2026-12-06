@@ -28,6 +28,8 @@ export interface WatchImport {
   problem: string | null;
   /** Why linking a watch failed, shown beside the watch items while that watch is mounted. */
   linkProblem: string | null;
+  /** True while the initial watch poll has not settled yet. */
+  isChecking: boolean;
   importWatch: (watch: WatchStatus, link: LinkWatch) => Promise<void>;
   /** Pass to `useWatchMove` as part of its `onLinked`. */
   onLinked: () => void;
@@ -80,6 +82,7 @@ export function useWatchImport(profileId: string, runner: WatchImportRunner): Wa
     items: bannerItems(poll.watches, profileId),
     problem: poll.problem,
     linkProblem: linkProblem?.message ?? null,
+    isChecking: poll.isChecking,
     importWatch,
     onLinked,
   };

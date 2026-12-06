@@ -120,3 +120,13 @@ fn only_one_update_can_be_queued_at_a_time() {
     guard.cancel_update();
     assert!(guard.queue_update());
 }
+
+#[test]
+fn is_idle_reflects_active_work_tokens() {
+    let guard = guard();
+    assert!(guard.is_idle());
+    let work = guard.start_work().unwrap();
+    assert!(!guard.is_idle());
+    drop(work);
+    assert!(guard.is_idle());
+}

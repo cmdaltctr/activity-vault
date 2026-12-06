@@ -34,6 +34,7 @@ function watch(
     items: bannerItems(watches, 'me'),
     problem,
     linkProblem,
+    isChecking: false,
     importWatch: vi.fn(() => Promise.resolve()),
     onLinked: vi.fn(),
   };

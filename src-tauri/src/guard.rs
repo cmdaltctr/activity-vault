@@ -67,6 +67,11 @@ impl UpdateGuard {
         self.lock().update_queued = false;
     }
 
+    /// True when no import, rebuild or watch write holds a token.
+    pub fn is_idle(&self) -> bool {
+        self.lock().running == 0
+    }
+
     /// Blocks until no import or rebuild runs. Call it on a blocking thread.
     pub fn wait_until_idle(&self) {
         let mut state = self.lock();

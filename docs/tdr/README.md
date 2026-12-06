@@ -24,6 +24,7 @@ For decisions about direction (stack, storage, data model, privacy, distribution
 | [005](./005-fitsdk-encoder-and-decoder-quirks.md)           | `@garmin/fitsdk` encoder and decoder quirks                          | Accepted | 2026-12-05 |
 | [006](./006-query-only-does-not-stop-vacuum-into.md)        | `query_only` does not stop `VACUUM INTO`                             | Accepted | 2026-12-06 |
 | [007](./007-fenix-3-hr-newfiles-and-backup-verification.md) | Fenix 3 HR backup timing and `NEWFILES` transfer rules               | Accepted | 2026-12-06 |
+| [008](./008-watch-poll-connecting-and-tcc-restart.md)       | Watch poll Connecting state and macOS TCC restart fallback           | Accepted | 2026-12-06 |
 
 ## How to add a TDR
 

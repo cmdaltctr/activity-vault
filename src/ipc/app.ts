@@ -9,3 +9,8 @@ import { invokeTyped } from './invoke';
 export function appInfo(): Promise<AppInfo> {
   return invokeTyped('app_info');
 }
+
+/** Restarts Activity Vault when no import, rebuild or watch backup is running. */
+export async function restartApp(): Promise<void> {
+  await invokeTyped<null>('restart_app');
+}

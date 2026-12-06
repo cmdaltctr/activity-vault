@@ -148,3 +148,15 @@ test('a slow poll is not overlapped by the next one', async () => {
   await flush(POLL_MS * 10);
   expect(most).toBe(1);
 });
+
+test('isChecking is true while the first poll is in flight and false once settled', async () => {
+  mockIPC(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return [FENIX];
+  });
+  const { poll } = await renderPoll();
+  expect(poll().isChecking).toBe(true);
+  await flush(100);
+  expect(poll().isChecking).toBe(false);
+  expect(poll().watches).toEqual([FENIX]);
+});

@@ -36,6 +36,23 @@ pub fn app_info<R: Runtime>(app: AppHandle<R>) -> Result<AppInfo, CommandError> 
     })
 }
 
+/// Restarts the app when no import, rebuild or watch write is running.
+#[tauri::command]
+pub fn restart_app<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, SharedState>,
+) -> Result<(), CommandError> {
+    if !state.guard.is_idle() {
+        return Err(Error::InvalidInput(
+            "Wait for the running import, rebuild or watch backup to finish before restarting."
+                .into(),
+        )
+        .into());
+    }
+    app.request_restart();
+    Ok(())
+}
+
 /// Checks the release feed. Returns the newer version, or `null` when this is the latest.
 /// The found update is kept for `install_update`.
 #[tauri::command]

@@ -83,6 +83,7 @@ pub fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         rebuild::commit_rebuild,
         rebuild::abort_rebuild,
         updates::app_info,
+        updates::restart_app,
         updates::check_for_update,
         updates::install_update,
         watch_ops::list_watch_snapshots,

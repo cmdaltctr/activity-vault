@@ -38,10 +38,18 @@ interface PageProps {
   profile: Profile;
   mountedWatches: WatchStatus[];
   watchProblem: string | null;
+  isCheckingWatches: boolean;
   onImport: () => void;
 }
 
-function Page({ app, profile, mountedWatches, watchProblem, onImport }: PageProps) {
+function Page({
+  app,
+  profile,
+  mountedWatches,
+  watchProblem,
+  isCheckingWatches,
+  onImport,
+}: PageProps) {
   const { view, navigate } = app;
   switch (view.name) {
     case 'activity':
@@ -69,6 +77,7 @@ function Page({ app, profile, mountedWatches, watchProblem, onImport }: PageProp
               profile={profile}
               mountedWatches={mountedWatches}
               watchProblem={watchProblem}
+              isCheckingWatches={isCheckingWatches}
               onProfileChanged={app.updateProfile}
             />
           }
@@ -132,6 +141,7 @@ export function ProfileShell({ app, profile }: ProfileShellProps) {
         profile={profile}
         mountedWatches={watch.watches}
         watchProblem={watch.problem}
+        isCheckingWatches={watch.isChecking}
         onImport={runner.openChooser}
       />
       <WatchMoveDialog move={watchMove} profileName={profile.name} />

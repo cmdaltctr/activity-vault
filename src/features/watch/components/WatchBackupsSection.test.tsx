@@ -55,6 +55,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -202,4 +203,77 @@ test('shows watchProblem and WatchAccessCard even when profile has no linked wat
   await settle();
 
   expect(sent).toContain('open_watch_access_settings');
+});
+
+test('shows Connecting... while the first watch scan is in flight', async () => {
+  mockIPC((cmd) => {
+    if (cmd === 'list_watch_snapshots') return [];
+    if (cmd === 'list_activities') return [];
+    return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+  });
+
+  const { container } = await render(
+    <WatchBackupsSection
+      profile={PROFILE}
+      mountedWatches={[]}
+      isCheckingWatches
+      onProfileChanged={vi.fn()}
+    />,
+  );
+  await settle();
+
+  expect(container.textContent).toContain('Connecting...');
+  expect(container.textContent).toContain('Checking watch connection...');
+  expect(container.textContent).not.toContain('Not plugged in');
+});
+
+test('Grant access shows polling feedback and offers Restart app after 15 seconds', async () => {
+  vi.useFakeTimers();
+  const sent: string[] = [];
+  mockIPC((cmd) => {
+    sent.push(cmd);
+    return null;
+  });
+
+  const emptyProfile: Profile = { ...PROFILE, watches: [] };
+  const accessWarning = 'Allow "Removable Volumes" for Activity Vault in System Settings.';
+  const { container } = await render(
+    <WatchBackupsSection
+      profile={emptyProfile}
+      mountedWatches={[]}
+      watchProblem={accessWarning}
+      onProfileChanged={vi.fn()}
+    />,
+  );
+
+  const grantBtn = [...container.querySelectorAll('button')].find(
+    (b) => b.textContent === 'Grant access',
+  );
+  act(() => {
+    grantBtn?.click();
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
+  expect(sent).toContain('open_watch_access_settings');
+  expect(container.textContent).toContain('Waiting for macOS access...');
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(15_000);
+  });
+
+  expect(container.textContent).toContain('Restart Activity Vault to apply it.');
+  const restartBtn = [...container.querySelectorAll('button')].find(
+    (b) => b.textContent === 'Restart app',
+  );
+  expect(restartBtn).toBeDefined();
+  act(() => {
+    restartBtn?.click();
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
+  expect(sent).toContain('restart_app');
 });

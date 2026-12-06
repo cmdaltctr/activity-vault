@@ -24,6 +24,7 @@ interface WatchBackupsSectionProps {
   profile: Profile;
   mountedWatches: WatchStatus[];
   watchProblem?: string | null;
+  isCheckingWatches?: boolean;
   onProfileChanged: (profile: Profile) => void;
 }
 
@@ -174,19 +175,49 @@ function WatchSnapshotsList({
   );
 }
 
+function WatchConnectionBadge({
+  isMounted,
+  isChecking,
+}: {
+  isMounted: boolean;
+  isChecking: boolean;
+}) {
+  if (isChecking && !isMounted) {
+    return (
+      <HStack gap={2} vAlign="center">
+        <Spinner label="Connecting..." />
+        <Text type="supporting" color="secondary">
+          Connecting...
+        </Text>
+      </HStack>
+    );
+  }
+  const statusText = isMounted ? 'Connected' : 'Not plugged in';
+  return (
+    <HStack gap={2} vAlign="center">
+      <StatusDot variant={isMounted ? 'success' : 'neutral'} label={statusText} />
+      <Text type="supporting" color="secondary">
+        {statusText}
+      </Text>
+    </HStack>
+  );
+}
+
 function WatchBackupCard({
   profileId,
   watch,
   isMounted,
+  isChecking,
   onProfileChanged,
 }: {
   profileId: string;
   watch: Watch;
   isMounted: boolean;
+  isChecking: boolean;
   onProfileChanged: (profile: Profile) => void;
 }) {
   const card = useWatchBackupCard(profileId, watch.unitId, onProfileChanged);
-  const statusText = isMounted ? 'Connected' : 'Not plugged in';
+  const hintText = isChecking ? 'Checking watch connection...' : 'Plug in your watch';
 
   return (
     <Card variant="muted" padding={4}>
@@ -198,12 +229,7 @@ function WatchBackupCard({
               {`Unit ${String(watch.unitId)}`}
             </Text>
           </VStack>
-          <HStack gap={2} vAlign="center">
-            <StatusDot variant={isMounted ? 'success' : 'neutral'} label={statusText} />
-            <Text type="supporting" color="secondary">
-              {statusText}
-            </Text>
-          </HStack>
+          <WatchConnectionBadge isMounted={isMounted} isChecking={isChecking} />
         </HStack>
         <Switch
           label="Back up when plugged in"
@@ -219,12 +245,12 @@ function WatchBackupCard({
             label={card.taking ? 'Backing up watch...' : 'Back up watch'}
             variant="primary"
             isDisabled={!isMounted || card.taking}
-            {...(isMounted ? {} : { tooltip: 'Plug in your watch' })}
+            {...(isMounted ? {} : { tooltip: hintText })}
             clickAction={card.takeNow}
           />
           {!isMounted && (
             <Text type="supporting" color="secondary">
-              Plug in your watch
+              {hintText}
             </Text>
           )}
         </HStack>
@@ -258,6 +284,7 @@ export function WatchBackupsSection({
   profile,
   mountedWatches,
   watchProblem = null,
+  isCheckingWatches = false,
   onProfileChanged,
 }: WatchBackupsSectionProps) {
   return (
@@ -276,6 +303,7 @@ export function WatchBackupsSection({
               profileId={profile.id}
               watch={watch}
               isMounted={mountedWatches.some((m) => m.unitId === watch.unitId)}
+              isChecking={isCheckingWatches}
               onProfileChanged={onProfileChanged}
             />
           ))}
