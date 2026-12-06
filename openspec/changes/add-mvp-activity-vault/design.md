@@ -65,7 +65,7 @@ Rust  save_activity         -> (serial, time_created) exists -> record hash as d
 - **Zip safety:**
   - Zips, including nested zips, are extracted to `~/Library/Caches/dev.activityvault.desktop/import-<uuid>/` and then treated as a folder.
   - Every entry goes through `ZipFile::enclosed_name()`. Entries that point outside the folder are skipped.
-  - Limits: nesting depth 3, 50,000 entries, 4 GB uncompressed in total. Past a limit, the import stops with a clear error.
+  - Limits: nesting depth 3 (the chosen zip is level 1, so a zip inside a zip inside it is level 3), 50,000 entries, 4 GB uncompressed in total. Past a limit, the import stops with a clear error.
   - The temp folder is deleted at the end. Leftover `import-*` folders are deleted at launch.
 - Files on the watch are only opened for reading.
 
@@ -138,7 +138,7 @@ Rust  save_activity         -> (serial, time_created) exists -> record hash as d
 - The route is a GeoJSON LineString with start, finish and cursor markers. It is drawn with a casing (a darker outline) so it stays visible on both styles. The cursor marker hides where a sample has no position.
 - If the style fails to load, switch to a blank style that has only a background layer, so the route still draws.
 - Keep the OSM attribution.
-- **CSP:** `connect-src` and `img-src` allow `https://tiles.openfreemap.org`. `worker-src` and `child-src` allow `blob:`. `img-src` also allows `blob:` and `data:`. Record the tested CSP in `docs/api/integrations.md`. ADR-005.
+- **CSP:** `connect-src` allows Tauri IPC (`ipc:` and `http://ipc.localhost`). `connect-src` and `img-src` allow `https://tiles.openfreemap.org`. `worker-src` and `child-src` allow `blob:`. `img-src` also allows `blob:` and `data:`. Record the tested CSP in `docs/api/integrations.md`. ADR-005.
 
 ### D9. Charts
 
@@ -182,13 +182,15 @@ Rust  save_activity         -> (serial, time_created) exists -> record hash as d
 - **Connections.** The MCP process opens a new connection for each tool call:
   - `SQLITE_OPEN_READ_WRITE` without `SQLITE_OPEN_CREATE`. A plain read-only open fails on a WAL database when the `-shm` file does not exist, for example after the app closed cleanly (sqlite.org/wal.html).
   - Then `PRAGMA query_only = ON` and `PRAGMA busy_timeout = 5000`.
+  - Then a `PRAGMA user_version` check, before the authorizer goes in (the authorizer denies `PRAGMA`).
   - WAL mode lets it read while the app imports.
 - **Access level.** It lives in `profiles.json` (`agent_access: off | stats | stats_routes`). It is read on every tool call, so a change in the app applies at once.
 - **Authorizer.** Every MCP connection installs an allowlist authorizer (rusqlite feature `hooks`):
-  - It allows `SELECT`, reads of `activities`, `laps`, `devices` and `files`, and plain SQL functions.
-  - It allows reads of `streams` only at `stats_routes`.
+  - It allows `SELECT`, reads of `activities`, `laps` and `devices`, and plain SQL functions. `files` is not allowed: source file names from a Garmin Connect export can hold account names, and agents gain nothing from them (AGENTS.md section 7).
+  - For the SQL tool, it allows reads of `streams` only at `stats_routes`: the stored blob holds positions, and arbitrary SQL could return it.
+  - The series and activity tools may read `streams` at `stats`. They run fixed queries, and Rust drops the positions and route bounds before it replies (spec "Stats only").
   - It denies everything else, including `ATTACH`, `PRAGMA` and writes.
-  - A denied read of `streams` returns "Positions are not shared for this profile."
+  - A denied read of `streams` in the SQL tool returns "Positions are not shared for this profile."
 - **The SQL tool:**
   - It prepares exactly one statement.
   - A progress handler stops it after 2 seconds.
@@ -230,7 +232,7 @@ release.yml  (workflow_dispatch until task 11.2, then push to main)
   - When the user chooses "Update and restart", a Rust guard is set. From then on, new imports, rebuilds and (in change 2) watch writes are refused with "An update is being installed".
   - Running work finishes first. Then the update installs and the app restarts.
 - **Update failures:**
-  - A failed download or signature check shows "Update failed" with a retry and leaves the installed app unchanged.
+  - A failed download shows "Update failed" with a retry. A failed signature check shows "Update could not be verified" and installs nothing. Both leave the installed app unchanged.
   - If the app runs from the disk image or a read-only location (App Translocation), the notice asks the user to move it to Applications first.
 - Updates are ad-hoc signed, like the first install. The updater does not set the quarantine flag, so no new "Open Anyway" step should be needed. This is UNVERIFIED: test it with the second release, task 12.5. macOS may ask again for removable-volume access after an update (D5).
 - **Manual release.** When Actions cannot run, `scripts/release-local.sh <version>` builds on this Mac and uploads with `gh release create`. A project skill, `.agents/skills/release/SKILL.md`, documents both paths and the known failure symptoms.

@@ -1,0 +1,26 @@
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  "entry": ["src/main.tsx"],
+  // Dev and CI scripts run outside the app, so they are support entries.
+  // astryx.config.mjs is read by the Astryx CLI, so nothing imports it.
+  "supportEntry": ["scripts/*.mjs", "astryx.config.mjs"],
+  // Generated ts-rs bindings and synthetic FIT fixtures are not hand-written source.
+  "ignorePatterns": ["src/ipc/bindings/**", "fixtures/**"],
+  "ignoreDependencies": [
+    // The Astryx CLI is run by hand (`astryx build`, `astryx template`), not from a script.
+    "@astryxdesign/cli",
+    // Used from PR 2 (feat/add-mvp-activity-vault). Remove each entry when its task lands.
+    "@tauri-apps/api", // task 4.5: typed src/ipc/ wrappers (today only the test setup imports it)
+    "maplibre-gl", // task 8.3: MapLibre route view
+    "uplot", // task 8.4: uPlot charts
+    "@tanstack/react-query" // tasks 4.5 and 7.x: query hooks over the src/ipc/ wrappers
+  ],
+  "rules": {
+    // AGENTS.md section 8: new duplication fails the audit (the default only warns).
+    "introduced-clone-group": "error"
+  },
+  "ignoreExports": [
+    // Written by the Astryx CLI (`astryx theme`); we do not edit it.
+    { "file": "src/astryx-themes.ts", "exports": ["ThemeSlug"] }
+  ]
+}

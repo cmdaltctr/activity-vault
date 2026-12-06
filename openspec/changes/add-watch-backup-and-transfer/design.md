@@ -28,6 +28,7 @@ See `proposal.md`. Builds on `add-mvp-activity-vault` (profiles, watch detection
   - archived activities (experimental)
 
   Courses and workouts (D3) are separate write kinds. Folder names and the `.fit` extension are matched ignoring case, because newer models use mixed case (`Settings.fit`, `Locations/`).
+
 - **Checks before writing.** The target is always the flat `GARMIN/NEWFILES/`, created if it is missing. The app checks two things: the model in the snapshot matches the live `GarminDevice.xml`, and the snapshot verifies.
 - **One write function.** `write_to_newfiles(volume, batch)` in `vault-core` is the only code allowed to write to a watch. Restore, activity restore, course and workout all go through it, so the safety rules are tested once. It:
   - refuses any name with a path separator, `..` or a sub-folder

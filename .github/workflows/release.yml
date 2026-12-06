@@ -1,0 +1,129 @@
+# Release pipeline (design D12).
+# Job 1 runs semantic-release: it pushes the tag vX.Y.Z only (no commit, no GitHub release).
+# Job 2 builds that tag and tauri-action creates the release with every asset in one step.
+# The first release is v0.1.0 only if the tag v0.0.0 exists on main first.
+# Without it, semantic-release starts at v1.0.0. See .agents/skills/release/SKILL.md.
+name: Release
+
+on:
+  # Manual until the MVP works end to end. Task 11.2 adds:
+  #   push:
+  #     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      new_release_published: ${{ steps.semrel.outputs.new_release_published }}
+      new_release_version: ${{ steps.semrel.outputs.new_release_version }}
+      new_release_notes: ${{ steps.semrel.outputs.new_release_notes }}
+    steps:
+      - name: Check out the code with full history and tags
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Install semantic-release outside the project
+        # Pinned versions in a temporary folder, so package.json gets no release dependencies.
+        run: >-
+          npm install --prefix "$RUNNER_TEMP/semantic-release"
+          --no-save --no-package-lock --no-audit --no-fund
+          semantic-release@26.0.1 conventional-changelog-conventionalcommits@10.4.1
+
+      - name: Run semantic-release (pushes the tag only)
+        id: semrel
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # The JavaScript API returns the next version and notes, which become job outputs.
+        run: |
+          node --input-type=module <<'EOF'
+          import { appendFileSync } from "node:fs";
+          import { randomUUID } from "node:crypto";
+          import { pathToFileURL } from "node:url";
+
+          const entry = `${process.env.RUNNER_TEMP}/semantic-release/node_modules/semantic-release/index.js`;
+          const { default: semanticRelease } = await import(pathToFileURL(entry).href);
+          const result = await semanticRelease();
+          const output = process.env.GITHUB_OUTPUT;
+
+          if (!result || !result.nextRelease) {
+            appendFileSync(output, "new_release_published=false\n");
+            console.log("No release: no feat, fix, perf, refactor or revert commit since the last tag.");
+          } else {
+            const { version, notes } = result.nextRelease;
+            const delimiter = `NOTES_${randomUUID()}`;
+            appendFileSync(
+              output,
+              `new_release_published=true\nnew_release_version=${version}\n` +
+                `new_release_notes<<${delimiter}\n${notes}\n${delimiter}\n`,
+            );
+            console.log(`Tag v${version} pushed.`);
+          }
+          EOF
+
+  build:
+    needs: release
+    if: needs.release.outputs.new_release_published == 'true'
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.release.outputs.new_release_version }}
+    steps:
+      - name: Check out the release tag
+        uses: actions/checkout@v7
+        with:
+          ref: v${{ needs.release.outputs.new_release_version }}
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Cache Rust build output
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: '. -> target'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Set the version (in this checkout only, never committed)
+        run: node scripts/bump-version.mjs "$VERSION"
+
+      - name: Build, sign the updater bundle and create the release
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: v${{ needs.release.outputs.new_release_version }}
+          releaseName: Activity Vault v${{ needs.release.outputs.new_release_version }}
+          releaseBody: ${{ needs.release.outputs.new_release_notes }}
+          releaseDraft: false
+          prerelease: false
+          uploadUpdaterJson: true
+          args: --target aarch64-apple-darwin

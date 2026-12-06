@@ -7,13 +7,13 @@ macOS only (Apple Silicon). Ships as an ad-hoc-signed `.app` for two Macs. No ac
 
 ## 1. Read first
 
-| File | What it holds |
-|---|---|
-| `docs/research.md` | Research, verified versions, real-watch test results |
-| `openspec/changes/*/` | Active plans: proposal, specs, design, tasks |
-| `docs/adr/`, `docs/tdr/` | Decision records (section 9) |
-| `docs/api/` | Every IPC command, MCP tool and external integration (section 6) |
-| `README.md`, `LICENSE` | Public overview and install steps; MIT |
+| File                     | What it holds                                                    |
+| ------------------------ | ---------------------------------------------------------------- |
+| `docs/research.md`       | Research, verified versions, real-watch test results             |
+| `openspec/changes/*/`    | Active plans: proposal, specs, design, tasks                     |
+| `docs/adr/`, `docs/tdr/` | Decision records (section 9)                                     |
+| `docs/api/`              | Every IPC command, MCP tool and external integration (section 6) |
+| `README.md`, `LICENSE`   | Public overview and install steps; MIT                           |
 
 Status (2026-12-05): planning done. Changes `add-mvp-activity-vault` (build first) and `add-watch-backup-and-transfer` (after).
 
@@ -101,6 +101,7 @@ docs/{research.md,api/,adr/,tdr/}
 ## 5. Dos and don'ts
 
 **Do**
+
 - Archive and verify the original file before storing parsed data. One transaction per file.
 - Open MCP connections as section 4 says: `query_only`, allowlist authorizer, and a new connection for each call.
 - Keep capabilities and the CSP minimal: OpenFreeMap tiles and styles, `blob:` workers and images, and IPC. Record the tested CSP in `docs/api/integrations.md`.
@@ -109,10 +110,11 @@ docs/{research.md,api/,adr/,tdr/}
 - Use only synthetic fixtures in tests and docs.
 
 **Don't**
+
 - `unwrap`/`expect` outside tests (clippy denies it).
 - Log GPS positions, file paths, names or serial numbers.
 - Telemetry, crash reporting, remote scripts or fonts.
-- Import `@tauri-apps/*` outside `src/ipc/` (ESLint `no-restricted-imports`).
+- Import `@tauri-apps/*` outside `src/ipc/` (ESLint `no-restricted-imports`). Tests may import `@tauri-apps/api/mocks` only (TDR-003).
 - Hold a lock across `.await`.
 - Send bulk data through events. Use `ipc::Response` or a Channel.
 - Write to stdout in `--mcp` mode (it carries the protocol). Log to stderr.
@@ -124,10 +126,10 @@ docs/{research.md,api/,adr/,tdr/}
 
 Every boundary is listed in one place. Change the doc in the same PR as the code.
 
-| Doc | Lists |
-|---|---|
-| `docs/api/ipc.md` | Each Tauri command: name, input, output, errors, which feature calls it |
-| `docs/api/mcp.md` | Each MCP tool: name, input, output, access level needed |
+| Doc                        | Lists                                                                                                                                                                   |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `docs/api/ipc.md`          | Each Tauri command: name, input, output, errors, which feature calls it                                                                                                 |
+| `docs/api/mcp.md`          | Each MCP tool: name, input, output, access level needed                                                                                                                 |
 | `docs/api/integrations.md` | Each outside system: watch USB layout, FIT SDK, OpenFreeMap, Garmin Connect export, GitHub Releases (updater), MCP clients. For each: version, terms, failure behaviour |
 
 ## 7. Privacy
@@ -146,6 +148,7 @@ Every boundary is listed in one place. Change the doc in the same PR as the code
 Write the test first and see it fail for the right reason. Then implement. (The optional `s-test` skill has the method.)
 
 **Must test** (test-first):
+
 - archive and checksum
 - duplicate rules
 - rebuild from the archive, including duplicate skipping and a failed rebuild keeping the old database
@@ -175,10 +178,10 @@ Write the test first and see it fail for the right reason. Then implement. (The 
 
 Record decisions when they are made, major or minor. Use the template in the folder. If the `s-adr` or `s-tdr` skill is available, load it.
 
-| Record | Folder | For |
-|---|---|---|
-| ADR | `docs/adr/` | Direction: stack, storage, data model, privacy, distribution ("why X over Y") |
-| TDR | `docs/tdr/` | Findings: workarounds, bugs, watch or FIT quirks, build or signing problems |
+| Record | Folder      | For                                                                           |
+| ------ | ----------- | ----------------------------------------------------------------------------- |
+| ADR    | `docs/adr/` | Direction: stack, storage, data model, privacy, distribution ("why X over Y") |
+| TDR    | `docs/tdr/` | Findings: workarounds, bugs, watch or FIT quirks, build or signing problems   |
 
 Write the record in the same PR as the code. Link it from the OpenSpec design or task. Never rewrite an accepted record; supersede it.
 
@@ -193,9 +196,9 @@ Write the record in the same PR as the code. Link it from the OpenSpec design or
 
 ## 11. Watches
 
-| Watch | USB | Notes |
-|---|---|---|
-| Fenix 3 HR | Mass storage, `/Volumes/GARMIN`, 25 MB | Verified 2026-12-05: 72 activities, serial in FIT = `<Id>` in `GarminDevice.xml` |
+| Watch               | USB                                                                                       | Notes                                                                                                                                    |
+| ------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Fenix 3 HR          | Mass storage, `/Volumes/GARMIN`, 25 MB                                                    | Verified 2026-12-05: 72 activities, serial in FIT = `<Id>` in `GarminDevice.xml`                                                         |
 | Fenix 5S (Sapphire) | USB Mode must be Mass Storage (Garmin mode is MTP, unsupported). `/Volumes/GARMIN`, 54 MB | Verified 2026-12-05: 197 activities, same layout as the 3 HR, serial in FIT = `<Id>`. Has pool swims, yoga (0 m) and a lap-less activity |
 
 - The volume is FAT. Copying with `cp -p` prints harmless `chflags` warnings (and exits non-zero).
@@ -207,7 +210,7 @@ Write the record in the same PR as the code. Link it from the OpenSpec design or
 - **Public repo, MIT licence.** Anything committed is public. `npm run check` runs `scripts/check-privacy.mjs` on every tracked file. It looks for home paths, emails, tracked `.fit` or `.db` files, and the private values listed in the git-ignored `.privacy-deny` file (watch serials, names). CI runs the same check without that file.
 - **Release flow:**
   - `release.yml` is manual (`workflow_dispatch`) until the MVP is done (task 11.2). After that it runs on each push to `main`.
-  - Job 1 runs semantic-release. `feat` gives a minor release. `fix`, `perf`, `refactor` and `revert` give a patch (custom `releaseRules`). Other types give no release.
+  - Job 1 runs semantic-release. A breaking change (`!` or a `BREAKING CHANGE` footer) gives a major release. `feat` gives a minor release. `fix`, `perf`, `refactor` and `revert` give a patch (custom `releaseRules`). Other types give no release.
   - semantic-release only pushes the tag. It makes no commit, so branch protection is not in the way.
   - Job 2 checks out the tag and runs `scripts/bump-version.mjs` (`package.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json`).
   - Then `tauri-action@v1` builds on `macos-latest`, creates the GitHub release and uploads `.dmg`, `.app.tar.gz`, `.sig` and `latest.json`.
@@ -225,7 +228,7 @@ Write the record in the same PR as the code. Link it from the OpenSpec design or
 - OpenSpec for non-trivial changes: propose, approve, apply, verify, archive. Prefer `openspec-update-change` over hand edits.
 - Branch `feat/<change-id>` (or `chore/<topic>` for the bootstrap) in this checkout. PR to `main`. CI (`ci.yml`) must pass. Conventional Commits.
 - **Git hooks (lefthook, installed by `npm install`):**
-  - `pre-commit`: Prettier and ESLint `--fix` on staged files, `cargo fmt` on staged `.rs` files, and the privacy check. Fixed files are re-staged.
+  - `pre-commit`: Prettier and ESLint `--fix` on staged files (fixed files are re-staged), a `rustfmt --check` on staged `.rs` files (run `cargo fmt` if it fails), and the privacy check.
   - `commit-msg`: commitlint. A wrong type means a wrong or missing release (section 12).
   - `pre-push`: `npm run check`. Nothing is pushed unless local CI passes.
   - Never bypass a hook (`--no-verify`, `LEFTHOOK=0`). Fix the cause instead.

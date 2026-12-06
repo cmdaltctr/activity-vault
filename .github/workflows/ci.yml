@@ -1,0 +1,50 @@
+# Local CI on GitHub: the same `npm run check` that lefthook runs before every push.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: macos-latest
+    steps:
+      - name: Check out the code with full history
+        uses: actions/checkout@v7
+        with:
+          # fallow audit compares the changed files against main, so it needs the history.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Create a local main branch for fallow audit
+        # A pull request checkout has only origin/main. fallow audit uses the base "main".
+        run: git show-ref --verify --quiet refs/heads/main || git branch main origin/main
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Rust build output
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: '. -> target'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run all checks
+        run: npm run check

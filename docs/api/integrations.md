@@ -1,0 +1,102 @@
+# Integrations (outside systems)
+
+Every system outside this repo that the app reads from, writes to or talks to.
+Update this file in the same PR as the code (`AGENTS.md` section 6).
+"Verified" means checked on 2026-12-05. Unchecked facts are marked UNVERIFIED.
+
+The app makes only two kinds of network call: map tiles and styles (OpenFreeMap) and update checks and downloads (GitHub Releases). Data leaves the Mac only through MCP, opt-in per profile.
+
+| System                                                            | Direction                        | Network           |
+| ----------------------------------------------------------------- | -------------------------------- | ----------------- |
+| [Garmin watch (USB mass storage)](#garmin-watch-usb-mass-storage) | Read only (MVP)                  | No                |
+| [FIT SDK](#fit-sdk)                                               | Library in the UI                | No                |
+| [OpenFreeMap](#openfreemap)                                       | Read                             | Yes               |
+| [Garmin Connect export](#garmin-connect-export)                   | Read a user-chosen folder or zip | No                |
+| [GitHub Releases](#github-releases)                               | Read (app), write (CI)           | Yes               |
+| [MCP clients](#mcp-clients)                                       | Agent reads                      | Through the agent |
+
+## Garmin watch (USB mass storage)
+
+- **Version / models:** Fenix 3 HR and Fenix 5S (Sapphire). Both verified on 2026-12-05.
+- **Mount:** USB mass storage at `/Volumes/GARMIN`. Volume format is FAT.
+  - Fenix 3 HR: 25 MB volume, 72 activity files.
+  - Fenix 5S: 54 MB volume, 197 activity files. Settings > System > USB Mode must be **Mass Storage**. "Garmin" mode is MTP, which is not supported.
+- **Layout used by the app:**
+  - `GARMIN/ACTIVITY/*.FIT`: activity files. Folder and file-name case can vary by model, so names are matched ignoring case.
+  - `GARMIN/GarminDevice.xml`: `<Description>` is the model, `<Id>` is the unit ID. On both watches, `<Id>` equals `file_id.serial_number` in every FIT file.
+  - Fenix 5S also has `WORKOUTS/` with sub-folders. `GARMIN/NEWFILES` is the only write target, and only in change 2.
+- **Detection:** on profile open and every 3 seconds, list `/Volumes` and look for `GARMIN/ACTIVITY` and `GARMIN/GarminDevice.xml` (design D5).
+- **Terms:** none apply. The app reads the owner's own files from the owner's watch.
+- **Failure behaviour:**
+  - macOS denies access (`PermissionDenied`): the banner tells the user to allow "Removable Volumes" for Activity Vault in System Settings > Privacy & Security. This can happen after an update, because the ad-hoc signature changes.
+  - Just after mounting, the watch can still rewrite system files (seen: `EDM/HASH.BIN` on the Fenix 5S). Activity files do not change.
+  - `cp -p` from the volume prints harmless `chflags` warnings. The app copies bytes itself. See [TDR-001](../tdr/001-fat-chflags-warning-on-copy.md).
+  - Watch removed during import: UNVERIFIED. Each file is its own transaction and the archive copy is verified, so a partial import keeps what was saved.
+- **Rules:** the app opens watch files for reading only. It never deletes or renames anything on a watch.
+
+## FIT SDK
+
+- **Version:** `@garmin/fitsdk` 21.223.0 (verified). Runs in the UI, in `src/shared/lib/fit/`. Decision: [ADR-003](../adr/003-garmin-fitsdk-over-fitparser.md).
+- **Licence:** Garmin "Flexible and Interoperable Data Transfer (FIT) Protocol License Agreement" (`LICENSE.txt` in the package). It is not an OSI licence. Read it before any change to how the SDK is shipped.
+- **Data quirks:** positions are semicircles (degrees = value × 180 / 2^31). `date_time` fields are JS `Date` objects. `localTimestamp` is seconds since the FIT epoch (1989-12-31 00:00:00 UTC, Unix 631065600).
+- **Failure behaviour:** a file that fails to decode is recorded in `files` with status `damaged` and is not archived. A file that is not an activity is recorded as `not_activity`. The import goes on with the next file.
+
+## OpenFreeMap
+
+- **Version:** no API version. Styles verified on 2026-12-05:
+  - Light: `https://tiles.openfreemap.org/styles/positron`
+  - Dark: `https://tiles.openfreemap.org/styles/dark`
+  - Both styles load fonts, sprites, vector tiles and Natural Earth raster tiles from `https://tiles.openfreemap.org` only.
+- **Client:** MapLibre GL JS 6.21.0, BSD-3-Clause. Decision: [ADR-005](../adr/005-maplibre-and-openfreemap.md).
+- **Terms:** free, no key, no account, "as-is" with no warranty (OpenFreeMap Terms of Service). Keep the attribution visible: OpenFreeMap, © OpenMapTiles, data from OpenStreetMap.
+- **Data sent:** tile requests for the area being viewed. No activity data.
+- **Failure behaviour:** if the style fails to load (offline, server down), switch to a blank style with only a background layer. The route, markers and charts still work.
+
+### Content Security Policy
+
+Tested in task 2.7 (2026-12-05): set in `src-tauri/tauri.conf.json`, built with `npm run tauri build`, and opened from the `.dmg`.
+
+```
+default-src 'self'; connect-src ipc: http://ipc.localhost https://tiles.openfreemap.org; img-src 'self' blob: data: https://tiles.openfreemap.org; style-src 'self' 'unsafe-inline'; worker-src blob:; child-src blob:
+```
+
+- `ipc:` and `http://ipc.localhost` are needed for Tauri v2 commands (Tauri CSP docs).
+- MapLibre needs `blob:` workers and `blob:`/`data:` images (design D8).
+- No remote scripts or fonts. Fonts are bundled files, covered by `default-src 'self'`. Tauri adds hashes for its own scripts at build time.
+- `style-src 'unsafe-inline'` is needed because Astryx adds `<style>` elements at runtime with no nonce option. See TDR-002.
+- Capabilities: the `main` window has an empty permission list. The UI calls no plugin and no core JavaScript API; folder and zip picking runs in Rust.
+- The updater runs in Rust, so GitHub needs no CSP entry.
+
+## Garmin Connect export
+
+- **Version:** the 2026 export layout is UNVERIFIED (design Open Questions). Check it with a real export when one is available.
+- **What it is:** the bulk "Export your data" zip, or one activity's "Export Original". Both give `.FIT` files. The user picks the folder or zip in a Rust dialog.
+- **Terms:** the user's own data, downloaded by the user. The app makes no call to Garmin Connect. Connect API libraries are not used (`garth` broke after a login change in March 2026).
+- **Failure behaviour:**
+  - Zips (nested too) are extracted to `~/Library/Caches/dev.activityvault.desktop/import-<uuid>/`. Every entry goes through `ZipFile::enclosed_name()`; entries that point outside are skipped.
+  - Limits: nesting depth 3, 50,000 entries, 4 GB uncompressed. Past a limit, the import stops with a clear error.
+  - The temp folder is deleted at the end. Leftover `import-*` folders are deleted at launch.
+
+## GitHub Releases
+
+- **Repo:** `https://github.com/cmdaltctr/activity-vault` (public, MIT).
+- **Updater feed:** `https://github.com/cmdaltctr/activity-vault/releases/latest/download/latest.json`, checked on every launch.
+- **Downloads:** each release holds `.dmg` (first install), `.app.tar.gz` and `.sig` (updater) and `latest.json`. Built for `aarch64-apple-darwin` by `tauri-action@v1`.
+- **Client:** `tauri-plugin-updater` and `tauri-plugin-process` 2.x. The public key is in `tauri.conf.json`. Decision: [ADR-009](../adr/009-github-releases-updater.md).
+- **Terms:** GitHub Actions and Releases are free for public repos on standard runners. App licence: MIT.
+- **Failure behaviour:**
+  - Offline or feed down: the check is silent apart from a log line. The profile picker opens normally.
+  - Download stops: "Update failed" with "Try again". The installed version keeps working.
+  - Signature does not match: "Update could not be verified" (spec `app-updates`). The update is not installed.
+  - App runs from the disk image or another read-only location: the app asks the user to move it to Applications first.
+  - Bad release: delete `latest.json` from it so clients stop updating, then fix forward.
+
+## MCP clients
+
+- **Clients:** Claude Code (`claude mcp add`) and Claude Desktop (JSON config entry). Both start the app binary with `--mcp` over stdio. Tools: [mcp.md](./mcp.md).
+- **Version:** `rmcp` 3.12.1 (official Rust MCP SDK, Apache-2.0, verified). Decision: [ADR-008](../adr/008-stdio-mcp-mode.md).
+- **Terms and privacy:** whatever a tool returns is sent to the agent's model provider, under that provider's terms. Access is `off` by default per profile. Positions need the separate `stats_routes` level. The settings page shows this note next to the level selector.
+- **Failure behaviour:**
+  - Profile `off`: "profile not available".
+  - Schema mismatch: "Open Activity Vault and rebuild this profile's database".
+  - Gatekeeper or the ad-hoc signature may block a client from starting the installed app. UNVERIFIED: test `--mcp` from the installed `.dmg` build.

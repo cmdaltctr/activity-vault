@@ -1,0 +1,24 @@
+[package]
+name = "activity-vault"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Keeps every Garmin activity safe in one place and shows it clearly"
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+rmcp = { version = "3.12", default-features = false, features = ["server", "macros", "transport-io"] }
+serde = { version = "1", features = ["derive"] }
+# tauri::generate_context! emits serde_json calls for the `plugins` config block (updater pubkey).
+serde_json = "1"
+tauri = { version = "2.13", features = [] }
+tauri-plugin-dialog = "2.9"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-std"] }
+vault-core = { path = "../crates/vault-core" }
+
+[lints]
+workspace = true
