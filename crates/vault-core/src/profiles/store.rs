@@ -22,7 +22,7 @@ struct VersionOnly {
 /// [`crate::Error::Json`] when the file is damaged (it is never replaced silently);
 /// [`crate::Error::InvalidInput`] when a newer app wrote it; [`crate::Error::Io`] when
 /// it cannot be read.
-pub(super) fn load(path: &Path) -> Result<Vec<Profile>> {
+pub(crate) fn load(path: &Path) -> Result<Vec<Profile>> {
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
         Err(err) if err.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
@@ -45,7 +45,7 @@ pub(super) fn load(path: &Path) -> Result<Vec<Profile>> {
 ///
 /// # Errors
 /// [`crate::Error::Io`] when a write, sync or rename fails. The old file is then unchanged.
-pub(super) fn save(path: &Path, profiles: &[Profile]) -> Result<()> {
+pub(crate) fn save(path: &Path, profiles: &[Profile]) -> Result<()> {
     let file = ProfilesFile {
         version: FORMAT_VERSION,
         profiles: profiles.to_vec(),

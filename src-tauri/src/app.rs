@@ -8,7 +8,7 @@ use tauri_plugin_dialog::DialogExt;
 use vault_core::import::scan::clean_leftover_imports;
 use vault_core::paths::VaultPaths;
 
-use crate::commands::{import, profiles, queries, rebuild, updates, watch, watch_ops};
+use crate::commands::{icloud, import, profiles, queries, rebuild, updates, watch, watch_ops};
 use crate::state::{AppState, PickKind};
 
 pub fn run() -> tauri::Result<()> {
@@ -26,6 +26,8 @@ pub fn run() -> tauri::Result<()> {
             let mut state = AppState::new(paths);
             let handle = app.handle().clone();
             state.picker = Box::new(move |kind| pick(&handle, kind));
+            let save_handle = app.handle().clone();
+            state.save_picker = Box::new(move |name| pick_save(&save_handle, name));
             app.manage(Arc::new(state));
             Ok(())
         })
@@ -46,6 +48,16 @@ fn pick(app: &AppHandle, kind: PickKind) -> Option<PathBuf> {
             .blocking_pick_file(),
     };
     chosen.and_then(|path| path.into_path().ok())
+}
+
+fn pick_save(app: &AppHandle, default_name: &str) -> Option<PathBuf> {
+    app.dialog()
+        .file()
+        .set_title("Save watch backup")
+        .set_file_name(default_name)
+        .add_filter("Zip archive", &["zip"])
+        .blocking_save_file()
+        .and_then(|path| path.into_path().ok())
 }
 
 /// Registers every command the UI calls. The IPC tests build the same list on Tauri's
@@ -89,11 +101,15 @@ pub fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         watch_ops::list_watch_snapshots,
         watch_ops::take_watch_snapshot,
         watch_ops::verify_watch_snapshot,
+        watch_ops::export_watch_snapshot,
         watch_ops::set_watch_auto_backup,
         watch_ops::plan_watch_restore,
         watch_ops::restore_watch_snapshot,
         watch_ops::restore_watch_activities,
         watch_ops::send_course_to_watch,
         watch_ops::send_workout_to_watch,
+        icloud::icloud_sync_status,
+        icloud::sync_icloud_backup,
+        icloud::open_icloud_backup_folder,
     ])
 }

@@ -39,6 +39,13 @@ Starts after `add-mvp-activity-vault` is merged. Follow `AGENTS.md`. Every watch
 - [ ] 6.1 Fenix 5S (layout checked 2026-12-05): snapshot and verify on the second Mac, restore one setting, send one course; record any differences in a TDR
 - [x] 6.2 Run `npm run check` and `openspec validate add-watch-backup-and-transfer --strict`; verify both pass
 
+## 7. Snapshot export and iCloud Drive sync
+
+- [x] 7.1 Write ADR-012 ("Opt-in iCloud Drive sync for immutable archives and watch backups"), update `AGENTS.md` Principle 3 and `docs/api/integrations.md`, and add TDR-008 for watch poll connecting/restart handling
+- [x] 7.2 Test-first: `export_snapshot_zip` in `vault-core` plus `export_watch_snapshot` save dialog command, `src/ipc/watch-ops.ts`, `docs/api/ipc.md`, and Download button in `WatchBackupsSection`; verify `cargo test` and Vitest
+- [x] 7.3 Test-first: `VaultPaths::icloud_drive_dir`/`icloud_vault_dir`, `vault-core::icloud` two-way merge and SHA-256 verification (never copying `activities.db`), plus `icloud_sync_status`, `sync_icloud_backup` (applying custom folder icon and `UpdateGuard`), and `open_icloud_backup_folder` commands; verify `cargo test` and mutation check
+- [x] 7.4 Add `src/ipc/icloud.ts`, Settings > iCloud Drive backup UI (`IcloudSyncSection.tsx`), Vitest tests, and re-run `npm run check`, `npx astryx doctor`, and `openspec validate add-watch-backup-and-transfer --strict`
+
 ## Workflow follow-up
 
 - PR to `main`, CI, review, then archive the change.

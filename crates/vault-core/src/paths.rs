@@ -117,6 +117,21 @@ impl VaultPaths {
         self.watch_backups_dir(id).join(unit_id.to_string())
     }
 
+    /// `~/Library/Mobile Documents/com~apple~CloudDocs`: user's iCloud Drive root on macOS.
+    #[must_use]
+    pub fn icloud_drive_dir(&self) -> PathBuf {
+        self.home
+            .join("Library")
+            .join("Mobile Documents")
+            .join("com~apple~CloudDocs")
+    }
+
+    /// `~/Library/Mobile Documents/com~apple~CloudDocs/Activity Vault`: opt-in sync folder.
+    #[must_use]
+    pub fn icloud_vault_dir(&self) -> PathBuf {
+        self.icloud_drive_dir().join("Activity Vault")
+    }
+
     /// The home folder these paths are under.
     #[must_use]
     pub fn home(&self) -> &Path {
@@ -169,6 +184,16 @@ mod tests {
         assert_eq!(
             paths().archive_dir(id),
             PathBuf::from(format!("{data}/profiles/{ID}/archive"))
+        );
+        assert_eq!(
+            paths().icloud_drive_dir(),
+            PathBuf::from("/vault-test-home/Library/Mobile Documents/com~apple~CloudDocs")
+        );
+        assert_eq!(
+            paths().icloud_vault_dir(),
+            PathBuf::from(
+                "/vault-test-home/Library/Mobile Documents/com~apple~CloudDocs/Activity Vault"
+            )
         );
     }
 

@@ -5,6 +5,7 @@
 //! keys into the snake_case Rust arguments (`unitId` -> `unit_id`). The full list is in
 //! `docs/api/ipc.md`.
 
+pub mod icloud;
 pub mod import;
 pub mod profiles;
 pub mod queries;

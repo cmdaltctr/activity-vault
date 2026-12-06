@@ -3,10 +3,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import type { Profile } from '../../../ipc/bindings/Profile';
+import type { SnapshotExportOutcome } from '../../../ipc/bindings/SnapshotExportOutcome';
 import type { SnapshotSummary } from '../../../ipc/bindings/SnapshotSummary';
 import type { SnapshotVerification } from '../../../ipc/bindings/SnapshotVerification';
 import { IpcError } from '../../../ipc/invoke';
 import {
+  exportWatchSnapshot,
   listWatchSnapshots,
   setWatchAutoBackup,
   takeWatchSnapshot,
@@ -22,7 +24,9 @@ export function useWatchBackupCard(
   const [taking, setTaking] = useState(false);
   const [toggling, setToggling] = useState(false);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [verification, setVerification] = useState<SnapshotVerification | null>(null);
+  const [exported, setExported] = useState<SnapshotExportOutcome | null>(null);
   const [restoreTarget, setRestoreTarget] = useState<SnapshotSummary | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -70,14 +74,32 @@ export function useWatchBackupCard(
     }
   }
 
+  async function download(snapshotId: string) {
+    setProblem(null);
+    setDownloadingId(snapshotId);
+    try {
+      const outcome = await exportWatchSnapshot(unitId, snapshotId);
+      if (outcome !== null) setExported(outcome);
+    } catch (err: unknown) {
+      setProblem(err instanceof IpcError ? err.message : 'Could not save snapshot zip.');
+    } finally {
+      setDownloadingId(null);
+    }
+  }
+
   return {
     snapshots,
     taking,
     toggling,
     verifyingId,
+    downloadingId,
     verification,
     dismissVerification: () => {
       setVerification(null);
+    },
+    exported,
+    dismissExported: () => {
+      setExported(null);
     },
     restoreTarget,
     setRestoreTarget,
@@ -85,5 +107,6 @@ export function useWatchBackupCard(
     toggleAutoBackup,
     takeNow,
     verify,
+    download,
   };
 }

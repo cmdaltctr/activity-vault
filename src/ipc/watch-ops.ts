@@ -7,6 +7,7 @@ import type { Profile } from './bindings/Profile';
 import type { RestoreGroup } from './bindings/RestoreGroup';
 import type { RestoreOutcome } from './bindings/RestoreOutcome';
 import type { RestorePlan } from './bindings/RestorePlan';
+import type { SnapshotExportOutcome } from './bindings/SnapshotExportOutcome';
 import type { SnapshotSummary } from './bindings/SnapshotSummary';
 import type { SnapshotVerification } from './bindings/SnapshotVerification';
 import type { WriteOutcome } from './bindings/WriteOutcome';
@@ -28,6 +29,14 @@ export function verifyWatchSnapshot(
   snapshotId: string,
 ): Promise<SnapshotVerification> {
   return invokeTyped('verify_watch_snapshot', { unitId, snapshotId });
+}
+
+/** Opens a save dialog and exports `snapshotId` as a `.zip` file (`null` when cancelled). */
+export function exportWatchSnapshot(
+  unitId: number,
+  snapshotId: string,
+): Promise<SnapshotExportOutcome | null> {
+  return invokeTyped('export_watch_snapshot', { unitId, snapshotId });
 }
 
 /** Enables or disables automatic daily snapshots on watch mount. */

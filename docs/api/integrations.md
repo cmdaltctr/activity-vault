@@ -4,16 +4,17 @@ Every system outside this repo that the app reads from, writes to or talks to.
 Update this file in the same PR as the code (`AGENTS.md` section 6).
 "Verified" means checked on 2026-12-05. Unchecked facts are marked UNVERIFIED.
 
-The app makes only two kinds of network call: map tiles and styles (OpenFreeMap) and update checks and downloads (GitHub Releases). Data leaves the Mac only through MCP, opt-in per profile.
+The app makes only two kinds of network call: map tiles and styles (OpenFreeMap) and update checks and downloads (GitHub Releases). Data leaves the Mac only through opt-in MCP agent access per profile or opt-in iCloud Drive sync (ADR-012).
 
-| System                                                            | Direction                        | Network           |
-| ----------------------------------------------------------------- | -------------------------------- | ----------------- |
-| [Garmin watch (USB mass storage)](#garmin-watch-usb-mass-storage) | Read and write (`NEWFILES` only) | No                |
-| [FIT SDK](#fit-sdk)                                               | Library in the UI                | No                |
-| [OpenFreeMap](#openfreemap)                                       | Read                             | Yes               |
-| [Garmin Connect export](#garmin-connect-export)                   | Read a user-chosen folder or zip | No                |
-| [GitHub Releases](#github-releases)                               | Read (app), write (CI)           | Yes               |
-| [MCP clients](#mcp-clients)                                       | Agent reads                      | Through the agent |
+| System                                                            | Direction                         | Network           |
+| ----------------------------------------------------------------- | --------------------------------- | ----------------- |
+| [Garmin watch (USB mass storage)](#garmin-watch-usb-mass-storage) | Read and write (`NEWFILES` only)  | No                |
+| [FIT SDK](#fit-sdk)                                               | Library in the UI                 | No                |
+| [OpenFreeMap](#openfreemap)                                       | Read                              | Yes               |
+| [Garmin Connect export](#garmin-connect-export)                   | Read a user-chosen folder or zip  | No                |
+| [GitHub Releases](#github-releases)                               | Read (app), write (CI)            | Yes               |
+| [iCloud Drive (opt-in sync)](#icloud-drive-opt-in-sync)           | Read and write (`Activity Vault`) | Managed by macOS  |
+| [MCP clients](#mcp-clients)                                       | Agent reads                       | Through the agent |
 
 ## Garmin watch (USB mass storage)
 
@@ -105,3 +106,10 @@ default-src 'self'; connect-src ipc: http://ipc.localhost https://tiles.openfree
   - Profile `off`: "profile not available".
   - Schema mismatch: "Open Activity Vault and rebuild this profile's database".
   - Gatekeeper or the ad-hoc signature may block a client from starting the installed app. UNVERIFIED: test `--mcp` from the installed `.dmg` build.
+
+## iCloud Drive (opt-in sync)
+
+- **Folder:** `~/Library/Mobile Documents/com~apple~CloudDocs/Activity Vault/`, branded with `icon.icns` via macOS `NSWorkspace`.
+- **Synced items:** `profiles.json` (newly pulled profiles keep `agentAccess: "off"`), SHA-256 archive `.fit` files, and verified watch snapshots (`ADR-012`). Live SQLite databases (`activities.db`, `-wal`, `-shm`) are never synced.
+- **Terms:** subject to the user's Apple iCloud Drive account and storage limits. The app performs local file I/O; macOS handles cloud transfer.
+- **Failure behaviour:** if iCloud Drive is unavailable or signed out, sync fails with `not_found` and leaves local files untouched. Corrupt remote files fail SHA-256 checks without overwriting local data; cloud-only `.icloud` placeholder files are skipped cleanly.

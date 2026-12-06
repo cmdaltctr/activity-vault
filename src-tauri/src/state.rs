@@ -57,6 +57,9 @@ pub enum PickKind {
 /// cancels. The app passes one that calls `tauri-plugin-dialog`; tests pass a fake.
 pub type Picker = Box<dyn Fn(PickKind) -> Option<PathBuf> + Send + Sync>;
 
+/// Shows the native save dialog with a suggested file name and returns the destination path.
+pub type SavePicker = Box<dyn Fn(&str) -> Option<PathBuf> + Send + Sync>;
+
 /// A running import. Dropping it deletes the zip extraction folder and ends the work.
 struct ImportJob {
     session: ImportSession,
@@ -98,6 +101,8 @@ pub struct AppState {
     pub bin: fn(&Path) -> vault_core::Result<()>,
     /// Shows the import dialog. The default cancels at once; the app sets the real dialog.
     pub picker: Picker,
+    /// Shows a save dialog for exporting backups. The default cancels; the app sets the real dialog.
+    pub save_picker: SavePicker,
     /// Where watches mount: `/Volumes`. Tests set a temporary folder.
     pub volumes_root: PathBuf,
     /// Refuses new imports, rebuilds and watch writes once an update is queued (design D12).
@@ -125,6 +130,7 @@ impl AppState {
             store,
             bin: move_to_bin,
             picker: Box::new(|_| None),
+            save_picker: Box::new(|_| None),
             volumes_root: PathBuf::from("/Volumes"),
             guard: Arc::default(),
             watch_queue: Arc::default(),
@@ -133,6 +139,11 @@ impl AppState {
             hash_cache: Mutex::default(),
             pending_update: Mutex::default(),
         }
+    }
+
+    /// Resolves local and iCloud folders under the configured home directory.
+    pub fn paths(&self) -> &VaultPaths {
+        &self.paths
     }
 
     /// Opens profile `id` and makes it the open profile. Any other open profile is

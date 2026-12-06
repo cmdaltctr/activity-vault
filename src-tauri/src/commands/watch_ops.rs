@@ -2,6 +2,7 @@
 
 use tauri::State;
 use vault_core::profiles::Profile;
+use vault_core::watch::export::SnapshotExportOutcome;
 use vault_core::watch::restore::{
     ActivityRestoreOutcome, RestoreGroup, RestoreOutcome, RestorePlan,
 };
@@ -36,6 +37,18 @@ pub async fn verify_watch_snapshot(
 ) -> Result<SnapshotVerification, CommandError> {
     blocking(&state, move |s| {
         s.verify_watch_snapshot(unit_id, &snapshot_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn export_watch_snapshot(
+    state: State<'_, SharedState>,
+    unit_id: u32,
+    snapshot_id: String,
+) -> Result<Option<SnapshotExportOutcome>, CommandError> {
+    blocking(&state, move |s| {
+        s.export_watch_snapshot(unit_id, &snapshot_id)
     })
     .await
 }

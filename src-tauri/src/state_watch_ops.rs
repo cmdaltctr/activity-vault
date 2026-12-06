@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use vault_core::profiles::Profile;
+use vault_core::watch::export::{SnapshotExportOutcome, export_snapshot_zip};
 use vault_core::watch::restore::{
     ActivityRestoreOutcome, RestoreGroup, RestoreOutcome, RestorePlan, execute_restore,
     plan_restore, restore_activities_to_watch,
@@ -35,6 +36,26 @@ impl AppState {
         let watch = self.mounted_watch(unit_id)?;
         let dir = self.paths.watch_unit_backups_dir(profile_id, unit_id);
         Ok(take_snapshot(&watch.volume, &dir, Duration::ZERO)?)
+    }
+
+    /// Saves a watch snapshot as a `.zip` file chosen through the native save dialog.
+    pub fn export_watch_snapshot(
+        &self,
+        unit_id: u32,
+        snapshot_id: &str,
+    ) -> Result<Option<SnapshotExportOutcome>, CommandError> {
+        let profile_id = self.open_profile_id()?;
+        let snap_dir = self.snapshot_dir(profile_id, unit_id, snapshot_id)?;
+        if !snap_dir.is_dir() || !snap_dir.join("snapshot.json").is_file() {
+            return Err(
+                Error::NotFound("Selected watch snapshot could not be found.".into()).into(),
+            );
+        }
+        let suggested = format!("watch-{unit_id}-{snapshot_id}.zip");
+        let Some(dest_zip) = (self.save_picker)(&suggested) else {
+            return Ok(None);
+        };
+        Ok(Some(export_snapshot_zip(&snap_dir, &dest_zip)?))
     }
 
     /// Re-verifies every file of `snapshot_id` for `unit_id` against `SHA256SUMS`.

@@ -14,6 +14,7 @@ import { WatchMoveDialog } from '../features/profiles/components/WatchMoveDialog
 import { useWatchMove } from '../features/profiles/hooks/use-watch-move';
 import { AgentAccessSection } from '../features/settings/components/AgentAccessSection';
 import { AppearanceSection } from '../features/settings/components/AppearanceSection';
+import { IcloudSyncSection } from '../features/settings/components/IcloudSyncSection';
 import { RebuildSection } from '../features/settings/components/RebuildSection';
 import { SettingsPage } from '../features/settings/components/SettingsPage';
 import { TotalsPage } from '../features/totals/components/TotalsPage';
@@ -81,6 +82,7 @@ function Page({
               onProfileChanged={app.updateProfile}
             />
           }
+          icloudSync={<IcloudSyncSection profileId={profile.id} />}
           updates={<UpdatesSection />}
           rebuild={
             <RebuildSection

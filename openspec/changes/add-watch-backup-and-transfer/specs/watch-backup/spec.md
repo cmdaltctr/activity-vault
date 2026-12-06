@@ -83,3 +83,26 @@ The user SHALL be able to copy selected archived activities back to the watch th
 
 - **WHEN** the user restores an activity whose file is still in `GARMIN/ACTIVITY`
 - **THEN** that activity is skipped and reported as "already on watch"
+
+### Requirement: Download a watch snapshot
+
+The user SHALL be able to export any saved watch snapshot as a `.zip` archive through a native save dialog. The exported `.zip` SHALL hold the snapshot's `GARMIN/` tree, `SHA256SUMS`, and `snapshot.json`, written atomically.
+
+#### Scenario: Export snapshot zip
+
+- **WHEN** the user chooses "Download" on a snapshot and picks a save location
+- **THEN** a `.zip` archive is written with the complete snapshot tree and manifests
+
+### Requirement: Sync backups and archives with iCloud Drive
+
+The user SHALL be able to sync `profiles.json`, SHA-256 activity archives, and verified watch snapshots with `~/Library/Mobile Documents/com~apple~CloudDocs/Activity Vault/` using an Activity Vault folder icon. Live SQLite databases SHALL NOT be synced; profiles pulling new archives SHALL prompt for database rebuild.
+
+#### Scenario: Two-way sync and rebuild prompt
+
+- **WHEN** the user triggers "Sync with iCloud" on a Mac while iCloud Drive is available and no update is queued
+- **THEN** missing archives, verified snapshots, and profiles sync both ways without touching `activities.db`, pulled profiles default to `agentAccess: "off"`, and any profile receiving new archives prompts for Rebuild database
+
+#### Scenario: iCloud Drive unavailable
+
+- **WHEN** iCloud Drive is not signed in or its Drive folder does not exist on the Mac
+- **THEN** sync refuses cleanly without modifying local profiles or backups

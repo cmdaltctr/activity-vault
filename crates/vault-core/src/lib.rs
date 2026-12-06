@@ -12,6 +12,7 @@ pub mod archive;
 pub mod db;
 pub mod domain;
 pub mod error;
+pub mod icloud;
 pub mod import;
 pub mod paths;
 pub mod profiles;

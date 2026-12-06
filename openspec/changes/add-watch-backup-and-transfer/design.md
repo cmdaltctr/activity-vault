@@ -61,6 +61,19 @@ The `@garmin/fitsdk` Encoder lives in the UI, the same as the decoder (MVP ADR-0
 - It does not wait for an import, because the user may never click "Import".
 - Snapshots and imports share one watch job queue, so they never read the same volume at the same time. A manual import waits for a running snapshot, and the other way round.
 
+### D5. Snapshot zip export
+
+Clicking "Download" on a snapshot asks the user where to save via `tauri-plugin-dialog` (`blocking_save_file`) in Rust, so the UI never supplies a filesystem path. `vault-core::watch::export_snapshot_zip` writes all files under `GARMIN/`, `SHA256SUMS`, and `snapshot.json` into a sibling `.tmp` zip using deflate compression, calls `sync_all()`, and atomically renames it into place.
+
+### D6. Opt-in iCloud Drive backup and sync (ADR-012)
+
+Settings exposes an explicit "iCloud Drive backup" card targeting `~/Library/Mobile Documents/com~apple~CloudDocs/Activity Vault/`.
+
+- **What syncs:** `profiles.json` (unioned by profile UUID and watch unit ID, forcing `agentAccess: "off"` on newly pulled profiles), immutable `<sha256>.fit` files in `archive/` (SHA-256 verified before writing atomically), and completed `watch-backups/<unit_id>/<snapshot_id>/` snapshots (verified against `SHA256SUMS`).
+- **What never syncs:** `activities.db`, `-wal`, and `-shm`. Profiles that receive new archive files trigger a prompt to click Rebuild database locally.
+- **Finder icon:** On macOS, after sync ensures `Activity Vault/` exists in iCloud Drive, `src-tauri` applies the bundled `icon.icns` onto the folder via `NSWorkspace` as best effort.
+- **Guard:** Sync holds an `UpdateGuard` `Work` token so updates wait and queued updates refuse with `update_pending`.
+
 ## Risks / Trade-offs
 
 - [Restored sport profiles may come back corrupted (forum reports)] → Restore groups are separate. Sports is unticked by default, with a warning.

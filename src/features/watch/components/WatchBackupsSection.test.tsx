@@ -277,3 +277,37 @@ test('Grant access shows polling feedback and offers Restart app after 15 second
 
   expect(sent).toContain('restart_app');
 });
+
+test('Download exports a snapshot zip and shows the saved banner', async () => {
+  const sent: [string, unknown][] = [];
+  mockIPC((cmd, args) => {
+    sent.push([cmd, args]);
+    if (cmd === 'list_watch_snapshots') return [SNAPSHOT];
+    if (cmd === 'list_activities') return [];
+    if (cmd === 'export_watch_snapshot') {
+      return { fileName: 'watch-backup.zip', fileCount: 12, totalBytes: 4096 };
+    }
+    return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+  });
+
+  const { container } = await render(
+    <WatchBackupsSection profile={PROFILE} mountedWatches={[]} onProfileChanged={vi.fn()} />,
+  );
+  await settle();
+
+  const downloadBtn = [...container.querySelectorAll('button')].find(
+    (b) => b.textContent === 'Download',
+  );
+  expect(downloadBtn).toBeDefined();
+  act(() => {
+    downloadBtn?.click();
+  });
+  await settle();
+
+  expect(sent).toContainEqual([
+    'export_watch_snapshot',
+    { unitId: 3_900_000_001, snapshotId: SNAPSHOT.id },
+  ]);
+  expect(container.textContent).toContain('Saved watch-backup.zip');
+  expect(container.textContent).toContain('12 files');
+});

@@ -10,6 +10,7 @@ import { Heading, Text } from '@astryxdesign/core/Text';
 import type { UseQueryResult } from '@tanstack/react-query';
 
 import type { Profile } from '../../../ipc/bindings/Profile';
+import type { SnapshotExportOutcome } from '../../../ipc/bindings/SnapshotExportOutcome';
 import type { SnapshotSummary } from '../../../ipc/bindings/SnapshotSummary';
 import type { SnapshotVerification } from '../../../ipc/bindings/SnapshotVerification';
 import type { Watch } from '../../../ipc/bindings/Watch';
@@ -58,26 +59,82 @@ function VerificationBanner({
   );
 }
 
-function SnapshotRow({
-  snap,
-  isMounted,
-  verifyingId,
-  onVerify,
-  onRestore,
+function ExportBanner({
+  exported,
+  onDismiss,
 }: {
+  exported: SnapshotExportOutcome | null;
+  onDismiss: () => void;
+}) {
+  if (exported === null) return null;
+  return (
+    <Banner
+      status="success"
+      collapsible={false}
+      isDismissable
+      onDismiss={onDismiss}
+      title={`Saved ${exported.fileName}`}
+      description={`${String(exported.fileCount)} files · ${formatBytes(exported.totalBytes)}`}
+    />
+  );
+}
+
+interface SnapshotRowProps {
   snap: SnapshotSummary;
   isMounted: boolean;
   verifyingId: string | null;
+  downloadingId: string | null;
   onVerify: (snapshotId: string) => Promise<void>;
+  onDownload: (snapshotId: string) => Promise<void>;
   onRestore: (snap: SnapshotSummary) => void;
-}) {
+}
+
+function SnapshotRowActions({
+  snap,
+  isMounted,
+  verifyingId,
+  downloadingId,
+  onVerify,
+  onDownload,
+  onRestore,
+}: SnapshotRowProps) {
   const isVerified = snap.status === 'verified';
-  const firmwareText = snap.firmware === null ? '' : ` · fw ${snap.firmware}`;
   const restoreTooltip = !isMounted
     ? { tooltip: 'Plug in your watch' }
     : isVerified
       ? {}
       : { tooltip: 'Damaged snapshots cannot be restored' };
+  return (
+    <HStack gap={2} wrap="wrap">
+      <Button
+        label={downloadingId === snap.id ? 'Saving...' : 'Download'}
+        size="sm"
+        isDisabled={downloadingId !== null}
+        clickAction={() => onDownload(snap.id)}
+      />
+      <Button
+        label={verifyingId === snap.id ? 'Verifying...' : 'Verify'}
+        size="sm"
+        isDisabled={verifyingId !== null}
+        clickAction={() => onVerify(snap.id)}
+      />
+      <Button
+        label="Restore"
+        size="sm"
+        isDisabled={!isMounted || !isVerified}
+        {...restoreTooltip}
+        onClick={() => {
+          onRestore(snap);
+        }}
+      />
+    </HStack>
+  );
+}
+
+function SnapshotRow(props: SnapshotRowProps) {
+  const { snap } = props;
+  const isVerified = snap.status === 'verified';
+  const firmwareText = snap.firmware === null ? '' : ` · fw ${snap.firmware}`;
   return (
     <Card padding={3}>
       <VStack gap={2}>
@@ -99,23 +156,7 @@ function SnapshotRow({
               {`${String(snap.fileCount)} files · ${formatBytes(snap.totalBytes)}${firmwareText}`}
             </Text>
           </VStack>
-          <HStack gap={2}>
-            <Button
-              label={verifyingId === snap.id ? 'Verifying...' : 'Verify'}
-              size="sm"
-              isDisabled={verifyingId !== null}
-              clickAction={() => onVerify(snap.id)}
-            />
-            <Button
-              label="Restore"
-              size="sm"
-              isDisabled={!isMounted || !isVerified}
-              {...restoreTooltip}
-              onClick={() => {
-                onRestore(snap);
-              }}
-            />
-          </HStack>
+          <SnapshotRowActions {...props} />
         </HStack>
         {snap.changedDuringBackup.length > 0 && (
           <Text type="supporting" color="secondary">
@@ -131,13 +172,17 @@ function WatchSnapshotsList({
   snapshots,
   isMounted,
   verifyingId,
+  downloadingId,
   onVerify,
+  onDownload,
   onRestore,
 }: {
   snapshots: UseQueryResult<SnapshotSummary[]>;
   isMounted: boolean;
   verifyingId: string | null;
+  downloadingId: string | null;
   onVerify: (snapshotId: string) => Promise<void>;
+  onDownload: (snapshotId: string) => Promise<void>;
   onRestore: (snap: SnapshotSummary) => void;
 }) {
   if (snapshots.isLoading) return <Spinner label="Loading snapshots" />;
@@ -167,7 +212,9 @@ function WatchSnapshotsList({
           snap={snap}
           isMounted={isMounted}
           verifyingId={verifyingId}
+          downloadingId={downloadingId}
           onVerify={onVerify}
+          onDownload={onDownload}
           onRestore={onRestore}
         />
       ))}
@@ -258,11 +305,14 @@ function WatchBackupCard({
           <Banner status="error" collapsible={false} title={card.problem} />
         )}
         <VerificationBanner verification={card.verification} onDismiss={card.dismissVerification} />
+        <ExportBanner exported={card.exported} onDismiss={card.dismissExported} />
         <WatchSnapshotsList
           snapshots={card.snapshots}
           isMounted={isMounted}
           verifyingId={card.verifyingId}
+          downloadingId={card.downloadingId}
           onVerify={card.verify}
+          onDownload={card.download}
           onRestore={card.setRestoreTarget}
         />
       </VStack>

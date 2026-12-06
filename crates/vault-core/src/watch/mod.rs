@@ -17,6 +17,7 @@
 //! user to allow "Removable Volumes". [`find_watches`] reports it only for the volumes
 //! folder and for a volume named `GARMIN`; other denied volumes are skipped.
 
+pub mod export;
 pub mod poll;
 pub mod restore;
 pub mod snapshot;

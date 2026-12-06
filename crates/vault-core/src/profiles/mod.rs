@@ -10,7 +10,7 @@
 //! access and watch changes edit `profiles.json` only and never touch any folder.
 
 mod model;
-mod store;
+pub(crate) mod store;
 mod time_zone;
 mod watches;
 

@@ -10,6 +10,8 @@ interface SettingsPageProps {
   appearance?: ReactNode;
   /** Slot (watch-backup): full snapshots, restore and experimental activity restore. */
   watchBackups?: ReactNode;
+  /** Slot (ADR-012): opt-in iCloud Drive archive and watch-backup sync. */
+  icloudSync?: ReactNode;
   /** Slot (task 11.1): the installed version, update check and "Update and restart". */
   updates?: ReactNode;
   /** Slot (task 5.8, rebuild runner): the "Rebuild database" control and its progress. */
@@ -45,6 +47,7 @@ function SettingsSection({
 export function SettingsPage({
   appearance,
   watchBackups,
+  icloudSync,
   updates,
   rebuild,
   agentAccess,
@@ -72,6 +75,12 @@ export function SettingsPage({
               description="Full verified snapshots of your Garmin watch, plus restore into GARMIN/NEWFILES."
             >
               {watchBackups}
+            </SettingsSection>
+            <SettingsSection
+              title="iCloud Drive backup"
+              description="Sync profiles, original .FIT archives and watch backups across Macs through your own iCloud Drive folder."
+            >
+              {icloudSync}
             </SettingsSection>
             <SettingsSection
               title="Updates"

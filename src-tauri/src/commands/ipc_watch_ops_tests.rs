@@ -154,3 +154,46 @@ fn course_workout_and_experimental_activity_restore_check_guard_and_write() {
     let blocked_snap = h.err("take_watch_snapshot", json!({ "unitId": UNIT }));
     assert_eq!(blocked_snap["kind"], "update_pending");
 }
+
+#[test]
+fn export_snapshot_and_icloud_sync_work_over_ipc() {
+    let h = Harness::with_setup(|state, home| {
+        state.watch_mount_delay = Duration::ZERO;
+        setup_fake_watch(home, UNIT, "fenix 3 HR");
+        fs::create_dir_all(state.paths().icloud_drive_dir()).unwrap();
+        let dest = home.join("exports/snapshot.zip");
+        state.save_picker = Box::new(move |_| Some(dest.clone()));
+    });
+    let dest_zip = h.paths.home().join("exports/snapshot.zip");
+    let pid = h.create("Runner");
+    h.ok("open_profile", json!({ "id": pid }));
+    h.ok(
+        "link_watch",
+        json!({ "id": pid, "unitId": UNIT, "model": "fenix 3 HR" }),
+    );
+    let snap = h.ok("take_watch_snapshot", json!({ "unitId": UNIT }));
+    let snap_id = snap["id"].as_str().unwrap().to_owned();
+
+    let exported = h.ok(
+        "export_watch_snapshot",
+        json!({ "unitId": UNIT, "snapshotId": snap_id }),
+    );
+    assert_eq!(exported["fileName"], "snapshot.zip");
+    assert!(dest_zip.is_file());
+
+    let before = h.ok("icloud_sync_status", json!({}));
+    assert_eq!(before["available"], true);
+    assert_eq!(before["hasBackupFolder"], false);
+
+    let synced = h.ok("sync_icloud_backup", json!({}));
+    assert_eq!(synced["profilesPushed"], 1);
+    assert_eq!(synced["snapshotsPushed"], 1);
+
+    let after = h.ok("icloud_sync_status", json!({}));
+    assert_eq!(after["hasBackupFolder"], true);
+    assert_eq!(after["remoteSnapshots"], 1);
+
+    h.state.guard.queue_update();
+    let blocked_sync = h.err("sync_icloud_backup", json!({}));
+    assert_eq!(blocked_sync["kind"], "update_pending");
+}

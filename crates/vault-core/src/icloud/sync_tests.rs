@@ -1,0 +1,166 @@
+use std::fs;
+use std::time::Duration;
+
+use tempfile::TempDir;
+
+use super::*;
+use crate::archive::{read_archived, sha256_hex, write_archive};
+use crate::domain::AgentAccess;
+use crate::profiles::{Profile, ProfileStore, Watch};
+use crate::watch::snapshot::{list_snapshots, take_snapshot};
+
+fn mk_paths(root: &std::path::Path) -> VaultPaths {
+    VaultPaths::new(root)
+}
+
+fn seed_snapshot(vol_root: &std::path::Path, backups_dir: &Path, content: &[u8]) {
+    fs::create_dir_all(vol_root.join("GARMIN/ACTIVITY")).unwrap();
+    fs::write(
+        vol_root.join("GARMIN/GarminDevice.xml"),
+        b"<Device><Id>42</Id><Model><Description>fenix 3 HR</Description></Model></Device>",
+    )
+    .unwrap();
+    fs::write(vol_root.join("GARMIN/ACTIVITY/RUN.FIT"), content).unwrap();
+    take_snapshot(vol_root, backups_dir, Duration::ZERO).unwrap();
+}
+
+#[test]
+fn missing_icloud_drive_reports_unavailable_and_sync_errors() {
+    let dir = TempDir::new().unwrap();
+    let paths = mk_paths(dir.path());
+
+    let status = icloud_status(&paths).unwrap();
+    assert!(!status.available);
+    assert!(!status.has_backup_folder);
+
+    let err = sync_with_icloud(&paths).unwrap_err();
+    assert_eq!(err.kind(), "not_found");
+}
+
+#[test]
+fn two_way_sync_merges_profiles_archives_and_snapshots_and_skips_databases() {
+    let dir_a = TempDir::new().unwrap();
+    let dir_b = TempDir::new().unwrap();
+    let shared_icloud = TempDir::new().unwrap();
+
+    let paths_a = mk_paths(dir_a.path());
+    fs::create_dir_all(paths_a.icloud_drive_dir()).unwrap();
+
+    let store_a = ProfileStore::with_zone_source(paths_a.clone(), || "Europe/London".into());
+    let mut prof_a = store_a.create("Runner A", "blue").unwrap();
+    prof_a = store_a
+        .set_agent_access(prof_a.id, AgentAccess::Stats)
+        .unwrap();
+    prof_a = store_a.link_watch(prof_a.id, 42, "fenix 3 HR").unwrap();
+
+    let fit_a = b"fit-activity-from-mac-a";
+    let sha_a = sha256_hex(fit_a);
+    write_archive(&paths_a.archive_dir(prof_a.id), &sha_a, fit_a).unwrap();
+
+    let vol_a = shared_icloud.path().join("vol_a");
+    seed_snapshot(
+        &vol_a,
+        &paths_a.watch_unit_backups_dir(prof_a.id, 42),
+        fit_a,
+    );
+
+    // Sync Mac A -> iCloud
+    let first = sync_with_icloud(&paths_a).unwrap();
+    assert_eq!(first.profiles_pushed, 1);
+    assert_eq!(first.archives_pushed, 1);
+    assert_eq!(first.snapshots_pushed, 1);
+    assert!(first.profiles_needing_rebuild.is_empty());
+
+    // Live DB files never appear in iCloud Drive.
+    assert!(
+        !paths_a
+            .icloud_vault_dir()
+            .join("profiles")
+            .join(prof_a.id.hyphenated().to_string())
+            .join("activities.db")
+            .exists()
+    );
+
+    // Repeat sync on Mac A is a 0/0 no-op.
+    let repeat = sync_with_icloud(&paths_a).unwrap();
+    assert_eq!(repeat.profiles_pushed, 0);
+    assert_eq!(repeat.archives_pushed, 0);
+    assert_eq!(repeat.snapshots_pushed, 0);
+
+    // Copy iCloud Drive to Mac B and sync into an empty local store.
+    let paths_b = mk_paths(dir_b.path());
+    super::copy_dir_all(&paths_a.icloud_drive_dir(), &paths_b.icloud_drive_dir()).unwrap();
+
+    let status_b = icloud_status(&paths_b).unwrap();
+    assert!(status_b.available);
+    assert!(status_b.has_backup_folder);
+    assert_eq!(status_b.remote_profiles, 1);
+    assert_eq!(status_b.remote_archive_files, 1);
+    assert_eq!(status_b.remote_snapshots, 1);
+
+    let pulled_b = sync_with_icloud(&paths_b).unwrap();
+    assert_eq!(pulled_b.profiles_pulled, 1);
+    assert_eq!(pulled_b.archives_pulled, 1);
+    assert_eq!(pulled_b.snapshots_pulled, 1);
+    assert_eq!(
+        pulled_b.profiles_needing_rebuild,
+        vec![prof_a.id.hyphenated().to_string()]
+    );
+
+    // Pulled profile keeps MCP agent access OFF by default and carries its watch.
+    let store_b = ProfileStore::with_zone_source(paths_b.clone(), || "Europe/London".into());
+    let got_b = store_b.get(prof_a.id).unwrap();
+    assert_eq!(got_b.agent_access, AgentAccess::Off);
+    assert_eq!(
+        got_b.watches,
+        vec![Watch {
+            unit_id: 42,
+            model: "fenix 3 HR".into(),
+            auto_backup: false,
+        }]
+    );
+    assert_eq!(
+        read_archived(&paths_b.archive_dir(prof_a.id), &sha_a).unwrap(),
+        fit_a
+    );
+    assert_eq!(
+        list_snapshots(&paths_b.watch_unit_backups_dir(prof_a.id, 42))
+            .unwrap()
+            .len(),
+        1
+    );
+    // Still no SQLite DB created by sync itself.
+    assert!(!paths_b.database(prof_a.id).exists());
+}
+
+#[test]
+fn corrupt_remote_archive_is_rejected_without_saving_locally() {
+    let dir = TempDir::new().unwrap();
+    let paths = mk_paths(dir.path());
+    fs::create_dir_all(paths.icloud_drive_dir()).unwrap();
+
+    let id = Uuid::new_v4();
+    let profile = Profile {
+        id,
+        name: "Test".into(),
+        colour: "blue".into(),
+        time_zone: "Europe/London".into(),
+        agent_access: AgentAccess::Off,
+        watches: vec![],
+    };
+    store::save(&paths.icloud_vault_dir().join("profiles.json"), &[profile]).unwrap();
+
+    let good_sha = sha256_hex(b"expected");
+    let bad_bucket = paths
+        .icloud_vault_dir()
+        .join("profiles")
+        .join(id.hyphenated().to_string())
+        .join("archive")
+        .join(&good_sha[..2]);
+    fs::create_dir_all(&bad_bucket).unwrap();
+    fs::write(bad_bucket.join(format!("{good_sha}.fit")), b"tampered").unwrap();
+
+    let err = sync_with_icloud(&paths).unwrap_err();
+    assert_eq!(err.kind(), "archive_damaged");
+    assert!(!paths.archive_dir(id).join(&good_sha[..2]).exists());
+}
