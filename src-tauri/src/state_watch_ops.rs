@@ -6,14 +6,15 @@ use std::time::Duration;
 use vault_core::profiles::Profile;
 use vault_core::watch::export::{SnapshotExportOutcome, export_snapshot_zip};
 use vault_core::watch::restore::{
-    ActivityRestoreOutcome, RestoreGroup, RestoreOutcome, RestorePlan, execute_restore,
-    plan_restore, restore_activities_to_watch,
+    ActivityRestoreOutcome, RestoreGroup, RestoreOutcome, RestorePlan,
+    execute_restore_with_progress, plan_restore, restore_activities_to_watch_with_progress,
 };
 use vault_core::watch::snapshot::{
-    SnapshotSummary, SnapshotVerification, list_snapshots, take_snapshot, verify_snapshot,
+    SnapshotSummary, SnapshotVerification, list_snapshots, take_snapshot_with_progress,
+    verify_snapshot,
 };
 use vault_core::watch::write::{WriteBatch, WriteFile, WriteKind, WriteOutcome, write_to_newfiles};
-use vault_core::watch::{MountedWatch, find_watches};
+use vault_core::watch::{MountedWatch, WatchProgress, find_watches};
 use vault_core::{Error, Uuid};
 
 use super::AppState;
@@ -28,14 +29,23 @@ impl AppState {
     }
 
     /// Takes a manual full snapshot of owned mounted watch `unit_id` immediately.
-    pub fn take_watch_snapshot(&self, unit_id: u32) -> Result<SnapshotSummary, CommandError> {
+    pub fn take_watch_snapshot<P: FnMut(WatchProgress)>(
+        &self,
+        unit_id: u32,
+        on_progress: P,
+    ) -> Result<SnapshotSummary, CommandError> {
         let _work = self.guard.start_work()?;
         let profile_id = self.open_profile_id()?;
         self.ensure_owns_watch(profile_id, unit_id)?;
         let _lease = self.watch_queue.acquire(unit_id)?;
         let watch = self.mounted_watch(unit_id)?;
         let dir = self.paths.watch_unit_backups_dir(profile_id, unit_id);
-        Ok(take_snapshot(&watch.volume, &dir, Duration::ZERO)?)
+        Ok(take_snapshot_with_progress(
+            &watch.volume,
+            &dir,
+            Duration::ZERO,
+            on_progress,
+        )?)
     }
 
     /// Saves a watch snapshot as a `.zip` file chosen through the native save dialog.
@@ -95,11 +105,12 @@ impl AppState {
     }
 
     /// Copies verified restore groups from `snapshot_id` into `GARMIN/NEWFILES`.
-    pub fn restore_watch_snapshot(
+    pub fn restore_watch_snapshot<P: FnMut(WatchProgress)>(
         &self,
         unit_id: u32,
         snapshot_id: &str,
         groups: &[RestoreGroup],
+        on_progress: P,
     ) -> Result<RestoreOutcome, CommandError> {
         let _work = self.guard.start_work()?;
         let profile_id = self.open_profile_id()?;
@@ -107,14 +118,20 @@ impl AppState {
         let snap_dir = self.snapshot_dir(profile_id, unit_id, snapshot_id)?;
         let _lease = self.watch_queue.acquire(unit_id)?;
         let watch = self.mounted_watch(unit_id)?;
-        Ok(execute_restore(&watch.volume, &snap_dir, groups)?)
+        Ok(execute_restore_with_progress(
+            &watch.volume,
+            &snap_dir,
+            groups,
+            on_progress,
+        )?)
     }
 
     /// Restores selected archived activity hashes into `GARMIN/NEWFILES` (experimental).
-    pub fn restore_watch_activities(
+    pub fn restore_watch_activities<P: FnMut(WatchProgress)>(
         &self,
         unit_id: u32,
         activity_ids: &[i64],
+        on_progress: P,
     ) -> Result<ActivityRestoreOutcome, CommandError> {
         let _work = self.guard.start_work()?;
         if activity_ids.is_empty() {
@@ -128,10 +145,11 @@ impl AppState {
         let _lease = self.watch_queue.acquire(unit_id)?;
         let watch = self.mounted_watch(unit_id)?;
         let archive_dir = self.paths.archive_dir(profile_id);
-        Ok(restore_activities_to_watch(
+        Ok(restore_activities_to_watch_with_progress(
             &watch.volume,
             &archive_dir,
             &hashes,
+            on_progress,
         )?)
     }
 

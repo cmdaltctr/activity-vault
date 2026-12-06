@@ -186,3 +186,26 @@ fn finalize_snapshot_disambiguates_same_second_collisions() {
         );
     }
 }
+
+#[test]
+fn take_snapshot_reports_scanning_copying_verifying_and_finalising_progress() {
+    let dir = TempDir::new().unwrap();
+    let vol = make_watch(dir.path());
+    let backups = dir.path().join("backups");
+    let mut events = Vec::new();
+    let summary =
+        take_snapshot_with_progress(&vol, &backups, Duration::ZERO, |p| events.push(p)).unwrap();
+    assert_eq!(summary.file_count, 4);
+    assert_eq!(events.first().unwrap().phase, WatchProgressPhase::Scanning);
+    assert!(events.contains(&WatchProgress {
+        phase: WatchProgressPhase::Copying,
+        done: 4,
+        total: 4,
+    }));
+    assert!(events.contains(&WatchProgress {
+        phase: WatchProgressPhase::Verifying,
+        done: 4,
+        total: 4,
+    }));
+    assert_eq!(events.last().unwrap().phase, WatchProgressPhase::Finalising);
+}

@@ -21,7 +21,7 @@ export function SummaryPanel({ detail }: SummaryPanelProps) {
   const details = detailItems(detail);
   return (
     <VStack gap={4}>
-      <Grid columns={{ minWidth: 165, max: 4 }} gap={3}>
+      <Grid columns={{ minWidth: 200, max: 4 }} gap={3}>
         {heroes.map((item) => (
           <Card key={item.label} elevation="low" padding={4}>
             <VStack gap={1}>

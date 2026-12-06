@@ -6,6 +6,8 @@ use serde_json::json;
 
 use super::ipc_harness::{Harness, UNIT};
 
+const CHANNEL: &str = "__CHANNEL__:1";
+
 fn setup_fake_watch(home: &Path, unit_id: u32, model: &str) {
     let vol = home.join("Volumes/GARMIN");
     fs::create_dir_all(vol.join("GARMIN/ACTIVITY")).unwrap();
@@ -30,7 +32,10 @@ fn snapshot_verify_plan_and_restore_work_over_ipc() {
         json!({ "id": pid, "unitId": UNIT, "model": "fenix 3 HR" }),
     );
 
-    let snap = h.ok("take_watch_snapshot", json!({ "unitId": UNIT }));
+    let snap = h.ok(
+        "take_watch_snapshot",
+        json!({ "unitId": UNIT, "onProgress": CHANNEL }),
+    );
     let snap_id = snap["id"].as_str().unwrap().to_owned();
     assert_eq!(snap["status"], "verified");
 
@@ -51,7 +56,7 @@ fn snapshot_verify_plan_and_restore_work_over_ipc() {
 
     let outcome = h.ok(
         "restore_watch_snapshot",
-        json!({ "unitId": UNIT, "snapshotId": snap_id, "groups": ["settings"] }),
+        json!({ "unitId": UNIT, "snapshotId": snap_id, "groups": ["settings"], "onProgress": CHANNEL }),
     );
     assert_eq!(outcome["writtenFiles"], json!(["Settings.fit"]));
     assert_eq!(
@@ -127,7 +132,7 @@ fn course_workout_and_experimental_activity_restore_check_guard_and_write() {
 
     let act_res = h.ok(
         "restore_watch_activities",
-        json!({ "unitId": UNIT, "activityIds": [act_id] }),
+        json!({ "unitId": UNIT, "activityIds": [act_id], "onProgress": CHANNEL }),
     );
     assert_eq!(act_res["writtenFiles"].as_array().unwrap().len(), 1);
     assert_eq!(act_res["skippedAlreadyOnWatch"], 0);
@@ -151,7 +156,10 @@ fn course_workout_and_experimental_activity_restore_check_guard_and_write() {
         json!({ "unitId": UNIT, "name": "Blocked", "bytes": [1, 2] }),
     );
     assert_eq!(blocked_write["kind"], "update_pending");
-    let blocked_snap = h.err("take_watch_snapshot", json!({ "unitId": UNIT }));
+    let blocked_snap = h.err(
+        "take_watch_snapshot",
+        json!({ "unitId": UNIT, "onProgress": CHANNEL }),
+    );
     assert_eq!(blocked_snap["kind"], "update_pending");
 }
 
@@ -171,7 +179,10 @@ fn export_snapshot_and_icloud_sync_work_over_ipc() {
         "link_watch",
         json!({ "id": pid, "unitId": UNIT, "model": "fenix 3 HR" }),
     );
-    let snap = h.ok("take_watch_snapshot", json!({ "unitId": UNIT }));
+    let snap = h.ok(
+        "take_watch_snapshot",
+        json!({ "unitId": UNIT, "onProgress": CHANNEL }),
+    );
     let snap_id = snap["id"].as_str().unwrap().to_owned();
 
     let exported = h.ok(

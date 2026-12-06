@@ -3,6 +3,7 @@ import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
+import { ProgressBar } from '@astryxdesign/core/ProgressBar';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Switch } from '@astryxdesign/core/Switch';
@@ -17,6 +18,7 @@ import type { Watch } from '../../../ipc/bindings/Watch';
 import type { WatchStatus } from '../../../ipc/bindings/WatchStatus';
 import { useWatchBackupCard } from '../hooks/use-watch-backup';
 import { formatBytes, formatSnapshotDate } from '../lib/snapshot-format';
+import { formatBackupProgress } from '../lib/watch-progress';
 import { ActivityRestoreSection } from './ActivityRestoreSection';
 import { RestoreDialog } from './RestoreDialog';
 import { WatchAccessCard } from './WatchAccessCard';
@@ -265,6 +267,7 @@ function WatchBackupCard({
 }) {
   const card = useWatchBackupCard(profileId, watch.unitId, onProfileChanged);
   const hintText = isChecking ? 'Checking watch connection...' : 'Plug in your watch';
+  const progress = card.taking ? formatBackupProgress(card.backupProgress) : null;
 
   return (
     <Card variant="muted" padding={4}>
@@ -293,7 +296,9 @@ function WatchBackupCard({
             variant="primary"
             isDisabled={!isMounted || card.taking}
             {...(isMounted ? {} : { tooltip: hintText })}
-            clickAction={card.takeNow}
+            onClick={() => {
+              void card.takeNow();
+            }}
           />
           {!isMounted && (
             <Text type="supporting" color="secondary">
@@ -301,6 +306,15 @@ function WatchBackupCard({
             </Text>
           )}
         </HStack>
+        {progress !== null && (
+          <ProgressBar
+            label={progress.label}
+            value={progress.value}
+            max={100}
+            hasValueLabel
+            isIndeterminate={progress.isIndeterminate}
+          />
+        )}
         {card.problem !== null && (
           <Banner status="error" collapsible={false} title={card.problem} />
         )}

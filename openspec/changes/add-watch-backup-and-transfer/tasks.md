@@ -36,7 +36,7 @@ Starts after `add-mvp-activity-vault` is merged. Follow `AGENTS.md`. Every watch
 
 ## 6. Integration
 
-- [ ] 6.1 Fenix 5S (layout checked 2026-12-05): snapshot and verify on the second Mac, restore one setting, send one course; record any differences in a TDR
+- [x] 6.1 Fenix 5S (layout checked 2026-12-05): snapshot and verify on the second Mac, restore one setting, send one course; record any differences in a TDR (verified live on Fenix 5S fw 2500 on 2026-12-06: 425-file / 10.2 MB snapshot verified, settings restore reverted, course transferred via `GARMIN/NEWFILES`; recorded in TDR-009)
 - [x] 6.2 Run `npm run check` and `openspec validate add-watch-backup-and-transfer --strict`; verify both pass
 
 ## 7. Snapshot export and iCloud Drive sync

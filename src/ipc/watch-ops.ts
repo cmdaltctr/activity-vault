@@ -2,6 +2,8 @@
  * Typed wrappers for watch snapshot backups, restore, and course/workout transfers.
  * Rust: `src-tauri/src/commands/watch_ops.rs`.
  */
+import { Channel } from '@tauri-apps/api/core';
+
 import type { ActivityRestoreOutcome } from './bindings/ActivityRestoreOutcome';
 import type { Profile } from './bindings/Profile';
 import type { RestoreGroup } from './bindings/RestoreGroup';
@@ -10,17 +12,26 @@ import type { RestorePlan } from './bindings/RestorePlan';
 import type { SnapshotExportOutcome } from './bindings/SnapshotExportOutcome';
 import type { SnapshotSummary } from './bindings/SnapshotSummary';
 import type { SnapshotVerification } from './bindings/SnapshotVerification';
+import type { WatchProgress } from './bindings/WatchProgress';
 import type { WriteOutcome } from './bindings/WriteOutcome';
 import { invokeTyped } from './invoke';
+
+const ignoreProgress = (): void => undefined;
 
 /** Lists snapshots for `unitId` under the open profile, newest first. */
 export function listWatchSnapshots(unitId: number): Promise<SnapshotSummary[]> {
   return invokeTyped('list_watch_snapshots', { unitId });
 }
 
-/** Takes a verified full snapshot of mounted watch `unitId`. */
-export function takeWatchSnapshot(unitId: number): Promise<SnapshotSummary> {
-  return invokeTyped('take_watch_snapshot', { unitId });
+/** Takes a verified full snapshot of mounted watch `unitId`, streaming progress. */
+export function takeWatchSnapshot(
+  unitId: number,
+  onProgress?: (progress: WatchProgress) => void,
+): Promise<SnapshotSummary> {
+  return invokeTyped('take_watch_snapshot', {
+    unitId,
+    onProgress: new Channel(onProgress ?? ignoreProgress),
+  });
 }
 
 /** Re-verifies every file of `snapshotId` against its `SHA256SUMS` manifest. */
@@ -53,21 +64,32 @@ export function planWatchRestore(
   return invokeTyped('plan_watch_restore', { unitId, snapshotId, groups });
 }
 
-/** Copies selected snapshot groups into `GARMIN/NEWFILES`. */
+/** Copies selected snapshot groups into `GARMIN/NEWFILES`, streaming progress. */
 export function restoreWatchSnapshot(
   unitId: number,
   snapshotId: string,
   groups: RestoreGroup[],
+  onProgress?: (progress: WatchProgress) => void,
 ): Promise<RestoreOutcome> {
-  return invokeTyped('restore_watch_snapshot', { unitId, snapshotId, groups });
+  return invokeTyped('restore_watch_snapshot', {
+    unitId,
+    snapshotId,
+    groups,
+    onProgress: new Channel(onProgress ?? ignoreProgress),
+  });
 }
 
 /** Copies selected archived activity `.FIT` files into `GARMIN/NEWFILES` (experimental). */
 export function restoreWatchActivities(
   unitId: number,
   activityIds: number[],
+  onProgress?: (progress: WatchProgress) => void,
 ): Promise<ActivityRestoreOutcome> {
-  return invokeTyped('restore_watch_activities', { unitId, activityIds });
+  return invokeTyped('restore_watch_activities', {
+    unitId,
+    activityIds,
+    onProgress: new Channel(onProgress ?? ignoreProgress),
+  });
 }
 
 /** Writes an encoded course `.FIT` file into `GARMIN/NEWFILES`. */

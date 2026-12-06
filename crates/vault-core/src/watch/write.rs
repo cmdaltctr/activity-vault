@@ -14,7 +14,7 @@ use rustix::fs::statvfs;
 use serde::Serialize;
 use ts_rs::TS;
 
-use super::{access_error, find_child};
+use super::{WatchProgress, WatchProgressPhase, access_error, find_child};
 use crate::{Error, Result};
 
 /// Minimum spare space that must remain on the watch after writing a batch (2 MB).
@@ -77,14 +77,36 @@ pub struct WriteOutcome {
 /// Refuses empty batches, path traversal, symlinks, insufficient free space (batch + 2 MB),
 /// pending system restore files in `NEWFILES`, or `VolumeAccessDenied` / `Io`.
 pub fn write_to_newfiles(volume: &Path, batch: &WriteBatch) -> Result<WriteOutcome> {
-    let available = free_bytes_for(volume)?;
-    write_to_newfiles_with_free_space(volume, batch, available)
+    write_to_newfiles_with_progress(volume, batch, |_| {})
 }
 
+/// Copies `batch` into flat `GARMIN/NEWFILES`, streaming per-file progress via `on_progress`.
+///
+/// # Errors
+/// As [`write_to_newfiles`].
+pub fn write_to_newfiles_with_progress<P: FnMut(WatchProgress)>(
+    volume: &Path,
+    batch: &WriteBatch,
+    on_progress: P,
+) -> Result<WriteOutcome> {
+    let available = free_bytes_for(volume)?;
+    write_to_newfiles_inner(volume, batch, available, on_progress)
+}
+
+#[cfg(test)]
 pub(crate) fn write_to_newfiles_with_free_space(
     volume: &Path,
     batch: &WriteBatch,
     available_free_bytes: u64,
+) -> Result<WriteOutcome> {
+    write_to_newfiles_inner(volume, batch, available_free_bytes, |_| {})
+}
+
+fn write_to_newfiles_inner<P: FnMut(WatchProgress)>(
+    volume: &Path,
+    batch: &WriteBatch,
+    available_free_bytes: u64,
+    mut on_progress: P,
 ) -> Result<WriteOutcome> {
     if batch.files.is_empty() {
         return Err(Error::InvalidInput("Nothing to write to the watch.".into()));
@@ -97,8 +119,14 @@ pub(crate) fn write_to_newfiles_with_free_space(
     let existing = existing_names(&newfiles)?;
     let targets = plan_targets(batch, &existing)?;
 
+    let total = u32::try_from(batch.files.len()).unwrap_or(u32::MAX);
+    on_progress(WatchProgress {
+        phase: WatchProgressPhase::Writing,
+        done: 0,
+        total,
+    });
     let mut written = Vec::with_capacity(batch.files.len());
-    for (file, watch_name) in batch.files.iter().zip(targets) {
+    for (idx, (file, watch_name)) in batch.files.iter().zip(targets).enumerate() {
         let dest = newfiles.join(&watch_name);
         let mut out = OpenOptions::new()
             .write(true)
@@ -111,6 +139,11 @@ pub(crate) fn write_to_newfiles_with_free_space(
             original_name: file.name.clone(),
             watch_name,
             bytes: file.bytes.len(),
+        });
+        on_progress(WatchProgress {
+            phase: WatchProgressPhase::Writing,
+            done: u32::try_from(idx + 1).unwrap_or(total),
+            total,
         });
     }
     Ok(WriteOutcome { written })

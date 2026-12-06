@@ -159,11 +159,11 @@ test('Restore dialog leaves Sport profiles unticked by default and previews file
 
   expect(sent).toContainEqual([
     'restore_watch_snapshot',
-    {
+    expect.objectContaining({
       unitId: 3_900_000_001,
       snapshotId: SNAPSHOT.id,
       groups: ['settings', 'locations', 'records', 'totals'],
-    },
+    }),
   ]);
   expect(document.body.textContent).toContain('Eject the watch cleanly from Finder');
 });
@@ -310,4 +310,46 @@ test('Download exports a snapshot zip and shows the saved banner', async () => {
   ]);
   expect(container.textContent).toContain('Saved watch-backup.zip');
   expect(container.textContent).toContain('12 files');
+});
+
+test('Back up watch displays live progress bar and percentage while copying', async () => {
+  let resolveBackup: ((value: SnapshotSummary) => void) | undefined;
+  let channel: { onmessage: (msg: unknown) => void } | undefined;
+  mockIPC((cmd, args) => {
+    if (cmd === 'list_watch_snapshots') return [];
+    if (cmd === 'list_activities') return [];
+    if (cmd === 'take_watch_snapshot') {
+      channel = (args as { onProgress: { onmessage: (msg: unknown) => void } }).onProgress;
+      return new Promise<SnapshotSummary>((resolve) => {
+        resolveBackup = resolve;
+      });
+    }
+    return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+  });
+
+  const { container } = await render(
+    <WatchBackupsSection profile={PROFILE} mountedWatches={[MOUNTED]} onProfileChanged={vi.fn()} />,
+  );
+  await settle();
+
+  const backupBtn = [...container.querySelectorAll('button')].find(
+    (b) => b.textContent === 'Back up watch',
+  );
+  act(() => {
+    backupBtn?.click();
+  });
+  await settle();
+
+  expect(container.textContent).toContain('Scanning watch files...');
+  act(() => {
+    channel?.onmessage({ phase: 'copying', done: 200, total: 400 });
+  });
+  expect(container.textContent).toContain('Copying watch files (200 / 400)');
+  expect(container.textContent).toContain('38%');
+
+  act(() => {
+    resolveBackup?.(SNAPSHOT);
+  });
+  await settle();
+  expect(container.textContent).not.toContain('Copying watch files');
 });

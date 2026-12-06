@@ -21,6 +21,7 @@ pub mod export;
 pub mod poll;
 pub mod restore;
 pub mod snapshot;
+mod snapshot_verify;
 pub mod write;
 
 use std::fs;
@@ -29,9 +30,33 @@ use std::path::{Path, PathBuf};
 
 use roxmltree::{Document, Node};
 use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use crate::archive::{seen_status, sha256_file};
 use crate::{Error, Result};
+
+/// Stage of a watch backup or restore job reported over a Tauri progress channel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum WatchProgressPhase {
+    Scanning,
+    Copying,
+    Verifying,
+    Writing,
+    Finalising,
+}
+
+/// Progress update streamed during a watch snapshot or restore operation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct WatchProgress {
+    pub phase: WatchProgressPhase,
+    pub done: u32,
+    pub total: u32,
+}
 
 /// A Garmin watch found on a mounted volume.
 #[derive(Debug, Clone, PartialEq, Eq)]

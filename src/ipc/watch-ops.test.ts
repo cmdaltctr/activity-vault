@@ -1,4 +1,5 @@
-import { describe, it } from 'vitest';
+import { Channel } from '@tauri-apps/api/core';
+import { describe, expect, it } from 'vitest';
 
 import { expectIpcError, expectSends, type WrapperCase } from './test-helpers';
 import {
@@ -20,7 +21,12 @@ const SAMPLE_BYTES = new Uint8Array([14, 16, 46, 70, 73, 84]);
 
 const cases: WrapperCase[] = [
   ['listWatchSnapshots', () => listWatchSnapshots(UNIT), 'list_watch_snapshots', { unitId: UNIT }],
-  ['takeWatchSnapshot', () => takeWatchSnapshot(UNIT), 'take_watch_snapshot', { unitId: UNIT }],
+  [
+    'takeWatchSnapshot',
+    () => takeWatchSnapshot(UNIT),
+    'take_watch_snapshot',
+    { unitId: UNIT, onProgress: expect.any(Channel) as unknown },
+  ],
   [
     'verifyWatchSnapshot',
     () => verifyWatchSnapshot(UNIT, SNAP),
@@ -43,13 +49,18 @@ const cases: WrapperCase[] = [
     'restoreWatchSnapshot',
     () => restoreWatchSnapshot(UNIT, SNAP, ['settings']),
     'restore_watch_snapshot',
-    { unitId: UNIT, snapshotId: SNAP, groups: ['settings'] },
+    {
+      unitId: UNIT,
+      snapshotId: SNAP,
+      groups: ['settings'],
+      onProgress: expect.any(Channel) as unknown,
+    },
   ],
   [
     'restoreWatchActivities',
     () => restoreWatchActivities(UNIT, [12, 18]),
     'restore_watch_activities',
-    { unitId: UNIT, activityIds: [12, 18] },
+    { unitId: UNIT, activityIds: [12, 18], onProgress: expect.any(Channel) as unknown },
   ],
   [
     'sendCourseToWatch',

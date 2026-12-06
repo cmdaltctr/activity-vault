@@ -6,6 +6,7 @@ import type { Profile } from '../../../ipc/bindings/Profile';
 import type { SnapshotExportOutcome } from '../../../ipc/bindings/SnapshotExportOutcome';
 import type { SnapshotSummary } from '../../../ipc/bindings/SnapshotSummary';
 import type { SnapshotVerification } from '../../../ipc/bindings/SnapshotVerification';
+import type { WatchProgress } from '../../../ipc/bindings/WatchProgress';
 import { IpcError } from '../../../ipc/invoke';
 import {
   exportWatchSnapshot,
@@ -22,6 +23,7 @@ export function useWatchBackupCard(
 ) {
   const queryClient = useQueryClient();
   const [taking, setTaking] = useState(false);
+  const [backupProgress, setBackupProgress] = useState<WatchProgress | null>(null);
   const [toggling, setToggling] = useState(false);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -51,13 +53,17 @@ export function useWatchBackupCard(
   async function takeNow() {
     setProblem(null);
     setTaking(true);
+    setBackupProgress(null);
     try {
-      await takeWatchSnapshot(unitId);
+      await takeWatchSnapshot(unitId, (progress) => {
+        setBackupProgress(progress);
+      });
       await queryClient.invalidateQueries({ queryKey: snapshotsKey });
     } catch (err: unknown) {
       setProblem(err instanceof IpcError ? err.message : 'Watch backup failed.');
     } finally {
       setTaking(false);
+      setBackupProgress(null);
     }
   }
 
@@ -90,6 +96,7 @@ export function useWatchBackupCard(
   return {
     snapshots,
     taking,
+    backupProgress,
     toggling,
     verifyingId,
     downloadingId,

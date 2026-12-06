@@ -105,3 +105,27 @@ fn activity_restore_skips_hashes_already_on_watch() {
     let written = vol.join("GARMIN/NEWFILES").join(&outcome.written_files[0]);
     assert_eq!(fs::read(written).unwrap(), missing);
 }
+
+#[test]
+fn execute_restore_reports_verifying_and_writing_progress() {
+    let dir = TempDir::new().unwrap();
+    let (vol, snap) = setup_watch_and_snapshot(dir.path(), "fenix 5S");
+    let mut events = Vec::new();
+    let outcome = execute_restore_with_progress(
+        &vol,
+        &snap,
+        &[RestoreGroup::Settings, RestoreGroup::Locations],
+        |p| events.push(p),
+    )
+    .unwrap();
+    assert_eq!(outcome.written_files.len(), 2);
+    assert_eq!(events.first().unwrap().phase, WatchProgressPhase::Verifying);
+    assert_eq!(
+        events.last().unwrap(),
+        &WatchProgress {
+            phase: WatchProgressPhase::Writing,
+            done: 2,
+            total: 2,
+        }
+    );
+}

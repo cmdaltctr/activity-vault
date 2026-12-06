@@ -4,7 +4,6 @@
 //! the watch volume. A staging folder (`.tmp-<uuid>`) is moved into place only once the
 //! full `GARMIN/` copy, change-check, `SHA256SUMS` manifest and `snapshot.json` succeed.
 
-use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -14,7 +13,12 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
-use super::{MountedWatch, access_error, find_child, read_mounted_watch};
+#[cfg(test)]
+use super::snapshot_verify::parse_manifest;
+pub use super::snapshot_verify::verify_snapshot;
+use super::{
+    MountedWatch, WatchProgress, WatchProgressPhase, access_error, find_child, read_mounted_watch,
+};
 use crate::archive::sha256_file;
 use crate::{Error, Result};
 
@@ -84,6 +88,12 @@ struct CopiedFile {
     sha: String,
 }
 
+struct PlannedFile {
+    rel_garmin: String,
+    source: PathBuf,
+    dest: PathBuf,
+}
+
 /// Captures a full snapshot of `volume`'s `GARMIN/` folder into `unit_backups_dir`.
 ///
 /// # Errors
@@ -94,15 +104,44 @@ pub fn take_snapshot(
     unit_backups_dir: &Path,
     mount_delay: Duration,
 ) -> Result<SnapshotSummary> {
-    take_snapshot_with_hook(volume, unit_backups_dir, mount_delay, || {})
+    take_snapshot_with_progress(volume, unit_backups_dir, mount_delay, |_| {})
 }
 
+/// Captures a full snapshot and streams per-file progress updates through `on_progress`.
+///
+/// # Errors
+/// As [`take_snapshot`].
+pub fn take_snapshot_with_progress<P: FnMut(WatchProgress)>(
+    volume: &Path,
+    unit_backups_dir: &Path,
+    mount_delay: Duration,
+    on_progress: P,
+) -> Result<SnapshotSummary> {
+    take_snapshot_impl(volume, unit_backups_dir, mount_delay, || {}, on_progress)
+}
+
+#[cfg(test)]
 pub(crate) fn take_snapshot_with_hook<F: FnMut()>(
     volume: &Path,
     unit_backups_dir: &Path,
     mount_delay: Duration,
-    mut on_copy_pass: F,
+    on_copy_pass: F,
 ) -> Result<SnapshotSummary> {
+    take_snapshot_impl(volume, unit_backups_dir, mount_delay, on_copy_pass, |_| {})
+}
+
+fn take_snapshot_impl<F: FnMut(), P: FnMut(WatchProgress)>(
+    volume: &Path,
+    unit_backups_dir: &Path,
+    mount_delay: Duration,
+    mut on_copy_pass: F,
+    mut on_progress: P,
+) -> Result<SnapshotSummary> {
+    on_progress(WatchProgress {
+        phase: WatchProgressPhase::Scanning,
+        done: 0,
+        total: 0,
+    });
     if !mount_delay.is_zero() {
         std::thread::sleep(mount_delay);
     }
@@ -114,8 +153,14 @@ pub(crate) fn take_snapshot_with_hook<F: FnMut()>(
 
     fs::create_dir_all(unit_backups_dir)?;
     let staging = unit_backups_dir.join(format!(".tmp-{}", Uuid::new_v4().simple()));
-    let outcome = build_staging_snapshot(&watch, &garmin_src, &staging, &mut on_copy_pass)
-        .and_then(|meta| finalize_snapshot(unit_backups_dir, &staging, meta));
+    let outcome = build_staging_snapshot(
+        &watch,
+        &garmin_src,
+        &staging,
+        &mut on_copy_pass,
+        &mut on_progress,
+    )
+    .and_then(|meta| finalize_snapshot(unit_backups_dir, &staging, meta));
     if outcome.is_err() {
         let _ = fs::remove_dir_all(&staging);
     }
@@ -165,60 +210,6 @@ pub fn list_snapshots(unit_backups_dir: &Path) -> Result<Vec<SnapshotSummary>> {
     Ok(list)
 }
 
-/// Re-checks every file in `snapshot_dir` against its `SHA256SUMS` manifest.
-///
-/// # Errors
-/// [`Error::NotFound`] when `SHA256SUMS` is missing; [`Error::Io`] / [`Error::InvalidInput`]
-/// when the manifest cannot be read.
-pub fn verify_snapshot(snapshot_dir: &Path) -> Result<SnapshotVerification> {
-    let manifest_path = snapshot_dir.join("SHA256SUMS");
-    if !manifest_path.is_file() {
-        return Err(Error::NotFound(
-            "Snapshot has no SHA256SUMS manifest.".into(),
-        ));
-    }
-    let manifest = parse_manifest(&fs::read_to_string(&manifest_path)?)?;
-    let snapshot_id = snapshot_dir
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or_default()
-        .to_owned();
-
-    let mut verified_files = 0_u32;
-    let mut missing_files = Vec::new();
-    let mut changed_files = Vec::new();
-    for (rel, expected_sha) in &manifest {
-        let path = snapshot_dir.join(rel);
-        if !path.is_file() {
-            missing_files.push(rel.clone());
-        } else if sha256_file(&path)? == *expected_sha {
-            verified_files += 1;
-        } else {
-            changed_files.push(rel.clone());
-        }
-    }
-
-    let expected_keys: HashSet<&str> = manifest.keys().map(String::as_str).collect();
-    let mut extra_files = Vec::new();
-    let garmin_dir = snapshot_dir.join("GARMIN");
-    if garmin_dir.is_dir() {
-        collect_extras(&garmin_dir, "GARMIN", &expected_keys, &mut extra_files)?;
-    }
-    let ok = missing_files.is_empty() && changed_files.is_empty() && extra_files.is_empty();
-    Ok(SnapshotVerification {
-        snapshot_id,
-        status: if ok {
-            SnapshotStatus::Verified
-        } else {
-            SnapshotStatus::Damaged
-        },
-        verified_files,
-        missing_files,
-        changed_files,
-        extra_files,
-    })
-}
-
 /// True if `unit_backups_dir` already holds a snapshot on `utc_date` (`YYYY-MM-DD`).
 ///
 /// # Errors
@@ -236,36 +227,30 @@ pub fn utc_date_today() -> String {
     format_utc_stamp(now)[..10].to_owned()
 }
 
-fn build_staging_snapshot<F: FnMut()>(
+fn build_staging_snapshot<F: FnMut(), P: FnMut(WatchProgress)>(
     watch: &MountedWatch,
     garmin_src: &Path,
     staging: &Path,
     on_copy_pass: &mut F,
+    on_progress: &mut P,
 ) -> Result<SnapshotMetadata> {
     let garmin_dest = staging.join("GARMIN");
     fs::create_dir_all(&garmin_dest)?;
 
-    let mut copied = Vec::new();
-    copy_tree(garmin_src, &garmin_dest, "", &mut copied)?;
+    let mut planned = Vec::new();
+    collect_garmin_files(garmin_src, &garmin_dest, "", &mut planned)?;
+    let total = u32::try_from(planned.len()).unwrap_or(u32::MAX);
 
+    let mut copied = copy_planned_files(planned, total, on_progress)?;
     on_copy_pass();
+    let changed_during_backup =
+        reverify_copied_files(&mut copied, total, on_copy_pass, on_progress)?;
 
-    let mut changed_during_backup = Vec::new();
-    for item in &mut copied {
-        let src_sha = sha256_file(&item.source).map_err(super::watch_error)?;
-        if src_sha != item.sha {
-            let (new_bytes, new_sha) = copy_file_verified(&item.source, &item.dest)?;
-            item.bytes = new_bytes;
-            item.sha = new_sha;
-            on_copy_pass();
-            let recheck = sha256_file(&item.source).map_err(super::watch_error)?;
-            if recheck != item.sha {
-                changed_during_backup.push(item.rel_garmin.clone());
-            }
-        }
-    }
-    changed_during_backup.sort();
-
+    on_progress(WatchProgress {
+        phase: WatchProgressPhase::Finalising,
+        done: total,
+        total,
+    });
     copied.sort_by(|a, b| a.rel_garmin.cmp(&b.rel_garmin));
     let mut manifest = String::new();
     let mut total_bytes = 0_u64;
@@ -287,8 +272,70 @@ fn build_staging_snapshot<F: FnMut()>(
         file_count: u32::try_from(copied.len()).unwrap_or(u32::MAX),
         total_bytes,
         changed_during_backup,
-        // `id` may be disambiguated during finalize if two snapshots share the same second.
     })
+}
+
+fn copy_planned_files<P: FnMut(WatchProgress)>(
+    planned: Vec<PlannedFile>,
+    total: u32,
+    on_progress: &mut P,
+) -> Result<Vec<CopiedFile>> {
+    on_progress(WatchProgress {
+        phase: WatchProgressPhase::Copying,
+        done: 0,
+        total,
+    });
+    let mut copied = Vec::with_capacity(planned.len());
+    for (idx, file) in planned.into_iter().enumerate() {
+        let (bytes, sha) = copy_file_verified(&file.source, &file.dest)?;
+        copied.push(CopiedFile {
+            rel_garmin: file.rel_garmin,
+            source: file.source,
+            dest: file.dest,
+            bytes,
+            sha,
+        });
+        on_progress(WatchProgress {
+            phase: WatchProgressPhase::Copying,
+            done: u32::try_from(idx + 1).unwrap_or(total),
+            total,
+        });
+    }
+    Ok(copied)
+}
+
+fn reverify_copied_files<F: FnMut(), P: FnMut(WatchProgress)>(
+    copied: &mut [CopiedFile],
+    total: u32,
+    on_copy_pass: &mut F,
+    on_progress: &mut P,
+) -> Result<Vec<String>> {
+    on_progress(WatchProgress {
+        phase: WatchProgressPhase::Verifying,
+        done: 0,
+        total,
+    });
+    let mut changed = Vec::new();
+    for (idx, item) in copied.iter_mut().enumerate() {
+        let src_sha = sha256_file(&item.source).map_err(super::watch_error)?;
+        if src_sha != item.sha {
+            let (new_bytes, new_sha) = copy_file_verified(&item.source, &item.dest)?;
+            item.bytes = new_bytes;
+            item.sha = new_sha;
+            on_copy_pass();
+            let recheck = sha256_file(&item.source).map_err(super::watch_error)?;
+            if recheck != item.sha {
+                changed.push(item.rel_garmin.clone());
+            }
+        }
+        on_progress(WatchProgress {
+            phase: WatchProgressPhase::Verifying,
+            done: u32::try_from(idx + 1).unwrap_or(total),
+            total,
+        });
+    }
+    changed.sort();
+    Ok(changed)
 }
 
 fn finalize_snapshot(
@@ -324,11 +371,11 @@ fn finalize_snapshot(
     })
 }
 
-fn copy_tree(
+fn collect_garmin_files(
     src_dir: &Path,
     dst_dir: &Path,
     prefix: &str,
-    copied: &mut Vec<CopiedFile>,
+    planned: &mut Vec<PlannedFile>,
 ) -> Result<()> {
     let mut entries = fs::read_dir(src_dir)
         .map_err(access_error)?
@@ -353,15 +400,12 @@ fn copy_tree(
         let dst_path = dst_dir.join(&name);
         if meta.is_dir() {
             fs::create_dir_all(&dst_path)?;
-            copy_tree(&src_path, &dst_path, &rel, copied)?;
+            collect_garmin_files(&src_path, &dst_path, &rel, planned)?;
         } else if meta.is_file() {
-            let (bytes, sha) = copy_file_verified(&src_path, &dst_path)?;
-            copied.push(CopiedFile {
+            planned.push(PlannedFile {
                 rel_garmin: rel,
                 source: src_path,
                 dest: dst_path,
-                bytes,
-                sha,
             });
         }
     }
@@ -398,43 +442,6 @@ fn write_atomic_file(path: &Path, bytes: &[u8]) -> Result<()> {
     out.sync_all()?;
     drop(out);
     fs::rename(&tmp, path)?;
-    Ok(())
-}
-
-fn parse_manifest(text: &str) -> Result<BTreeMap<String, String>> {
-    let mut out = BTreeMap::new();
-    for line in text.lines() {
-        if line.trim().is_empty() {
-            continue;
-        }
-        let Some((sha, rel)) = line.split_once("  ") else {
-            return Err(Error::InvalidInput("Damaged SHA256SUMS manifest.".into()));
-        };
-        if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(Error::InvalidInput("Damaged SHA256SUMS manifest.".into()));
-        }
-        out.insert(rel.to_owned(), sha.to_owned());
-    }
-    Ok(out)
-}
-
-fn collect_extras(
-    dir: &Path,
-    prefix: &str,
-    expected: &HashSet<&str>,
-    extras: &mut Vec<String>,
-) -> Result<()> {
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let rel = format!("{prefix}/{name}");
-        let path = entry.path();
-        if entry.file_type()?.is_dir() {
-            collect_extras(&path, &rel, expected, extras)?;
-        } else if !expected.contains(rel.as_str()) {
-            extras.push(rel);
-        }
-    }
     Ok(())
 }
 

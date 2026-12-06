@@ -5,12 +5,14 @@ import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { MultiSelector } from '@astryxdesign/core/MultiSelector';
+import { ProgressBar } from '@astryxdesign/core/ProgressBar';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 
 import type { ActivityRestoreOutcome } from '../../../ipc/bindings/ActivityRestoreOutcome';
 import type { Watch } from '../../../ipc/bindings/Watch';
+import type { WatchProgress } from '../../../ipc/bindings/WatchProgress';
 import type { WatchStatus } from '../../../ipc/bindings/WatchStatus';
 import { IpcError } from '../../../ipc/invoke';
 import { listActivities } from '../../../ipc/queries';
@@ -19,6 +21,7 @@ import { formatLocalDate } from '../../../shared/lib/dates';
 import { sportName } from '../../../shared/lib/sports';
 import { formatDistance } from '../../../shared/lib/units';
 import { useWatchTarget } from '../hooks/use-watch-target';
+import { formatRestoreProgress } from '../lib/watch-progress';
 import { WatchTargetSelect } from './WatchTargetSelect';
 
 interface ActivityRestoreSectionProps {
@@ -61,6 +64,7 @@ export function ActivityRestoreSection({
   const target = useWatchTarget(watches, mountedWatches);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<WatchProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<ActivityRestoreOutcome | null>(null);
 
@@ -82,14 +86,22 @@ export function ActivityRestoreSection({
     setError(null);
     setOutcome(null);
     setBusy(true);
+    setProgress(null);
     try {
-      setOutcome(await restoreWatchActivities(target.unitId, selectedIds.map(Number)));
+      setOutcome(
+        await restoreWatchActivities(target.unitId, selectedIds.map(Number), (update) => {
+          setProgress(update);
+        }),
+      );
     } catch (err: unknown) {
       setError(err instanceof IpcError ? err.message : 'Activity restore failed.');
     } finally {
       setBusy(false);
+      setProgress(null);
     }
   }
+
+  const progressView = busy ? formatRestoreProgress(progress) : null;
 
   return (
     <Card variant="muted" padding={4}>
@@ -120,7 +132,9 @@ export function ActivityRestoreSection({
             label={busy ? 'Copying...' : 'Restore activities to watch'}
             isDisabled={!target.isMounted || selectedIds.length === 0 || busy}
             {...(target.isMounted ? {} : { tooltip: 'Plug in your watch' })}
-            clickAction={handleRestore}
+            onClick={() => {
+              void handleRestore();
+            }}
           />
           {!target.isMounted && (
             <Text type="supporting" color="secondary">
@@ -128,6 +142,15 @@ export function ActivityRestoreSection({
             </Text>
           )}
         </HStack>
+        {progressView !== null && (
+          <ProgressBar
+            label={progressView.label}
+            value={progressView.value}
+            max={100}
+            hasValueLabel
+            isIndeterminate={progressView.isIndeterminate}
+          />
+        )}
         <ActivityRestoreResult error={error} outcome={outcome} />
       </VStack>
     </Card>

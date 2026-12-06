@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::snapshot::{SnapshotStatus, verify_snapshot};
-use super::write::{WriteBatch, WriteFile, WriteKind, write_to_newfiles};
-use super::{activity_files, find_child, read_mounted_watch};
+use super::write::{WriteBatch, WriteFile, WriteKind, write_to_newfiles_with_progress};
+use super::{WatchProgress, WatchProgressPhase, activity_files, find_child, read_mounted_watch};
 use crate::archive::{read_archived, sha256_file};
 use crate::{Error, Result};
 
@@ -83,19 +83,38 @@ pub fn plan_restore(
 /// Plans and copies verified snapshot files into `GARMIN/NEWFILES`.
 ///
 /// # Errors
-/// As [`plan_restore`] and [`write_to_newfiles`].
+/// As [`plan_restore`] and [`write_to_newfiles_with_progress`].
 pub fn execute_restore(
     volume: &Path,
     snapshot_dir: &Path,
     groups: &[RestoreGroup],
 ) -> Result<RestoreOutcome> {
+    execute_restore_with_progress(volume, snapshot_dir, groups, |_| {})
+}
+
+/// Plans, verifies and copies snapshot files into `GARMIN/NEWFILES`, reporting progress.
+///
+/// # Errors
+/// As [`execute_restore`].
+pub fn execute_restore_with_progress<P: FnMut(WatchProgress)>(
+    volume: &Path,
+    snapshot_dir: &Path,
+    groups: &[RestoreGroup],
+    mut on_progress: P,
+) -> Result<RestoreOutcome> {
+    on_progress(WatchProgress {
+        phase: WatchProgressPhase::Verifying,
+        done: 0,
+        total: 0,
+    });
     let (plan, files) = build_restore_plan(volume, snapshot_dir, groups)?;
-    let outcome = write_to_newfiles(
+    let outcome = write_to_newfiles_with_progress(
         volume,
         &WriteBatch {
             kind: WriteKind::SystemRestore,
             files,
         },
+        on_progress,
     )?;
     Ok(RestoreOutcome {
         snapshot_id: plan.snapshot_id,
@@ -112,6 +131,24 @@ pub fn restore_activities_to_watch(
     archive_dir: &Path,
     archived_hashes: &[String],
 ) -> Result<ActivityRestoreOutcome> {
+    restore_activities_to_watch_with_progress(volume, archive_dir, archived_hashes, |_| {})
+}
+
+/// Copies archived `.fit` files into `GARMIN/NEWFILES`, reporting progress.
+///
+/// # Errors
+/// As [`restore_activities_to_watch`].
+pub fn restore_activities_to_watch_with_progress<P: FnMut(WatchProgress)>(
+    volume: &Path,
+    archive_dir: &Path,
+    archived_hashes: &[String],
+    mut on_progress: P,
+) -> Result<ActivityRestoreOutcome> {
+    on_progress(WatchProgress {
+        phase: WatchProgressPhase::Scanning,
+        done: 0,
+        total: 0,
+    });
     let watch = read_mounted_watch(volume)?
         .ok_or_else(|| Error::NotFound("Plug in your watch first.".into()))?;
     let on_watch_files = activity_files(&watch.activity_dir)?;
@@ -140,12 +177,13 @@ pub fn restore_activities_to_watch(
             skipped_already_on_watch: skipped,
         });
     }
-    let outcome = write_to_newfiles(
+    let outcome = write_to_newfiles_with_progress(
         volume,
         &WriteBatch {
             kind: WriteKind::ActivityRestore,
             files: to_write,
         },
+        on_progress,
     )?;
     Ok(ActivityRestoreOutcome {
         written_files: outcome.written.into_iter().map(|w| w.watch_name).collect(),

@@ -1,7 +1,9 @@
 //! Watch backup, restore, and course/workout transfer commands (`add-watch-backup-and-transfer`).
 
 use tauri::State;
+use tauri::ipc::Channel;
 use vault_core::profiles::Profile;
+use vault_core::watch::WatchProgress;
 use vault_core::watch::export::SnapshotExportOutcome;
 use vault_core::watch::restore::{
     ActivityRestoreOutcome, RestoreGroup, RestoreOutcome, RestorePlan,
@@ -25,8 +27,12 @@ pub async fn list_watch_snapshots(
 pub async fn take_watch_snapshot(
     state: State<'_, SharedState>,
     unit_id: u32,
+    on_progress: Channel<WatchProgress>,
 ) -> Result<SnapshotSummary, CommandError> {
-    blocking(&state, move |s| s.take_watch_snapshot(unit_id)).await
+    blocking(&state, move |s| {
+        s.take_watch_snapshot(unit_id, |progress| drop(on_progress.send(progress)))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -86,9 +92,12 @@ pub async fn restore_watch_snapshot(
     unit_id: u32,
     snapshot_id: String,
     groups: Vec<RestoreGroup>,
+    on_progress: Channel<WatchProgress>,
 ) -> Result<RestoreOutcome, CommandError> {
     blocking(&state, move |s| {
-        s.restore_watch_snapshot(unit_id, &snapshot_id, &groups)
+        s.restore_watch_snapshot(unit_id, &snapshot_id, &groups, |progress| {
+            drop(on_progress.send(progress));
+        })
     })
     .await
 }
@@ -98,9 +107,12 @@ pub async fn restore_watch_activities(
     state: State<'_, SharedState>,
     unit_id: u32,
     activity_ids: Vec<i64>,
+    on_progress: Channel<WatchProgress>,
 ) -> Result<ActivityRestoreOutcome, CommandError> {
     blocking(&state, move |s| {
-        s.restore_watch_activities(unit_id, &activity_ids)
+        s.restore_watch_activities(unit_id, &activity_ids, |progress| {
+            drop(on_progress.send(progress));
+        })
     })
     .await
 }

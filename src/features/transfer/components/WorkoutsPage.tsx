@@ -2,6 +2,7 @@
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
+import { Grid } from '@astryxdesign/core/Grid';
 import { HStack, Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout';
 import { NumberInput } from '@astryxdesign/core/NumberInput';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
@@ -51,7 +52,6 @@ function DurationControls({
     <HStack gap={3} vAlign="end" wrap="wrap">
       <SegmentedControl
         label={`${label} unit`}
-        size="sm"
         value={draft.mode}
         onChange={(value) => {
           onChange({ ...draft, mode: value as DurationMode });
@@ -269,12 +269,12 @@ function WorkoutEditorCard({
   return (
     <Card elevation="low" padding={5}>
       <VStack gap={4}>
-        <HStack gap={4} wrap="wrap">
+        <Grid columns={2} gap={4} align="end">
           <TextInput
             label="Workout name"
             description="ASCII letters, numbers, spaces, - and _; up to 15 characters."
             value={draft.name}
-            width={280}
+            width="100%"
             onChange={(name) => {
               onDraftChange((curr) => ({ ...curr, name }));
             }}
@@ -284,13 +284,13 @@ function WorkoutEditorCard({
             label="Sport"
             description="Activity type on the watch."
             value={draft.sport}
-            width={200}
+            width="100%"
             options={WORKOUT_SPORT_OPTIONS}
             onChange={(value) => {
               onDraftChange((curr) => ({ ...curr, sport: value as WorkoutSport }));
             }}
           />
-        </HStack>
+        </Grid>
 
         <Switch
           label="Warm-up"
