@@ -1,11 +1,15 @@
 // The rebuild loop (task 5.8, design D13, ADR-010): begin, then for each archived file read,
 // decode and insert or skip it, then commit. The UI drives the loop because the UI decodes
 // FIT files. Any failure or a cancel calls `abortRebuild`, so the old database stays in use
-// and no partial database is left (spec activity-import, "Rebuild fails"). `commitRebuild`
-// runs only after every file went through.
+// and no partial database is left (spec activity-import, "Rebuild fails"). An archived file
+// that no longer matches its checksum is the one read failure that does not stop the loop:
+// it is recorded as damaged, so one bad file cannot lock a profile that needs a rebuild.
+// `commitRebuild` runs only after every file went through.
 import type { RebuildCounts } from '../../../ipc/bindings/RebuildCounts';
-import { IpcError } from '../../../ipc/invoke';
+import { INTERNAL_KIND, IpcError } from '../../../ipc/invoke';
 import {
+  ARCHIVE_DAMAGED_KIND,
+  PROFILE_CLOSED_KIND,
   abortRebuild,
   beginRebuild,
   commitRebuild,
@@ -28,8 +32,9 @@ export type RebuildOutcome =
       kind: 'failed';
       message: string;
       /**
-       * True when the profile may now be closed: the commit failed (Rust closes the profile
-       * before the swap) or the clean-up after a failure failed. The app then shows the picker.
+       * True when the profile may now be closed: the commit failed and Rust could not open
+       * the old database again, or the clean-up after a failure failed. The app then shows
+       * the picker.
        */
       profileClosed: boolean;
     };
@@ -48,6 +53,33 @@ function messageOf(error: unknown): string {
   return error instanceof IpcError ? error.message : FAILED_MESSAGE;
 }
 
+/**
+ * Commit failures after which the profile may be closed. Any other kind means Rust kept the
+ * old database open if it was open.
+ */
+const CLOSED_AFTER_COMMIT = new Set([PROFILE_CLOSED_KIND, INTERNAL_KIND]);
+
+function isArchiveDamaged(error: unknown): boolean {
+  return error instanceof IpcError && error.kind === ARCHIVE_DAMAGED_KIND;
+}
+
+/** Handles one file. An archived file that fails its checksum is recorded as damaged. */
+async function handleFile(sessionId: string, index: number, timeZone: string): Promise<void> {
+  try {
+    await processFile(
+      {
+        read: () => readRebuildFile(sessionId, index),
+        save: (parsed) => insertRebuiltFile(sessionId, index, parsed),
+        skip: (status) => skipRebuiltFile(sessionId, index, status),
+      },
+      timeZone,
+    );
+  } catch (error: unknown) {
+    if (!isArchiveDamaged(error)) throw error;
+    await skipRebuiltFile(sessionId, index, 'damaged');
+  }
+}
+
 /** Handles each file in turn. Resolves `false` when the user cancelled part way. */
 async function handleAll(
   sessionId: string,
@@ -55,14 +87,7 @@ async function handleAll(
 ): Promise<boolean> {
   for (let index = 0; index < total; index += 1) {
     if (signal.aborted) return false;
-    await processFile(
-      {
-        read: () => readRebuildFile(sessionId, index),
-        save: (parsed) => insertRebuiltFile(sessionId, index, parsed),
-        skip: (status) => skipRebuiltFile(sessionId, index, status),
-      },
-      target.timeZone,
-    );
+    await handleFile(sessionId, index, target.timeZone);
     onProgress({ done: index + 1, total });
   }
   return !signal.aborted;
@@ -117,7 +142,8 @@ export async function runRebuild(
     return { kind: 'done', counts: await commitRebuild(start.sessionId) };
   } catch (error: unknown) {
     // Rust already ended the session and deleted the new database: nothing to abort.
-    return { kind: 'failed', message: messageOf(error), profileClosed: true };
+    const profileClosed = !(error instanceof IpcError) || CLOSED_AFTER_COMMIT.has(error.kind);
+    return { kind: 'failed', message: messageOf(error), profileClosed };
   }
 }
 

@@ -217,3 +217,25 @@ fn the_real_limit_stops_a_slow_query_after_about_two_seconds() {
     assert!(elapsed >= SQL_TIME_LIMIT, "{elapsed:?}");
     assert!(elapsed < SQL_TIME_LIMIT * 2, "{elapsed:?}");
 }
+
+#[test]
+fn a_value_over_one_megabyte_is_refused_not_built() {
+    let (vault, id) = shared(AgentAccess::StatsRoutes);
+    for sql in [
+        "SELECT printf('%.*c', 999999999, 'x')",
+        "SELECT length(randomblob(999999999))",
+        "SELECT length(zeroblob(999999999))",
+    ] {
+        let text = invalid_text(vault.agent.run_sql(&id.to_string(), sql));
+        assert!(text.contains("1 MB"), "{sql}: {text}");
+    }
+    // Just under the cap still works.
+    let result = vault
+        .agent
+        .run_sql(
+            &id.to_string(),
+            "SELECT length(printf('%.*c', 999999, 'x'))",
+        )
+        .unwrap();
+    assert_eq!(result.rows, vec![vec![json!(999_999)]]);
+}

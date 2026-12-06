@@ -557,3 +557,67 @@ fn rebuilt_files_rows_use_the_archive_file_name_and_size() {
     assert_eq!(size, 7);
     abort_rebuild(session).unwrap();
 }
+
+#[test]
+fn a_tampered_archived_file_is_archive_damaged_and_can_be_skipped() {
+    let v = vault();
+    let (live, parsed_by_sha) = v.import(&three_activities());
+    drop(live);
+    let mut session = begin_rebuild(&v.paths, v.id).unwrap();
+    let hashes = session.hashes().to_vec();
+    let path = archive_path(&v.archive_dir(), &hashes[1]).unwrap();
+    std::fs::write(&path, b"changed on disk").unwrap();
+
+    let err = session.read_file(&hashes[1]).unwrap_err();
+    assert_eq!(err.kind(), "archive_damaged", "{err:?}");
+    let message = err.to_string();
+    assert!(message.contains(&hashes[1]), "{message}");
+    assert!(
+        !message.contains(v.archive_dir().to_str().unwrap()),
+        "{message}"
+    );
+    // The archived original is never touched.
+    assert_eq!(std::fs::read(&path).unwrap(), b"changed on disk");
+
+    // The rebuild goes on: the file is recorded as damaged and the rest are stored.
+    record_rebuilt_skipped(&mut session, &hashes[1], FileStatus::Damaged).unwrap();
+    for sha in [&hashes[0], &hashes[2]] {
+        insert_rebuilt(&mut session, sha, &parsed_by_sha[sha]).unwrap();
+    }
+    let counts = commit_rebuild(session).unwrap();
+    assert_eq!(counts.damaged, 1);
+    assert_eq!(counts.files_read, 3);
+    assert_eq!(count(&v.open_live(), "activities"), 2);
+}
+
+#[test]
+fn a_plain_read_failure_is_still_io() {
+    let v = vault();
+    write_archive(&v.archive_dir(), &sha256_hex(b"a"), b"a").unwrap();
+    let session = begin_rebuild(&v.paths, v.id).unwrap();
+    std::fs::remove_file(archive_path(&v.archive_dir(), &sha256_hex(b"a")).unwrap()).unwrap();
+    let err = session.read_file(&sha256_hex(b"a")).unwrap_err();
+    assert_eq!(err.kind(), "io", "{err:?}");
+    abort_rebuild(session).unwrap();
+}
+
+#[test]
+fn commit_before_every_file_is_handled_is_refused_and_keeps_the_old_database() {
+    let v = vault();
+    let (live, parsed_by_sha) = v.import(&three_activities());
+    drop(live);
+    let old_bytes = std::fs::read(v.live()).unwrap();
+
+    let mut session = begin_rebuild(&v.paths, v.id).unwrap();
+    let first = session.hashes()[0].clone();
+    insert_rebuilt(&mut session, &first, &parsed_by_sha[&first]).unwrap();
+    let err = commit_rebuild(session).unwrap_err();
+
+    assert!(
+        matches!(&err, Error::InvalidInput(text) if text.contains("did not read every file")),
+        "{err:?}"
+    );
+    assert!(no_db_files(&staging(&v)));
+    assert_eq!(std::fs::read(v.live()).unwrap(), old_bytes);
+    assert_eq!(count(&v.open_live(), "activities"), 3);
+}

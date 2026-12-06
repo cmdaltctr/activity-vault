@@ -172,7 +172,19 @@ test('a failed step shows why and keeps the profile open', async () => {
   expect(onRebuilt).not.toHaveBeenCalled();
 });
 
-test('a failed commit tells the app the profile closed', async () => {
+test('a failed commit that closed the profile tells the app', async () => {
+  const closed = { kind: 'profile_closed', message: 'The swap failed. The profile was closed.' };
+  const { release } = mockRebuild({ commit_rebuild: closed });
+  const { rebuild, onProfileClosed } = await renderHook();
+  act(() => {
+    rebuild().start();
+  });
+  release();
+  await settle();
+  expect(onProfileClosed).toHaveBeenCalledWith(closed.message);
+});
+
+test('a failed commit that kept the old database open keeps the profile open', async () => {
   const { release } = mockRebuild({ commit_rebuild: { kind: 'io', message: 'The swap failed.' } });
   const { rebuild, onProfileClosed } = await renderHook();
   act(() => {
@@ -180,7 +192,8 @@ test('a failed commit tells the app the profile closed', async () => {
   });
   release();
   await settle();
-  expect(onProfileClosed).toHaveBeenCalledWith('The swap failed.');
+  expect(rebuild().state).toEqual({ name: 'failed', message: 'The swap failed.' });
+  expect(onProfileClosed).not.toHaveBeenCalled();
 });
 
 test('start is ignored while a rebuild runs', async () => {

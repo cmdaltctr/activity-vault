@@ -51,7 +51,7 @@ Each profile has `agent_access` in `profiles.json`. It is read on **every** tool
 For **each** tool call, the server:
 
 1. Reads the profile's access level and refuses if it is too low.
-2. Opens the profile database with `SQLITE_OPEN_READ_WRITE` and **without** `SQLITE_OPEN_CREATE`. (A read-only open fails on a WAL database when the `-shm` file is missing.)
+2. Opens the profile database with `SQLITE_OPEN_READ_WRITE` and **without** `SQLITE_OPEN_CREATE`. (A read-only open fails on a WAL database when the `-shm` file is missing.) Sets `SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE`, so closing the last connection never checkpoints or deletes `-wal` and `-shm` (after a rebuild swap they can belong to the app's new log).
 3. Sets `PRAGMA query_only = ON` and `PRAGMA busy_timeout = 5000`.
 4. Checks `PRAGMA user_version`. On mismatch: "Open Activity Vault and rebuild this profile's database". This runs before step 5, because the authorizer denies `PRAGMA`.
 5. Installs the allowlist authorizer: `SELECT`, reads of the allowed tables and plain SQL functions. Denies `ATTACH`, `PRAGMA` and all writes. For the SQL tool, `streams` is allowed only at `stats_routes` (its blob holds positions). The series and activity tools read `streams` at `stats` too; Rust drops positions and route bounds before it replies.
@@ -77,6 +77,7 @@ Every tool except `list_profiles` takes `profile_id` (the `id` from `list_profil
 - Readable tables: `activities`, `laps`, `devices`; `streams` only at `stats_routes`. `files`, `sqlite_*` tables, `pragma_*` tables and other table-valued functions (such as `json_each`) are not readable. The tool description lists the columns, because agents cannot read the schema.
 - Exactly one statement. A trailing `;` or comment is fine; a second statement is refused.
 - A progress handler stops the query after 2 seconds.
+- No string or blob the query builds or returns may be larger than 1 MB (`SQLITE_LIMIT_LENGTH` = 1,000,000 bytes), so a call such as `randomblob(999999999)` fails at once. This limit is set on the SQL tool only: the series tool reads `streams.data`, which can be larger.
 - **Binary columns are refused.** The only blob is the compressed sample data in `streams.data`. Hex of it is large and useless, so a query that returns it fails and names the column.
 - `count(*)` over a `WITH` table or subquery works. Its body is checked read by read, and a CTE named after a real table follows that table's rule (so a CTE named `files` is refused). `sqlite_*` and `pragma_*` tables are refused in any letter case.
 - Writes, `PRAGMA`, `ATTACH`, `VACUUM`, transactions and `load_extension` are refused.
@@ -91,6 +92,7 @@ Every tool except `list_profiles` takes `profile_id` (the `id` from `list_profil
 | `The query took too long and was stopped (the limit is 2 seconds). ...`              | `run_sql` runs longer than 2 seconds                          |
 | `Send exactly one SQL statement.` / `The SQL is empty. ...`                          | `run_sql` with two statements, or none                        |
 | `Column "<name>" holds binary data, which this tool cannot return. ...`              | `run_sql` returns a blob column                               |
+| `A value in the query is larger than 1 MB, which this tool does not allow. ...`      | `run_sql` builds or returns a string or blob over 1 MB        |
 | `... Open Activity Vault and rebuild this profile's database.`                       | Schema version mismatch, on every tool for that profile       |
 | `This profile has no database yet. Open Activity Vault and import activities first.` | A shared profile with no database file                        |
 | `Give a year, a year and a month, or a from and a to date. Do not mix them.`         | `get_totals` with a wrong set of period fields                |

@@ -80,17 +80,40 @@ impl AppState {
 
     /// Swaps the new database in, then opens the rebuilt profile (closing any other).
     ///
+    /// When the swap fails, the old database is unchanged and is opened again if the
+    /// profile was open as the rebuild began (spec "Rebuild fails": still in use).
+    ///
     /// # Errors
-    /// `invalid_input` when that rebuild is not running; `io` or `sqlite` when the swap
-    /// fails (the old database stays); the open errors of [`AppState::open_profile`];
-    /// `internal` for a poisoned lock.
+    /// - `invalid_input` when that rebuild is not running, or not every file was handled.
+    /// - `io` or `sqlite` when the swap fails; the old database stays and is open again
+    ///   if it was open before.
+    /// - `profile_closed` when the profile was open before but cannot be opened now. The
+    ///   message is the swap error (or the open error) plus a note.
+    /// - The open errors of [`AppState::open_profile`] for a profile that was not open.
+    /// - `internal` for a poisoned lock.
     pub fn commit_rebuild(&self, session_id: &str) -> Result<RebuildCounts, CommandError> {
         let mut sessions = self.lock_sessions()?;
         let job = take_job(&mut sessions, session_id)?;
         sessions.open = None;
-        let counts = commit_rebuild(job.session)?;
-        sessions.open = Some(self.open_connection(job.profile)?);
-        Ok(counts)
+        let committed = commit_rebuild(job.session).map_err(CommandError::from);
+        if committed.is_err() && !job.reopen {
+            return committed;
+        }
+        // The new database after a good swap, the old one after a failed swap.
+        match self.open_connection(job.profile) {
+            Ok(open) => {
+                sessions.open = Some(open);
+                committed
+            }
+            Err(open_error) => {
+                let cause = committed.err().unwrap_or(open_error);
+                Err(if job.reopen {
+                    CommandError::profile_closed(&cause)
+                } else {
+                    cause
+                })
+            }
+        }
     }
 
     /// Deletes the new database and keeps the old one. The profile is opened again when

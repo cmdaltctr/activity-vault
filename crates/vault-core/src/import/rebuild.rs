@@ -28,7 +28,7 @@ use ts_rs::TS;
 use super::save::{
     INSERT_FILE, SaveOutcome, activity_exists, insert_activity, insert_file, record_skipped,
 };
-use crate::archive::{archive_path, is_sha256_hex, read_archived};
+use crate::archive::{archive_path, is_sha256_hex, sha256_hex};
 use crate::domain::{FileStatus, ParsedActivity};
 use crate::paths::VaultPaths;
 use crate::{Error, Result, Uuid, db};
@@ -188,19 +188,32 @@ pub fn record_rebuilt_skipped(
 ///    database with an old write-ahead log.
 /// 3. Rename the new database over the live one (atomic), then fsync the folder.
 ///
-/// On any failure the new database is deleted and the live one is left in place.
+/// It refuses to swap while any archived file is not yet handled, so a rebuild never
+/// silently drops activities. On any failure the new database is deleted and the live one
+/// is left in place.
 ///
 /// # Errors
+/// [`Error::InvalidInput`] when a file of this rebuild was not handled;
 /// [`Error::Sqlite`] or [`Error::Io`] when a step fails.
 pub fn commit_rebuild(session: RebuildSession) -> Result<RebuildCounts> {
     let RebuildSession {
         conn,
         live,
         staging,
+        remaining,
         counts,
         ..
     } = session;
-    let result = finish_database(conn, &staging).and_then(|()| swap_in(&staging, &live));
+    let result = if remaining.is_empty() {
+        finish_database(conn, &staging).and_then(|()| swap_in(&staging, &live))
+    } else {
+        drop(conn);
+        Err(Error::InvalidInput(
+            "The rebuild did not read every file, so the old database was kept. Start the \
+             rebuild again."
+                .into(),
+        ))
+    };
     if let Err(err) = result {
         // Best effort: the error above is the one the user needs to see.
         let _ = remove_database_files(&staging);
@@ -232,16 +245,24 @@ impl RebuildSession {
         self.counts
     }
 
-    /// Reads one archived file of this rebuild and checks its SHA-256.
+    /// Reads one archived file of this rebuild and checks its SHA-256. The file is never
+    /// changed, also when it no longer matches.
     ///
     /// # Errors
     /// [`Error::InvalidInput`] when the hash is not one of this rebuild's files;
-    /// [`Error::Io`] when the file cannot be read or no longer matches its hash.
+    /// [`Error::ArchiveDamaged`] when the file no longer matches its hash (the UI records
+    /// it as damaged and goes on); [`Error::Io`] when the file cannot be read.
     pub fn read_file(&self, sha: &str) -> Result<Vec<u8>> {
         if !self.hashes.iter().any(|h| h == sha) {
             return Err(not_in_rebuild());
         }
-        read_archived(&self.archive_dir, sha)
+        let bytes = std::fs::read(archive_path(&self.archive_dir, sha)?)?;
+        if sha256_hex(&bytes) != sha {
+            return Err(Error::ArchiveDamaged {
+                sha: sha.to_owned(),
+            });
+        }
+        Ok(bytes)
     }
 
     /// The archive file name and size of a file not yet handled in this rebuild.

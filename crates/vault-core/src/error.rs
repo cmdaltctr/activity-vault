@@ -36,6 +36,18 @@ pub enum Error {
     #[error("{0}")]
     InvalidInput(String),
 
+    /// An archived original no longer matches its SHA-256, so it was not read (rebuild,
+    /// design D13). The rebuild records it as damaged and goes on. Carries the hash, never
+    /// the path.
+    #[error(
+        "The archived file {sha} no longer matches its checksum, so it was not read. \
+         Restore the archive folder from a backup to get it back."
+    )]
+    ArchiveDamaged {
+        /// The SHA-256 the file was stored under.
+        sha: String,
+    },
+
     /// A profile, database or activity does not exist. The text says what is missing.
     #[error("{0}")]
     NotFound(String),
@@ -117,6 +129,7 @@ impl Error {
             Self::Json(_) => "json",
             Self::SchemaMismatch { .. } => "schema_mismatch",
             Self::InvalidInput(_) => "invalid_input",
+            Self::ArchiveDamaged { .. } => "archive_damaged",
             Self::NotFound(_) => "not_found",
             Self::WatchOwned { .. } => "watch_owned",
             Self::VolumeAccessDenied => "volume_access_denied",
@@ -174,6 +187,10 @@ mod tests {
                 "schema_mismatch",
             ),
             (Error::InvalidInput("x".into()), "invalid_input"),
+            (
+                Error::ArchiveDamaged { sha: "ab".into() },
+                "archive_damaged",
+            ),
             (Error::NotFound("x".into()), "not_found"),
             (
                 Error::WatchOwned {

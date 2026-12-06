@@ -298,3 +298,33 @@ fn only_streams_has_position_columns() {
         }
     }
 }
+
+fn side_file(path: &Path, suffix: &str) -> PathBuf {
+    PathBuf::from(format!("{}{suffix}", path.display()))
+}
+
+#[test]
+fn closing_the_last_mcp_connection_does_not_checkpoint_or_delete_the_wal() {
+    let (_dir, path) = temp_db();
+    let app = open_app(&path).unwrap();
+    // The writer also skips its checkpoint on close, so its frames stay in `-wal`.
+    app.set_db_config(
+        rusqlite::config::DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE,
+        true,
+    )
+    .unwrap();
+    insert_activity(&app, HASH_A, 1, 100);
+    app.close().map_err(|(_, e)| e).unwrap();
+    let wal = side_file(&path, "-wal");
+    assert!(wal.is_file(), "the writer left no -wal to test with");
+    let size_before = std::fs::metadata(&path).unwrap().len();
+
+    let mcp = open_mcp(&path).unwrap();
+    assert_eq!(count(&mcp, "activities"), 1);
+    drop(mcp);
+
+    // A checkpoint on close would copy the frames into the file and delete `-wal` by name,
+    // which after a rebuild swap can be the GUI's new log.
+    assert!(wal.is_file(), "closing the MCP connection deleted -wal");
+    assert_eq!(std::fs::metadata(&path).unwrap().len(), size_before);
+}

@@ -163,16 +163,73 @@ describe('runRebuild (design D13, spec activity-import "Rebuild" and "Rebuild fa
     expect(progress).toEqual([]);
   });
 
-  test('a failed commit is reported, not aborted: Rust closed the profile', async () => {
+  test('a failed commit is reported, not aborted: Rust reopened the old database', async () => {
     const { commands } = mockRebuild({ fail: { commit_rebuild: DISK_FULL } });
     const { result } = run();
     await expect(result).resolves.toEqual({
       kind: 'failed',
       message: DISK_FULL.message,
-      profileClosed: true,
+      profileClosed: false,
     });
     expect(commands().at(-1)).toBe('commit_rebuild');
     expect(commands()).not.toContain('abort_rebuild');
+  });
+
+  test.each([
+    [
+      'profile_closed',
+      'The disk is full. The profile was closed. Open it again from the profile list.',
+    ],
+    ['internal', 'Something went wrong inside Activity Vault.'],
+  ])('a failed commit of kind %s says the profile is closed', async (kind, message) => {
+    const { commands } = mockRebuild({ fail: { commit_rebuild: { kind, message } } });
+    await expect(run().result).resolves.toEqual({ kind: 'failed', message, profileClosed: true });
+    expect(commands()).not.toContain('abort_rebuild');
+  });
+
+  test('a damaged archived file is skipped as damaged and the rebuild goes on', async () => {
+    const damaged = { kind: 'archive_damaged', message: 'The archived file ab no longer matches.' };
+    const { sent, commands } = mockRebuild({
+      beforeRead: (index) => {
+        if (index === 0) throwValue(damaged);
+      },
+    });
+    const { result, progress } = run();
+    await expect(result).resolves.toEqual({ kind: 'done', counts: COUNTS });
+    expect(commands()).toEqual([
+      'begin_rebuild',
+      'read_rebuild_file',
+      'skip_rebuilt_file',
+      'read_rebuild_file',
+      'skip_rebuilt_file',
+      'read_rebuild_file',
+      'skip_rebuilt_file',
+      'commit_rebuild',
+    ]);
+    expect(sent[2]).toEqual([
+      'skip_rebuilt_file',
+      { sessionId: SESSION, index: 0, status: 'damaged' },
+    ]);
+    expect(progress.at(-1)).toEqual({ done: 3, total: 3 });
+  });
+
+  test('a failed skip of a damaged archived file still aborts', async () => {
+    const damaged = { kind: 'archive_damaged', message: 'The archived file ab no longer matches.' };
+    const { commands } = mockRebuild({
+      fail: { skip_rebuilt_file: DISK_FULL },
+      beforeRead: () => throwValue(damaged),
+    });
+    await expect(run().result).resolves.toEqual({
+      kind: 'failed',
+      message: DISK_FULL.message,
+      profileClosed: false,
+    });
+    expect(commands()).toEqual([
+      'begin_rebuild',
+      'read_rebuild_file',
+      'skip_rebuilt_file',
+      'abort_rebuild',
+    ]);
   });
 
   test('a failed abort after a failure keeps the first message and says the profile closed', async () => {

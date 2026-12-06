@@ -202,3 +202,64 @@ fn a_poisoned_lock_is_an_internal_error_not_a_panic() {
         state.delete_profile(alex.id, |f| home.fake_bin(f))
     ));
 }
+
+/// A profile with one archived file and a database. Returns its ID.
+fn profile_with_archived_file(home: &TempHome, state: &AppState) -> Uuid {
+    let id = state.store.create("Alex", "blue").unwrap().id;
+    drop(open_app(&home.paths().database(id)).unwrap());
+    let bytes = b"synthetic archived file";
+    let sha = vault_core::archive::sha256_hex(bytes);
+    vault_core::archive::write_archive(&home.paths().archive_dir(id), &sha, bytes).unwrap();
+    id
+}
+
+const NOT_EVERY_FILE: &str = "The rebuild did not read every file";
+
+#[test]
+fn a_failed_commit_reopens_the_old_database_when_the_profile_was_open() {
+    let home = TempHome::new();
+    let state = home.state();
+    let id = profile_with_archived_file(&home, &state);
+    state.open_profile(id).unwrap();
+    let start = state.begin_rebuild(id).unwrap();
+    assert!(is_no_open_profile(state.with_open(|_| Ok(()))));
+
+    // The file was never handled, so the swap is refused and the old database stays.
+    let error = state.commit_rebuild(&start.session_id).unwrap_err();
+    assert_eq!(error.kind(), "invalid_input");
+    assert!(error.message().starts_with(NOT_EVERY_FILE), "{error:?}");
+    let open = fs::canonicalize(open_db_path(&state).unwrap()).unwrap();
+    assert_eq!(open, fs::canonicalize(home.paths().database(id)).unwrap());
+}
+
+#[test]
+fn a_failed_commit_that_cannot_reopen_says_the_profile_is_closed() {
+    let home = TempHome::new();
+    let state = home.state();
+    let id = profile_with_archived_file(&home, &state);
+    state.open_profile(id).unwrap();
+    let start = state.begin_rebuild(id).unwrap();
+    // The old database can no longer be opened (synthetic junk, not a real fault).
+    let live = home.paths().database(id);
+    fs::write(&live, b"not a database").unwrap();
+    for suffix in ["-wal", "-shm"] {
+        let _ = fs::remove_file(format!("{}{suffix}", live.display()));
+    }
+
+    let error = state.commit_rebuild(&start.session_id).unwrap_err();
+    assert_eq!(error.kind(), "profile_closed");
+    assert!(error.message().starts_with(NOT_EVERY_FILE), "{error:?}");
+    assert!(error.message().contains("profile list"), "{error:?}");
+    assert!(is_no_open_profile(state.with_open(|_| Ok(()))));
+}
+
+#[test]
+fn a_failed_commit_of_a_closed_profile_leaves_it_closed() {
+    let home = TempHome::new();
+    let state = home.state();
+    let id = profile_with_archived_file(&home, &state);
+    let start = state.begin_rebuild(id).unwrap();
+    let error = state.commit_rebuild(&start.session_id).unwrap_err();
+    assert_eq!(error.kind(), "invalid_input");
+    assert!(is_no_open_profile(state.with_open(|_| Ok(()))));
+}

@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags};
 
 use super::schema;
@@ -41,6 +42,9 @@ pub fn open_app(path: &Path) -> Result<Connection> {
 ///   on a WAL database whose `-shm` file is missing (sqlite.org/wal.html), for example
 ///   after the app closed cleanly. No `SQLITE_OPEN_URI`, so the path is never read as a URI.
 ///   `SQLITE_OPEN_NO_MUTEX`, because each connection is used by one tool call on one thread.
+/// - `SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE`: when this connection is the last one to close,
+///   SQLite would otherwise checkpoint, write the database file and delete `-wal` and
+///   `-shm` by name. After a rebuild swap those names can belong to the GUI's new log.
 /// - Then `PRAGMA query_only = ON` and [`BUSY_TIMEOUT`].
 /// - Then the version check.
 ///
@@ -60,6 +64,7 @@ pub fn open_mcp(path: &Path) -> Result<Connection> {
     }
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let conn = Connection::open_with_flags(path, flags)?;
+    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
     conn.pragma_update(None, "query_only", true)?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
     schema::check_version(&conn)?;

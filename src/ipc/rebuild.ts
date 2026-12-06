@@ -15,6 +15,19 @@ import type { SkipStatus } from './import';
 import { invokeTyped } from './invoke';
 
 /**
+ * `kind` from `readRebuildFile` when the archived file no longer matches its checksum. The
+ * file is left as it is; the rebuild records it as damaged and goes on.
+ */
+export const ARCHIVE_DAMAGED_KIND = 'archive_damaged';
+
+/**
+ * `kind` from `commitRebuild` when the swap failed and the profile, open before, could not
+ * be opened again. Any other `io`, `sqlite` or `invalid_input` failure leaves the old
+ * database open if it was open.
+ */
+export const PROFILE_CLOSED_KIND = 'profile_closed';
+
+/**
  * Starts a rebuild of profile `id`. The profile is closed until the rebuild ends. Rejects
  * with kind `update_pending` once an update is queued.
  */
@@ -22,7 +35,10 @@ export function beginRebuild(id: string): Promise<RebuildStart> {
   return invokeTyped('begin_rebuild', { id });
 }
 
-/** The bytes of archived file `index`, for the decoder. */
+/**
+ * The bytes of archived file `index`, for the decoder. Rejects with kind
+ * `ARCHIVE_DAMAGED_KIND` when the file no longer matches its checksum.
+ */
 export function readRebuildFile(sessionId: string, index: number): Promise<ArrayBuffer> {
   return invokeTyped('read_rebuild_file', { sessionId, index });
 }
@@ -45,7 +61,11 @@ export function skipRebuiltFile(
   return invokeTyped('skip_rebuilt_file', { sessionId, index, status });
 }
 
-/** Swaps the new database in. The rebuilt profile is the open profile afterwards. */
+/**
+ * Swaps the new database in. The rebuilt profile is the open profile afterwards. On a failed
+ * swap the old database stays, open again if it was open; kind `PROFILE_CLOSED_KIND` means
+ * it could not be opened again.
+ */
 export function commitRebuild(sessionId: string): Promise<RebuildCounts> {
   return invokeTyped('commit_rebuild', { sessionId });
 }

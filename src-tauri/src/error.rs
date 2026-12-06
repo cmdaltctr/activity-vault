@@ -12,6 +12,13 @@ use vault_core::ErrorPayload;
 /// `kind` for a failure inside the app that the user cannot fix by changing input.
 pub const INTERNAL: &str = "internal";
 
+/// `kind` when a rebuild commit failed and the profile, open before, could not be opened
+/// again. The UI shows the profile picker.
+pub const PROFILE_CLOSED: &str = "profile_closed";
+
+/// Added to the message of a [`PROFILE_CLOSED`] error.
+const PROFILE_CLOSED_NOTE: &str = "The profile was closed. Open it again from the profile list.";
+
 /// The message for an [`INTERNAL`] error.
 const INTERNAL_MESSAGE: &str = "Something went wrong inside Activity Vault. Try again, and restart the app if it keeps happening.";
 
@@ -26,6 +33,15 @@ impl CommandError {
         Self(ErrorPayload {
             kind: INTERNAL.to_owned(),
             message: INTERNAL_MESSAGE.to_owned(),
+        })
+    }
+
+    /// A [`PROFILE_CLOSED`] error: `cause`'s message, then a note that the profile was
+    /// closed.
+    pub fn profile_closed(cause: &Self) -> Self {
+        Self(ErrorPayload {
+            kind: PROFILE_CLOSED.to_owned(),
+            message: format!("{} {PROFILE_CLOSED_NOTE}", cause.0.message),
         })
     }
 
@@ -69,6 +85,26 @@ mod tests {
         assert_eq!(
             json,
             serde_json::json!({ "kind": "not_found", "message": "No such thing." })
+        );
+    }
+
+    #[test]
+    fn a_damaged_archive_file_keeps_its_kind_and_hash_but_no_path() {
+        let sha = "ab".repeat(32);
+        let error = CommandError::from(vault_core::Error::ArchiveDamaged { sha: sha.clone() });
+        assert_eq!(error.kind(), "archive_damaged");
+        assert!(error.message().contains(&sha));
+        assert!(!error.message().contains('/'));
+    }
+
+    #[test]
+    fn profile_closed_keeps_the_cause_and_adds_the_note() {
+        let cause = CommandError::from(vault_core::Error::InvalidInput("Swap failed.".into()));
+        let error = CommandError::profile_closed(&cause);
+        assert_eq!(error.kind(), PROFILE_CLOSED);
+        assert_eq!(
+            error.message(),
+            format!("Swap failed. {PROFILE_CLOSED_NOTE}")
         );
     }
 
