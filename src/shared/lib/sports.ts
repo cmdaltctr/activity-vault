@@ -31,12 +31,19 @@ type ColourKey =
   | 'indigo'
   | 'neutral';
 
+/**
+ * A sport colour: an Astryx Badge colour variant, or `neutral`. The activity list shows a
+ * sport as a Badge, and Badge has no brown or indigo, so sports never use those two.
+ * Yellow is a Badge variant but not a categorical data colour; `colourVar` maps it.
+ */
+type SportColour = Exclude<ColourKey, 'brown' | 'indigo'> | 'yellow';
+
 /** What the UI needs to show one sport. */
 interface Sport {
   /** British English, sentence case, for example "Strength training". */
   name: string;
   /** Colour key; `colourVar` gives its CSS custom property, `tokens.ts` its value. */
-  colour: ColourKey;
+  colour: SportColour;
   speed: SpeedDisplay;
 }
 
@@ -54,10 +61,14 @@ type Family =
   | 'snow'
   | 'other';
 
-// Each of the eight sports the two real watches recorded has its own colour (docs/research.md),
-// and each of those eight is also an Astryx Badge variant (Badge has no brown or indigo).
+// Each of the eight sports the two real watches recorded has its own colour (docs/research.md).
+// Every family colour is an Astryx Badge variant, so a sport's badge in the list has the
+// same colour as its route and chart bars (spec appearance, "One colour per sport").
+// Water sports take yellow, the one Badge colour left, which is closest to their old
+// amber brown. Snow sports share purple with yoga: it is the Badge colour closest to
+// indigo, and yoga has no distance, so the two never meet on the map or the distance chart.
 // Sub-sports share the colour of their sport, so indoor cycling is blue like cycling.
-const FAMILIES: Record<Family, { colour: ColourKey; speed: SpeedDisplay }> = {
+const FAMILIES: Record<Family, { colour: SportColour; speed: SpeedDisplay }> = {
   walking: { colour: 'green', speed: 'pace_and_speed' },
   running: { colour: 'orange', speed: 'pace_and_speed' },
   hiking: { colour: 'teal', speed: 'pace_and_speed' },
@@ -67,8 +78,8 @@ const FAMILIES: Record<Family, { colour: ColourKey; speed: SpeedDisplay }> = {
   yoga: { colour: 'purple', speed: 'speed' },
   strength: { colour: 'red', speed: 'speed' },
   cardio: { colour: 'pink', speed: 'speed' },
-  water: { colour: 'brown', speed: 'speed' },
-  snow: { colour: 'indigo', speed: 'speed' },
+  water: { colour: 'yellow', speed: 'speed' },
+  snow: { colour: 'purple', speed: 'speed' },
   other: { colour: 'neutral', speed: 'speed' },
 };
 
@@ -154,8 +165,11 @@ const CATEGORICAL: ReadonlySet<string> = new Set([
 
 /**
  * The Astryx CSS custom property for a colour key, a sport colour or a profile colour:
- * `--color-data-categorical-<colour>`, or `--color-data-neutral` for anything else.
+ * `--color-data-categorical-<colour>`, `--color-data-yellow-4` for yellow (Astryx has no
+ * categorical yellow; shade 4 stays readable on light and dark), or `--color-data-neutral`
+ * for anything else.
  */
 export function colourVar(colour: string): string {
+  if (colour === 'yellow') return '--color-data-yellow-4';
   return CATEGORICAL.has(colour) ? `--color-data-categorical-${colour}` : '--color-data-neutral';
 }

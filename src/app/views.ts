@@ -1,0 +1,8 @@
+// The views the app can show (design D7: no router, one piece of state drives the view).
+// The picker shows when no profile is open; every other view belongs to the open profile.
+export type View =
+  | { name: 'picker' }
+  | { name: 'list' }
+  | { name: 'activity'; id: number }
+  | { name: 'totals' }
+  | { name: 'settings' };

@@ -1,0 +1,143 @@
+// The profile picker at launch (spec profiles, "Profile picker at launch"). Built from the
+// Astryx `library` template: header, then a grid of tiles. Each tile is a ClickableCard,
+// so Tab moves from tile to tile with a focus ring and Return opens the focused profile
+// (spec appearance, "Tab through the picker").
+import { Banner } from '@astryxdesign/core/Banner';
+import { ClickableCard } from '@astryxdesign/core/ClickableCard';
+import { Grid } from '@astryxdesign/core/Grid';
+import { Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout';
+import { Heading, Text } from '@astryxdesign/core/Text';
+import { useState } from 'react';
+
+import type { Profile } from '../../../ipc/bindings/Profile';
+import { createProfile } from '../../../ipc/profiles';
+import { useProfiles } from '../hooks/use-profiles';
+import { nextColour } from '../lib/profile-rules';
+import { ColourSwatch } from './ColourSwatch';
+import { ProfileFormDialog } from './ProfileFormDialog';
+
+interface ProfilePickerProps {
+  /** True while a profile opens; the tiles are disabled meanwhile. */
+  isOpening: boolean;
+  /** A problem to show above the tiles, for example why a profile did not open. */
+  notice: string | null;
+  onOpen: (profile: Profile) => void;
+}
+
+function watchLine(profile: Profile): string {
+  if (profile.watches.length === 0) return 'No watch yet';
+  return profile.watches.map((watch) => watch.model).join(', ');
+}
+
+function ProfileTile({
+  profile,
+  isDisabled,
+  onOpen,
+}: {
+  profile: Profile;
+  isDisabled: boolean;
+  onOpen: (profile: Profile) => void;
+}) {
+  return (
+    <ClickableCard
+      label={`Open ${profile.name}`}
+      isDisabled={isDisabled}
+      onClick={() => {
+        onOpen(profile);
+      }}
+    >
+      <VStack gap={3}>
+        <ColourSwatch colour={profile.colour} size="lg" />
+        <VStack gap={1}>
+          <Heading level={2}>{profile.name}</Heading>
+          <Text type="supporting" color="secondary">
+            {watchLine(profile)}
+          </Text>
+        </VStack>
+      </VStack>
+    </ClickableCard>
+  );
+}
+
+/** The tiles, then "Add profile". With no profile yet, a line first says what one is. */
+function ProfileGrid({
+  profiles,
+  isOpening,
+  onOpen,
+  onAdd,
+}: {
+  profiles: Profile[];
+  isOpening: boolean;
+  onOpen: (profile: Profile) => void;
+  onAdd: () => void;
+}) {
+  return (
+    <VStack gap={6}>
+      {profiles.length === 0 && (
+        <Text color="secondary">
+          A profile keeps one person&apos;s activities and watches apart from everyone else&apos;s.
+          Add one for each person who uses this Mac.
+        </Text>
+      )}
+      <Grid columns={{ minWidth: 240, max: 6 }} gap={4}>
+        {profiles.map((profile) => (
+          <ProfileTile key={profile.id} profile={profile} isDisabled={isOpening} onOpen={onOpen} />
+        ))}
+        <ClickableCard label="Add profile" variant="muted" onClick={onAdd}>
+          <VStack gap={1}>
+            <Heading level={2}>Add profile</Heading>
+            <Text type="supporting" color="secondary">
+              A name and a colour
+            </Text>
+          </VStack>
+        </ClickableCard>
+      </Grid>
+    </VStack>
+  );
+}
+
+export function ProfilePicker({ isOpening, notice, onOpen }: ProfilePickerProps) {
+  const profiles = useProfiles();
+  const [isAdding, setIsAdding] = useState(false);
+
+  return (
+    <Layout
+      header={
+        <LayoutHeader hasDivider padding={6}>
+          <Heading level={1}>Choose a profile</Heading>
+        </LayoutHeader>
+      }
+      content={
+        <LayoutContent role="main" padding={6}>
+          <VStack gap={6}>
+            {notice !== null && <Banner status="error" title={notice} />}
+            {profiles.isError && <Banner status="error" title={profiles.error.message} />}
+            {profiles.isSuccess && (
+              <ProfileGrid
+                profiles={profiles.data}
+                isOpening={isOpening}
+                onOpen={onOpen}
+                onAdd={() => {
+                  setIsAdding(true);
+                }}
+              />
+            )}
+          </VStack>
+          {isAdding && (
+            <ProfileFormDialog
+              title="Add profile"
+              submitLabel="Add profile"
+              initialName=""
+              initialColour={nextColour(profiles.data ?? [])}
+              onOpenChange={setIsAdding}
+              onSubmit={createProfile}
+              onSaved={() => {
+                setIsAdding(false);
+              }}
+            />
+          )}
+        </LayoutContent>
+      }
+    />
+  );
+}

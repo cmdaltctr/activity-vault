@@ -103,9 +103,49 @@ describe('sport colour (spec appearance, "One colour per sport")', () => {
     expect(sport('generic').colour).toBe('neutral');
   });
 
-  test('every known sport uses a categorical colour or neutral', () => {
+  test('every known sport uses a categorical colour, yellow or neutral', () => {
     const keys = [...REAL_WATCH_SPORTS, 'open_water', 'rowing', 'alpine_skiing', 'hiit'];
-    for (const key of keys) expect([...CATEGORICAL, 'neutral']).toContain(sport(key).colour);
+    for (const key of keys) {
+      expect([...CATEGORICAL, 'yellow', 'neutral']).toContain(sport(key).colour);
+    }
+  });
+});
+
+// The colour variants of Astryx 0.7.19 Badge (`npx astryx component Badge`). The activity
+// list shows a sport as a Badge, so a sport colour outside this list shows as a grey
+// badge while the map and charts draw it in colour.
+const BADGE_COLOURS = [
+  'blue',
+  'cyan',
+  'green',
+  'orange',
+  'pink',
+  'purple',
+  'red',
+  'teal',
+  'yellow',
+];
+
+describe('sport colours are Badge variants (spec appearance, "One colour per sport")', () => {
+  test('every known sport family uses a Badge colour, or neutral for "Other"', () => {
+    for (const [key] of KNOWN_SPORTS) {
+      const { colour } = sport(key);
+      if (key === 'generic') expect(colour).toBe('neutral');
+      else expect(BADGE_COLOURS).toContain(colour);
+    }
+  });
+
+  test('water sports are yellow and snow sports are purple', () => {
+    for (const key of ['rowing', 'indoor_rowing', 'paddling', 'kayaking']) {
+      expect(sport(key).colour).toBe('yellow');
+    }
+    for (const key of ['cross_country_skiing', 'alpine_skiing', 'snowboarding', 'snowshoeing']) {
+      expect(sport(key).colour).toBe('purple');
+    }
+  });
+
+  test('yellow, which Astryx has no categorical data colour for, uses a yellow data shade', () => {
+    expect(colourVar('yellow')).toBe('--color-data-yellow-4');
   });
 });
 
@@ -146,15 +186,15 @@ const KNOWN_SPORTS: readonly (readonly [string, string, string, string])[] = [
   ['hiit', 'HIIT', 'pink', S],
   ['elliptical', 'Elliptical', 'pink', S],
   ['stair_climbing', 'Stair climbing', 'pink', S],
-  ['rowing', 'Rowing', 'brown', S],
-  ['indoor_rowing', 'Indoor rowing', 'brown', S],
-  ['paddling', 'Paddling', 'brown', S],
-  ['kayaking', 'Kayaking', 'brown', S],
-  ['stand_up_paddleboarding', 'Stand-up paddleboarding', 'brown', S],
-  ['cross_country_skiing', 'Cross-country skiing', 'indigo', S],
-  ['alpine_skiing', 'Alpine skiing', 'indigo', S],
-  ['snowboarding', 'Snowboarding', 'indigo', S],
-  ['snowshoeing', 'Snowshoeing', 'indigo', S],
+  ['rowing', 'Rowing', 'yellow', S],
+  ['indoor_rowing', 'Indoor rowing', 'yellow', S],
+  ['paddling', 'Paddling', 'yellow', S],
+  ['kayaking', 'Kayaking', 'yellow', S],
+  ['stand_up_paddleboarding', 'Stand-up paddleboarding', 'yellow', S],
+  ['cross_country_skiing', 'Cross-country skiing', 'purple', S],
+  ['alpine_skiing', 'Alpine skiing', 'purple', S],
+  ['snowboarding', 'Snowboarding', 'purple', S],
+  ['snowshoeing', 'Snowshoeing', 'purple', S],
 ];
 
 describe('the sport map, entry by entry', () => {
