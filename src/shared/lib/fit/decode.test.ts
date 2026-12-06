@@ -158,7 +158,7 @@ describe('ride-10k.fit', () => {
   });
 });
 
-describe('run-utc0-midnight.fit (00:30 local on 1 February, UTC+8)', () => {
+describe('run-utc8-local-midnight.fit (00:30 local on 1 February, UTC+8)', () => {
   const saved = env.TZ;
   afterEach(() => {
     if (saved === undefined) delete env.TZ;
@@ -172,7 +172,7 @@ describe('run-utc0-midnight.fit (00:30 local on 1 February, UTC+8)', () => {
     env.TZ = tz;
     // Proves the process zone really changed (getTimezoneOffset is UTC minus local).
     expect(new Date('2019-01-15T00:00:00Z').getTimezoneOffset()).toBe(minutesBehindUtc);
-    const a = activity('run-utc0-midnight.fit', 'Europe/London');
+    const a = activity('run-utc8-local-midnight.fit', 'Europe/London');
     expect(a.startTimeUtc).toBe(unix('2019-01-31T16:30:00Z'));
     expect(a.utcOffsetS).toBe(8 * HOUR);
     const local = new Date((a.startTimeUtc + a.utcOffsetS) * 1000);
