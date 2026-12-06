@@ -7,12 +7,13 @@ import { cursorPoint, endPoints, type LngLat } from './route';
 /** Token names for the map colours; `tokens.ts` resolves them for WebGL. */
 export const MAP_TOKENS = {
   // Near black in both modes, so the route sits over a darker outline on both map styles
-  // (design D8). `--color-text-primary` turns white in dark mode.
+  // (design D8).
   casing: '--color-on-light',
   background: '--color-background-body',
+  onLight: '--color-on-light',
+  onDark: '--color-on-dark',
   start: '--color-data-categorical-green',
   finish: '--color-data-categorical-red',
-  cursor: '--color-text-primary',
 } as const;
 
 /** Plain colours for the route layers. `line` is the sport colour. */

@@ -1,12 +1,15 @@
 // The app root: one TanStack Query client for the whole app (design D7), then the picker
 // while no profile is open, or the open profile's shell.
 import { AppShell } from '@astryxdesign/core/AppShell';
+import { Theme } from '@astryxdesign/core/theme';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
+import { defaultThemeSlug, themes } from '../astryx-themes';
 import { ProfilePicker } from '../features/profiles/components/ProfilePicker';
 import { SchemaMismatchDialog } from '../features/settings/components/SchemaMismatchDialog';
 import { UpdateNotice } from '../features/updates/components/UpdateNotice';
 import { UpdatesProvider } from '../features/updates/components/UpdatesProvider';
+import { useThemeMode } from '../shared/lib/use-appearance';
 import { ProfileShell } from './ProfileShell';
 import { useAppState } from './use-app-state';
 
@@ -22,7 +25,7 @@ function Root() {
         <ProfileShell app={app} profile={app.profile} />
       ) : (
         // The launch update check comes before any profile is open (spec app-updates).
-        <AppShell banner={<UpdateNotice />}>
+        <AppShell variant="surface" banner={<UpdateNotice />}>
           <ProfilePicker isOpening={app.isOpening} notice={app.notice} onOpen={app.open} />
         </AppShell>
       )}
@@ -42,11 +45,14 @@ function Root() {
 }
 
 export function App() {
+  const [mode] = useThemeMode();
   return (
-    <QueryClientProvider client={queryClient}>
-      <UpdatesProvider>
-        <Root />
-      </UpdatesProvider>
-    </QueryClientProvider>
+    <Theme theme={themes[defaultThemeSlug]} mode={mode}>
+      <QueryClientProvider client={queryClient}>
+        <UpdatesProvider>
+          <Root />
+        </UpdatesProvider>
+      </QueryClientProvider>
+    </Theme>
   );
 }

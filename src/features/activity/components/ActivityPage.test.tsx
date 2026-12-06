@@ -146,7 +146,7 @@ test('without distance the charts use time and there is no axis switch (spec "In
   serve({ series: { ...series, distance: [null, null, null], speed: [null, null, null] } });
   const page = await open();
   expect(charts(page)).toEqual(['Heart rate by Time']);
-  expect(page.querySelector('[role="radiogroup"]')).toBeNull();
+  expect(page.querySelector('[aria-label="Chart x-axis"]')).toBeNull();
 });
 
 test('hides the laps section when the activity has no laps (spec "Activity without laps")', async () => {

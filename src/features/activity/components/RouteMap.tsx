@@ -7,7 +7,11 @@ import { type GeoJSONSource, MapLibreMap, setWorkerUrl } from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
 
 import { resolveColour, sportColour } from '../../../shared/lib/tokens';
-import { type Appearance, useAppearance } from '../../../shared/lib/use-appearance';
+import {
+  type Appearance,
+  useAppearance,
+  useResolvedMapStyle,
+} from '../../../shared/lib/use-appearance';
 import type { CursorChannel } from '../lib/cursor';
 import {
   CURSOR_SOURCE,
@@ -35,14 +39,20 @@ const STYLES: Record<Appearance, string> = {
   dark: 'https://tiles.openfreemap.org/styles/dark',
 };
 
-function mapColours(sportKey: string): MapColours {
+function mapColours(sportKey: string, mapAppearance: Appearance): MapColours {
+  // Marker borders and the offline fallback match the chosen map tone even when the app
+  // itself uses the opposite mode.
+  const background = resolveColour(
+    mapAppearance === 'light' ? MAP_TOKENS.onDark : MAP_TOKENS.onLight,
+  );
+  const cursor = resolveColour(mapAppearance === 'light' ? MAP_TOKENS.onLight : MAP_TOKENS.onDark);
   return {
     line: sportColour(sportKey),
     casing: resolveColour(MAP_TOKENS.casing),
-    background: resolveColour(MAP_TOKENS.background),
+    background,
     start: resolveColour(MAP_TOKENS.start),
     finish: resolveColour(MAP_TOKENS.finish),
-    cursor: resolveColour(MAP_TOKENS.cursor),
+    cursor,
   };
 }
 
@@ -62,17 +72,18 @@ interface RouteMapProps {
 
 export function RouteMap({ coords, positions, sportKey, cursor }: RouteMapProps) {
   const container = useRef<HTMLDivElement>(null);
-  const appearance = useAppearance();
+  const appAppearance = useAppearance();
+  const mapAppearance = useResolvedMapStyle();
 
   useEffect(() => {
     const element = container.current;
     const bounds = boundsOf(coords);
     if (element === null || bounds === null) return;
-    // Read on each appearance change, so the route follows light and dark mode.
-    const colours = mapColours(sportKey);
+    // Read on each appearance or map-style change, so markers and route stay crisp.
+    const colours = mapColours(sportKey, mapAppearance);
     const map = new MapLibreMap({
       container: element,
-      style: STYLES[appearance],
+      style: STYLES[mapAppearance],
       bounds,
       fitBoundsOptions: { padding: 32, maxZoom: 16 },
     });
@@ -97,8 +108,18 @@ export function RouteMap({ coords, positions, sportKey, cursor }: RouteMapProps)
       unsubscribe();
       map.remove();
     };
-  }, [coords, positions, sportKey, cursor, appearance]);
+  }, [coords, positions, sportKey, cursor, mapAppearance, appAppearance]);
 
   // The one plain element allowed here (AGENTS.md section 10): sized by its Astryx parent.
-  return <div ref={container} style={{ width: '100%', height: '100%' }} />;
+  return (
+    <div
+      ref={container}
+      style={{
+        width: '100%',
+        height: '100%',
+        borderRadius: 'var(--radius-container)',
+        overflow: 'hidden',
+      }}
+    />
+  );
 }

@@ -4,6 +4,7 @@
 // The import runner lives here, so the header button, the watch banner and the empty list
 // share one run, and the run ends when the profile closes.
 import { AppShell } from '@astryxdesign/core/AppShell';
+import { VStack } from '@astryxdesign/core/VStack';
 
 import { ActivitiesPage } from '../features/activities/components/ActivitiesPage';
 import { ActivityPage } from '../features/activity/components/ActivityPage';
@@ -12,6 +13,7 @@ import { useImportRunner } from '../features/import/hooks/use-import-runner';
 import { WatchMoveDialog } from '../features/profiles/components/WatchMoveDialog';
 import { useWatchMove } from '../features/profiles/hooks/use-watch-move';
 import { AgentAccessSection } from '../features/settings/components/AgentAccessSection';
+import { AppearanceSection } from '../features/settings/components/AppearanceSection';
 import { RebuildSection } from '../features/settings/components/RebuildSection';
 import { SettingsPage } from '../features/settings/components/SettingsPage';
 import { TotalsPage } from '../features/totals/components/TotalsPage';
@@ -52,6 +54,7 @@ function Page({ app, profile, onImport }: PageProps) {
     case 'settings':
       return (
         <SettingsPage
+          appearance={<AppearanceSection />}
           updates={<UpdatesSection />}
           rebuild={
             <RebuildSection
@@ -88,11 +91,16 @@ export function ProfileShell({ app, profile }: ProfileShellProps) {
   });
   return (
     <AppShell
-      banner={<UpdateNotice />}
-      topNav={
+      variant="surface"
+      banner={
+        <VStack gap={0}>
+          <UpdateNotice />
+          <WatchBanner runner={runner} watch={watch} link={watchMove.link} />
+        </VStack>
+      }
+      sideNav={
         <AppHeader
-          importAction={<ImportButton runner={runner} />}
-          watchStatus={<WatchBanner runner={runner} watch={watch} link={watchMove.link} />}
+          importAction={<ImportButton runner={runner} isSidebar />}
           profile={profile}
           view={app.view}
           onNavigate={app.navigate}

@@ -1,7 +1,14 @@
 import { describe, expect, test } from 'vitest';
 
 import type { Series } from '../../../ipc/bindings/Series';
-import { chartSeries, effectiveAxis, hasDistance, xValues } from './chart-data';
+import {
+  chartAverage,
+  chartSeries,
+  effectiveAxis,
+  hasDistance,
+  meanValue,
+  xValues,
+} from './chart-data';
 
 /** A series of `n` samples with every column empty; tests fill in what they need. */
 function series(columns: Partial<Series>): Series {
@@ -92,5 +99,31 @@ describe('chartSeries', () => {
     const s = series({ time: [0, 1], speed: [0, 0], heartRate: [80, 0] });
     expect(chartSeries(s, 'yoga').map((c) => c.kind)).toEqual(['heartRate']);
     expect(chartSeries(s, 'walking').map((c) => c.kind)).toEqual(['heartRate']);
+  });
+});
+
+describe('meanValue and chartAverage', () => {
+  test('meanValue averages finite non-null samples and returns null when empty', () => {
+    expect(meanValue([null, 100, null, 140])).toBe(120);
+    expect(meanValue([null, null])).toBeNull();
+    expect(meanValue([10, Number.NaN, 20])).toBe(15);
+  });
+
+  test('chartAverage uses summary averages for heart rate, speed and pace, and series mean for elevation', () => {
+    expect(chartAverage('heartRate', [110, 150], { avgHeartRate: 132, avgSpeed: null })).toBe(132);
+    expect(chartAverage('heartRate', [110, 150], { avgHeartRate: null, avgSpeed: null })).toBe(130);
+    expect(chartAverage('elevation', [100, 140], { avgHeartRate: null, avgSpeed: null })).toBe(120);
+    expect(chartAverage('speed', [20, 30], { avgHeartRate: null, avgSpeed: 6.25 })).toBeCloseTo(
+      22.5,
+      9,
+    );
+    expect(chartAverage('speed', [20, null, 30], { avgHeartRate: null, avgSpeed: null })).toBe(25);
+    expect(chartAverage('pace', [350, 450], { avgHeartRate: null, avgSpeed: 4 })).toBeCloseTo(
+      250,
+      9,
+    );
+    expect(chartAverage('pace', [350, null, 450], { avgHeartRate: null, avgSpeed: null })).toBe(
+      400,
+    );
   });
 });

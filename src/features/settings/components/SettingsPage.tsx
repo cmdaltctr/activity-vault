@@ -1,14 +1,13 @@
-// The Settings view (task 7.4). Built from the Astryx `settings` template: a header, then
-// one row per section with its heading and description on the left and its controls on
-// the right. The template's side navigation is left out: three sections fit on one page.
-// Each section's controls are a slot that later tasks fill.
-import { Divider } from '@astryxdesign/core/Divider';
-import { Grid } from '@astryxdesign/core/Grid';
+// The Settings view (task 7.4): macOS System Settings grouped sections inside a 760px
+// reading column, each group with a heading, supporting note, and elevated Card.
+import { Card } from '@astryxdesign/core/Card';
 import { Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import type { ReactNode } from 'react';
 
 interface SettingsPageProps {
+  /** Global theme and map style preference (not scoped to one profile). */
+  appearance?: ReactNode;
   /** Slot (task 11.1): the installed version, update check and "Update and restart". */
   updates?: ReactNode;
   /** Slot (task 5.8, rebuild runner): the "Rebuild database" control and its progress. */
@@ -27,47 +26,51 @@ function SettingsSection({
   children: ReactNode;
 }) {
   return (
-    <Grid columns={{ minWidth: 320, max: 3 }} gap={10}>
+    <VStack gap={3}>
       <VStack gap={1}>
-        <Heading level={3} accessibilityLevel={2}>
-          {title}
-        </Heading>
+        <Heading level={2}>{title}</Heading>
         <Text type="supporting" color="secondary">
           {description}
         </Text>
       </VStack>
-      <VStack gap={4}>{children}</VStack>
-    </Grid>
+      <Card elevation="low" padding={5}>
+        {children}
+      </Card>
+    </VStack>
   );
 }
 
-export function SettingsPage({ updates, rebuild, agentAccess }: SettingsPageProps) {
+export function SettingsPage({ appearance, updates, rebuild, agentAccess }: SettingsPageProps) {
   return (
     <Layout
       height="fill"
-      contentWidth={1440}
+      contentWidth={760}
       header={
-        <LayoutHeader hasDivider>
+        <LayoutHeader hasDivider padding={5}>
           <Heading level={1}>Settings</Heading>
         </LayoutHeader>
       }
       content={
-        <LayoutContent role="main" padding={4}>
-          <VStack gap={4}>
+        <LayoutContent padding={6}>
+          <VStack gap={6}>
+            <SettingsSection
+              title="Appearance"
+              description="Applies across all profiles on this Mac."
+            >
+              {appearance}
+            </SettingsSection>
             <SettingsSection
               title="Updates"
               description="Activity Vault looks for a new version on GitHub when it starts. Updates never change your profiles, databases or original files."
             >
               {updates}
             </SettingsSection>
-            <Divider />
             <SettingsSection
               title="Database rebuild"
               description="Builds this profile's database again from its original files. Use it when the app asks for it, or when the list looks wrong. The original files do not change."
             >
               {rebuild}
             </SettingsSection>
-            <Divider />
             <SettingsSection
               title="Agent access"
               description="What an AI agent can read from this profile through MCP. Off unless you turn it on."

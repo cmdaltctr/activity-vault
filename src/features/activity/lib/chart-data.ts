@@ -1,5 +1,6 @@
 // Turns an activity series into uPlot chart data (design D9, spec activity-detail
 // "Time-series charts"). Pure functions, so the axis and gap rules are tested without a canvas.
+import type { ActivityDetail } from '../../../ipc/bindings/ActivityDetail';
 import type { Series } from '../../../ipc/bindings/Series';
 import { sport } from '../../../shared/lib/sports';
 import { paceSecondsPerKm } from '../../../shared/lib/units';
@@ -62,4 +63,35 @@ export function chartSeries(series: Series, sportKey: string): ChartSeries[] {
     );
   }
   return charts;
+}
+
+/** Arithmetic mean of finite non-null values, or `null` when none exist. */
+export function meanValue(values: (number | null)[]): number | null {
+  let sum = 0;
+  let count = 0;
+  for (const value of values) {
+    if (value !== null && Number.isFinite(value)) {
+      sum += value;
+      count += 1;
+    }
+  }
+  return count === 0 ? null : sum / count;
+}
+
+/** Idle average for the bottom legend of an activity chart in display units. */
+export function chartAverage(
+  kind: ChartKind,
+  values: (number | null)[],
+  detail: Pick<ActivityDetail, 'avgHeartRate' | 'avgSpeed'>,
+): number | null {
+  switch (kind) {
+    case 'heartRate':
+      return detail.avgHeartRate ?? meanValue(values);
+    case 'speed':
+      return detail.avgSpeed !== null ? detail.avgSpeed * 3.6 : meanValue(values);
+    case 'pace':
+      return detail.avgSpeed !== null ? paceSecondsPerKm(detail.avgSpeed) : meanValue(values);
+    case 'elevation':
+      return meanValue(values);
+  }
 }

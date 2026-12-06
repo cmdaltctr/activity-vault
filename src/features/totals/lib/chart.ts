@@ -66,6 +66,9 @@ function sportSeries(
 ): uPlot.Series[] {
   return stack.sports.map((key, i) => {
     const colour = colours.sports[i] ?? '';
+    const monthValues = stack.metres[i] ?? [];
+    const totalMetres = monthValues.reduce((sum, metres) => sum + metres, 0);
+    const avgMetres = monthValues.length > 0 ? totalMetres / monthValues.length : null;
     return {
       label: sportName(key),
       fill: colour,
@@ -74,7 +77,7 @@ function sportSeries(
       paths: bars,
       points: { show: false },
       value: (_u, _stacked, _seriesIdx, idx) =>
-        idx === null ? formatDistance(null) : formatDistance(stack.metres[i]?.[idx] ?? null),
+        idx === null ? formatDistance(avgMetres) : formatDistance(stack.metres[i]?.[idx] ?? null),
     };
   });
 }
@@ -103,12 +106,17 @@ export function chartOptions(
     },
     axes: [
       { ...axis(colours), splits: () => MONTHS, values: (_u, splits) => splits.map(monthShort) },
-      { ...axis(colours), values: (_u, splits) => splits.map((km) => `${String(km)} km`) },
+      {
+        ...axis(colours),
+        size: 68,
+        values: (_u, splits) => splits.map((km) => `${String(km)} km`),
+      },
     ],
     series: [
       {
         label: 'Month',
-        value: (_u, _month, _seriesIdx, idx) => (idx === null ? '' : monthShort(idx + 1)),
+        value: (_u, _month, _seriesIdx, idx) =>
+          idx === null ? 'Avg / month' : monthShort(idx + 1),
       },
       ...sportSeries(stack, colours, bars),
     ],

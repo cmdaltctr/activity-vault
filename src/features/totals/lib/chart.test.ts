@@ -105,13 +105,14 @@ describe('chartOptions', () => {
     expect(value(1, 6)).toBe('–');
   });
 
-  test('with no month under the cursor the values are a dash', () => {
-    expect(value(1, null)).toBe('–');
+  test('with no month under the cursor the values show monthly average per sport', () => {
+    expect(value(1, null)).toBe('4.2 km');
+    expect(value(2, null)).toBe('0.6 km');
   });
 
-  test('the x value on hover is the short month name', () => {
+  test('the x value is the short month name on hover, and Avg / month when idle', () => {
     expect(value(0, 2)).toBe('Mar');
-    expect(value(0, null)).toBe('');
+    expect(value(0, null)).toBe('Avg / month');
   });
 
   test('each sport bar starts on top of the sport below it (bands)', () => {

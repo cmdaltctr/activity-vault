@@ -1,27 +1,32 @@
 // The activity page (tasks 8.2 to 8.5, spec activity-detail): summary, route map, charts
 // and laps. From the Astryx `detail-page` template: same frame, header and section gaps.
 // It only composes; the rules live in ../lib and ../hooks.
+import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
-import { Layout, LayoutContent, LayoutHeader } from '@astryxdesign/core/Layout';
-import { Section } from '@astryxdesign/core/Section';
+import { Card } from '@astryxdesign/core/Card';
+import { Icon } from '@astryxdesign/core/Icon';
+import { HStack, Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout';
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { Heading, Text } from '@astryxdesign/core/Text';
-import { VStack } from '@astryxdesign/core/VStack';
 import { useMemo, useState } from 'react';
 
 import type { ActivityDetail } from '../../../ipc/bindings/ActivityDetail';
 import type { Series } from '../../../ipc/bindings/Series';
-import { sportName } from '../../../shared/lib/sports';
+import { sport, sportName } from '../../../shared/lib/sports';
+import { type MapStylePreference, useMapStyle } from '../../../shared/lib/use-appearance';
+import { ColourSwatch } from '../../profiles/components/ColourSwatch';
 import { useActivity } from '../hooks/use-activity';
 import { createCursorChannel } from '../lib/cursor';
 import { routeCoordinates } from '../lib/route';
+import { activitySubtitle } from '../lib/summary';
 import { ActivityCharts } from './ActivityCharts';
 import { LapsTable } from './LapsTable';
 import { RouteMap } from './RouteMap';
 import { SummaryPanel } from './SummaryPanel';
 
-/** Height of the map section, on the Astryx size scale (a number is CSS pixels). */
-const MAP_HEIGHT = 360;
+/** Height of the map card, in CSS pixels. */
+const MAP_HEIGHT = 420;
 
 interface ActivityPageProps {
   profileId: string;
@@ -29,22 +34,45 @@ interface ActivityPageProps {
   onBack: () => void;
 }
 
+function asMapStyle(value: string): MapStylePreference {
+  return value === 'light' || value === 'dark' ? value : 'auto';
+}
+
 function MapSection({ detail, series }: { detail: ActivityDetail; series: Series }) {
   // One channel per page: the charts publish the cursor index, the map marker listens.
   const [cursor] = useState(createCursorChannel);
+  const [mapStyle, setMapStyle] = useMapStyle();
   const coords = useMemo(() => routeCoordinates(series), [series]);
   return (
     <>
       {coords.length === 0 ? (
-        <Section>
+        <Card variant="muted" padding={6}>
           <Text color="secondary">No GPS data for this activity</Text>
-        </Section>
+        </Card>
       ) : (
-        <Section padding={0} height={MAP_HEIGHT}>
-          <RouteMap coords={coords} positions={series} sportKey={detail.sport} cursor={cursor} />
-        </Section>
+        <VStack gap={3}>
+          <HStack hAlign="between" vAlign="center" gap={3}>
+            <Heading level={2}>Route</Heading>
+            <SegmentedControl
+              label="Map style"
+              size="sm"
+              value={mapStyle}
+              onChange={(value) => {
+                setMapStyle(asMapStyle(value));
+              }}
+            >
+              <SegmentedControlItem value="auto" label="Auto" />
+              <SegmentedControlItem value="light" label="Light" />
+              <SegmentedControlItem value="dark" label="Dark" />
+            </SegmentedControl>
+          </HStack>
+          <Card padding={0} elevation="low" height={MAP_HEIGHT}>
+            <RouteMap coords={coords} positions={series} sportKey={detail.sport} cursor={cursor} />
+          </Card>
+        </VStack>
       )}
       <ActivityCharts
+        detail={detail}
         series={series}
         sportKey={detail.sport}
         syncKey={`activity-${String(detail.id)}`}
@@ -57,30 +85,33 @@ function MapSection({ detail, series }: { detail: ActivityDetail; series: Series
 function Body({ profileId, activityId }: Omit<ActivityPageProps, 'onBack'>) {
   const { detail, series } = useActivity(profileId, activityId);
   const error = detail.error ?? series.error;
-  if (error !== null) return <Text>{error.message}</Text>;
-  if (detail.data === undefined || series.data === undefined) return <Spinner />;
+  if (error !== null) return <Banner status="error" title={error.message} />;
+  if (detail.data === undefined || series.data === undefined) {
+    return <Spinner label="Loading activity" />;
+  }
   return (
-    <VStack gap={4}>
-      <Section>
-        <SummaryPanel detail={detail.data} />
-      </Section>
+    <VStack gap={5}>
+      <SummaryPanel detail={detail.data} />
       <MapSection detail={detail.data} series={series.data} />
-      {detail.data.laps.length > 0 && (
-        <Section>
-          <LapsTable detail={detail.data} />
-        </Section>
-      )}
+      {detail.data.laps.length > 0 && <LapsTable detail={detail.data} />}
     </VStack>
   );
 }
 
 function Title({ detail }: { detail: ActivityDetail | undefined }) {
   if (detail === undefined) return <Heading level={1}>Activity</Heading>;
-  // Date and start time are in the summary, with the estimated time-zone flag (design D4).
   return (
-    <Heading level={1} maxLines={1}>
-      {sportName(detail.sport)}
-    </Heading>
+    <VStack gap={1}>
+      <HStack gap={2} vAlign="center">
+        <ColourSwatch colour={sport(detail.sport).colour} size="sm" />
+        <Heading level={1} maxLines={1}>
+          {sportName(detail.sport)}
+        </Heading>
+      </HStack>
+      <Text type="supporting" color="secondary" hasTabularNumbers>
+        {activitySubtitle(detail)}
+      </Text>
+    </VStack>
   );
 }
 
@@ -90,18 +121,24 @@ export function ActivityPage({ profileId, activityId, onBack }: ActivityPageProp
   return (
     <Layout
       height="fill"
-      contentWidth={1000}
+      contentWidth={1040}
       defaultHasDividers
       header={
-        <LayoutHeader hasDivider padding={4}>
-          <VStack gap={3} hAlign="start">
-            <Button label="Back" variant="ghost" size="sm" onClick={onBack} />
+        <LayoutHeader hasDivider padding={5}>
+          <VStack gap={2} hAlign="start">
+            <Button
+              label="Back"
+              icon={<Icon icon="chevronLeft" size="sm" />}
+              variant="ghost"
+              size="sm"
+              onClick={onBack}
+            />
             <Title detail={detail.data} />
           </VStack>
         </LayoutHeader>
       }
       content={
-        <LayoutContent role="main">
+        <LayoutContent padding={6}>
           <Body profileId={profileId} activityId={activityId} />
         </LayoutContent>
       }
