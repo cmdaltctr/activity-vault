@@ -61,14 +61,13 @@ A file can be saved or skipped once. A second call for the same index is refused
 
 ### Errors the UI shows
 
-| Kind                    | When                                                                   |
-| ----------------------- | ---------------------------------------------------------------------- |
-| `invalid_input`         | No profile open, another import running, unknown session, changed file |
-| `update_pending`        | "Update and restart" is waiting                                        |
-| `watch_owned`           | The watch belongs to another profile                                   |
-| `volume_access_denied`  | macOS refused to let the app read the watch                            |
-| `zip_too_large` and co. | A zip limit was hit (see the error-kind table in `api/ipc.md`)         |
-| `io`, `sqlite`          | The disk or the database failed. The file stays waiting                |
+| Kind                   | When                                                                                                 |
+| ---------------------- | ---------------------------------------------------------------------------------------------------- |
+| `invalid_input`        | No profile open, another import running, unknown session, changed file, zip limit hit or damaged zip |
+| `update_pending`       | "Update and restart" is waiting                                                                      |
+| `watch_owned`          | The watch belongs to another profile                                                                 |
+| `volume_access_denied` | macOS refused to let the app read the watch                                                          |
+| `io`, `sqlite`         | The disk or the database failed. The file stays waiting                                              |
 
 ## Watch banner: `detect_watches()`
 
