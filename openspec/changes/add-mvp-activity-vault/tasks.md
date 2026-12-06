@@ -97,7 +97,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
 ## 5. Core: import pipeline
 
-- [ ] 5.1 Test-first: source scanning.
+- [x] 5.1 Test-first: source scanning.
   - The folder or zip is chosen through a `tauri-plugin-dialog` command.
   - Any case, sub-folders, nested zips extracted into a cache folder.
   - `enclosed_name`, depth (the chosen zip is level 1), entry and size limits.
@@ -129,8 +129,8 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
   Verify: `cargo test`, then the mutation check
 
-- [ ] 5.5 Import runner in the UI (scan, parse one file at a time, save, Channel progress, summary counts; damaged files do not stop the run). Verify: Vitest with `mockIPC`
-- [ ] 5.6 Watch detection.
+- [x] 5.5 Import runner in the UI (scan, parse one file at a time, save, Channel progress, summary counts; damaged files do not stop the run). Verify: Vitest with `mockIPC`
+- [x] 5.6 Watch detection.
   - Poll `/Volumes` every 3 s and read `GarminDevice.xml`.
   - Count files whose hash is not in `files`. Read only.
   - On `PermissionDenied`, show the "Removable Volumes" message.
@@ -138,8 +138,8 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
   Verify: `cargo test` on a fake volume; a test that the source bytes are unchanged after import; a test that a duplicate-activity file no longer counts as new
 
 - [x] 5.7 Test-first: the staged rebuild in Rust (`begin_rebuild`, `insert_rebuilt`, `commit_rebuild`, `abort_rebuild`; design D13), driven by synthetic `ParsedActivity` values. Verify: `cargo test` that counts match, duplicates are skipped, an abort keeps the old database, and no `-wal`/`-shm` is left over. Then the mutation check
-- [ ] 5.8 Rebuild runner in the UI (button in Settings, progress, result) using the shared decoder. Verify: Vitest with `mockIPC`
-- [ ] 5.9 Local-only test on the real backup.
+- [x] 5.8 Rebuild runner in the UI (button in Settings, progress, result) using the shared decoder. Verify: Vitest with `mockIPC`
+- [x] 5.9 Local-only test on the real backup.
   - Read `ACTIVITY_VAULT_REAL_DATA_DIR`.
   - Vitest decodes 72 activities and writes the normalised data to a temp file.
   - Rust saves the data twice: 72, then 0 new.
@@ -219,7 +219,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 
 ## 11. Updates in the app
 
-- [ ] 11.1 Add the updater and process plugins.
+- [x] 11.1 Add the updater and process plugins.
   - Launch check, the "Update available" notice, "Update and restart", "Later", and "Check for updates" in Settings.
   - The Rust update guard that refuses new imports and rebuilds once an update is queued.
   - Error states: download failed, and running from the disk image or a read-only location.
