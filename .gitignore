@@ -28,3 +28,7 @@ reports/
 # Synthetic test fixtures are allowed (made by scripts/make-fixtures.mjs)
 !fixtures/fit/*.fit
 !fixtures/fit/*.zip
+
+# cargo-mutants output (AGENTS.md section 8)
+mutants.out/
+mutants.out.old/
