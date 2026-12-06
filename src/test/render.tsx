@@ -17,6 +17,8 @@ afterEach(() => {
 interface Rendered {
   container: HTMLElement;
   client: QueryClient;
+  /** Unmounts now, for tests of cleanup on unmount. Safe to call before the auto-unmount. */
+  unmount: () => void;
 }
 
 /** Mounts `ui` and waits for the first render and its effects. Unmounted after each test. */
@@ -29,13 +31,17 @@ export async function render(ui: ReactNode): Promise<Rendered> {
     root.render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
     await Promise.resolve();
   });
-  mounted.push(() => {
+  let isMounted = true;
+  const unmount = () => {
+    if (!isMounted) return;
+    isMounted = false;
     act(() => {
       root.unmount();
     });
     container.remove();
-  });
-  return { container, client };
+  };
+  mounted.push(unmount);
+  return { container, client, unmount };
 }
 
 /** Lets pending promises (IPC mocks, query results) settle, then flushes React updates. */

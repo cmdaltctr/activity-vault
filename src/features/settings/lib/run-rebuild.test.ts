@@ -1,0 +1,282 @@
+import { readFileSync } from 'node:fs';
+
+import { mockIPC } from '@tauri-apps/api/mocks';
+import { describe, expect, test, vi } from 'vitest';
+
+import type { RebuildCounts } from '../../../ipc/bindings/RebuildCounts';
+import { throwValue } from '../../../ipc/test-helpers';
+import * as fileStep from '../../../shared/lib/fit/process-file';
+import { rebuildRows, type RebuildProgress, runRebuild } from './run-rebuild';
+
+// Lets one test make the file step throw a plain error (a bug), which no IPC reply can do:
+// the wrappers turn every rejection into an `IpcError`.
+vi.mock('../../../shared/lib/fit/process-file', async (importOriginal) => {
+  const real = await importOriginal<typeof fileStep>();
+  return { processFile: vi.fn(real.processFile) };
+});
+
+const PROFILE = { id: '11111111-1111-4111-8111-111111111111', timeZone: 'Europe/London' };
+const SESSION = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const COUNTS: RebuildCounts = {
+  filesRead: 3,
+  activitiesStored: 1,
+  duplicatesSkipped: 0,
+  damaged: 1,
+  notActivity: 1,
+};
+
+// Synthetic fixtures made by scripts/make-fixtures.mjs.
+const bytes = (name: string): ArrayBuffer =>
+  Uint8Array.from(readFileSync(`fixtures/fit/${name}`)).buffer;
+const FILES = [bytes('walk-gps-hr.fit'), bytes('settings.fit'), new ArrayBuffer(3)];
+
+type Failure = { kind: string; message: string };
+
+interface Mock {
+  /** The archived files; the default has one activity, one settings file and junk. */
+  files?: ArrayBuffer[];
+  /** Fails the first call to this command. */
+  fail?: Partial<Record<string, Failure>>;
+  /** Runs before each file read, for example to cancel part way. */
+  beforeRead?: (index: number) => void;
+}
+
+const DISK_FULL: Failure = { kind: 'io', message: 'The disk is full.' };
+
+/** Mocks the rebuild commands; returns the commands in the order they were sent. */
+function mockRebuild({ files = FILES, fail = {}, beforeRead }: Mock = {}) {
+  const sent: [string, unknown][] = [];
+  mockIPC((cmd, args) => {
+    sent.push([cmd, args]);
+    const failure = fail[cmd];
+    if (failure) return throwValue(failure);
+    switch (cmd) {
+      case 'begin_rebuild':
+        return { sessionId: SESSION, total: files.length };
+      case 'read_rebuild_file': {
+        const { index } = args as { index: number };
+        beforeRead?.(index);
+        return files[index];
+      }
+      case 'insert_rebuilt_file':
+        return 'imported';
+      case 'commit_rebuild':
+        return COUNTS;
+      default:
+        return null;
+    }
+  });
+  const commands = () => sent.map(([cmd]) => cmd);
+  return { sent, commands };
+}
+
+function run(signal = new AbortController().signal) {
+  const progress: RebuildProgress[] = [];
+  const result = runRebuild(PROFILE, signal, (p) => progress.push(p));
+  return { result, progress };
+}
+
+describe('runRebuild (design D13, spec activity-import "Rebuild" and "Rebuild fails")', () => {
+  test('decodes every archived file, inserts or skips it, then commits', async () => {
+    const { sent, commands } = mockRebuild();
+    const { result, progress } = run();
+    await expect(result).resolves.toEqual({ kind: 'done', counts: COUNTS });
+    expect(commands()).toEqual([
+      'begin_rebuild',
+      'read_rebuild_file',
+      'insert_rebuilt_file',
+      'read_rebuild_file',
+      'skip_rebuilt_file',
+      'read_rebuild_file',
+      'skip_rebuilt_file',
+      'commit_rebuild',
+    ]);
+    expect(sent[0]).toEqual(['begin_rebuild', { id: PROFILE.id }]);
+    expect(sent[1]).toEqual(['read_rebuild_file', { sessionId: SESSION, index: 0 }]);
+    expect(sent[2]?.[1]).toMatchObject({
+      sessionId: SESSION,
+      index: 0,
+      parsed: { sport: 'walking' },
+    });
+    expect(sent[4]).toEqual([
+      'skip_rebuilt_file',
+      { sessionId: SESSION, index: 1, status: 'not_activity' },
+    ]);
+    expect(sent[6]).toEqual([
+      'skip_rebuilt_file',
+      { sessionId: SESSION, index: 2, status: 'damaged' },
+    ]);
+    expect(sent[7]).toEqual(['commit_rebuild', { sessionId: SESSION }]);
+    expect(progress).toEqual([
+      { done: 0, total: 3 },
+      { done: 1, total: 3 },
+      { done: 2, total: 3 },
+      { done: 3, total: 3 },
+    ]);
+  });
+
+  test("decodes with the profile's home time zone", async () => {
+    // This file has no local time, so the home zone gives its UTC offset.
+    const { sent } = mockRebuild({ files: [bytes('no-serial-no-local-time.fit')] });
+    await runRebuild(
+      { ...PROFILE, timeZone: 'Asia/Tokyo' },
+      new AbortController().signal,
+      () => undefined,
+    );
+    expect(sent[2]?.[1]).toMatchObject({ parsed: { utcOffsetS: 9 * 3600 } });
+  });
+
+  test('an archive with no files commits at once', async () => {
+    const { commands } = mockRebuild({ files: [] });
+    const { result, progress } = run();
+    await expect(result).resolves.toEqual({ kind: 'done', counts: COUNTS });
+    expect(progress).toEqual([{ done: 0, total: 0 }]);
+    expect(commands()).toEqual(['begin_rebuild', 'commit_rebuild']);
+  });
+
+  test.each(['read_rebuild_file', 'insert_rebuilt_file', 'skip_rebuilt_file'])(
+    'a failed %s aborts and never commits; the old database stays',
+    async (cmd) => {
+      const { sent, commands } = mockRebuild({ fail: { [cmd]: DISK_FULL } });
+      const { result } = run();
+      await expect(result).resolves.toEqual({
+        kind: 'failed',
+        message: DISK_FULL.message,
+        profileClosed: false,
+      });
+      expect(commands()).not.toContain('commit_rebuild');
+      expect(sent.at(-1)).toEqual(['abort_rebuild', { sessionId: SESSION }]);
+      expect(commands().filter((c) => c === 'abort_rebuild')).toHaveLength(1);
+    },
+  );
+
+  test('a refused start sends nothing else (no session to abort)', async () => {
+    const pending = { kind: 'update_pending', message: 'An update is being installed.' };
+    const { commands } = mockRebuild({ fail: { begin_rebuild: pending } });
+    const { result, progress } = run();
+    await expect(result).resolves.toEqual({
+      kind: 'failed',
+      message: pending.message,
+      profileClosed: false,
+    });
+    expect(commands()).toEqual(['begin_rebuild']);
+    expect(progress).toEqual([]);
+  });
+
+  test('a failed commit is reported, not aborted: Rust closed the profile', async () => {
+    const { commands } = mockRebuild({ fail: { commit_rebuild: DISK_FULL } });
+    const { result } = run();
+    await expect(result).resolves.toEqual({
+      kind: 'failed',
+      message: DISK_FULL.message,
+      profileClosed: true,
+    });
+    expect(commands().at(-1)).toBe('commit_rebuild');
+    expect(commands()).not.toContain('abort_rebuild');
+  });
+
+  test('a failed abort after a failure keeps the first message and says the profile closed', async () => {
+    const { commands } = mockRebuild({
+      fail: { insert_rebuilt_file: DISK_FULL, abort_rebuild: { kind: 'io', message: 'Busy.' } },
+    });
+    const { result } = run();
+    await expect(result).resolves.toEqual({
+      kind: 'failed',
+      message: DISK_FULL.message,
+      profileClosed: true,
+    });
+    expect(commands()).not.toContain('commit_rebuild');
+  });
+
+  test('cancel part way aborts after the current file and never commits', async () => {
+    const controller = new AbortController();
+    const { commands } = mockRebuild({
+      beforeRead: (index) => {
+        if (index === 1) controller.abort();
+      },
+    });
+    const { result, progress } = run(controller.signal);
+    await expect(result).resolves.toEqual({ kind: 'cancelled' });
+    expect(commands()).toEqual([
+      'begin_rebuild',
+      'read_rebuild_file',
+      'insert_rebuilt_file',
+      'read_rebuild_file',
+      'skip_rebuilt_file',
+      'abort_rebuild',
+    ]);
+    expect(progress.at(-1)).toEqual({ done: 2, total: 3 });
+  });
+
+  test('cancel during the last file still aborts instead of committing', async () => {
+    const controller = new AbortController();
+    const { commands } = mockRebuild({
+      beforeRead: (index) => {
+        if (index === 2) controller.abort();
+      },
+    });
+    await expect(run(controller.signal).result).resolves.toEqual({ kind: 'cancelled' });
+    expect(commands()).not.toContain('commit_rebuild');
+    expect(commands().at(-1)).toBe('abort_rebuild');
+  });
+
+  test('a cancel whose abort fails is a failure with the profile closed', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const busy = { kind: 'io', message: 'The new database could not be deleted.' };
+    const { commands } = mockRebuild({ fail: { abort_rebuild: busy } });
+    await expect(run(controller.signal).result).resolves.toEqual({
+      kind: 'failed',
+      message: busy.message,
+      profileClosed: true,
+    });
+    expect(commands()).toEqual(['begin_rebuild', 'abort_rebuild']);
+  });
+
+  test('a rejection that is not an ErrorPayload gives the internal message and aborts', async () => {
+    const sent: string[] = [];
+    mockIPC((cmd) => {
+      sent.push(cmd);
+      if (cmd === 'begin_rebuild') return { sessionId: SESSION, total: 1 };
+      if (cmd === 'read_rebuild_file') throw new TypeError('bug');
+      return null;
+    });
+    await expect(run().result).resolves.toEqual({
+      kind: 'failed',
+      message: expect.stringContaining('Something went wrong inside Activity Vault') as string,
+      profileClosed: false,
+    });
+    expect(sent).toEqual(['begin_rebuild', 'read_rebuild_file', 'abort_rebuild']);
+  });
+
+  test('a bug in the file step still aborts, with a plain message', async () => {
+    const { commands } = mockRebuild();
+    vi.mocked(fileStep.processFile).mockRejectedValueOnce(new TypeError('bug'));
+    await expect(run().result).resolves.toEqual({
+      kind: 'failed',
+      message: 'The rebuild stopped. The old database is still in use.',
+      profileClosed: false,
+    });
+    expect(commands()).toEqual(['begin_rebuild', 'abort_rebuild']);
+  });
+});
+
+describe('rebuildRows', () => {
+  test('lists every count with its label, for the result rows', () => {
+    expect(
+      rebuildRows({
+        filesRead: 75,
+        activitiesStored: 72,
+        duplicatesSkipped: 1,
+        damaged: 1,
+        notActivity: 1,
+      }),
+    ).toEqual([
+      { label: 'Original files read', value: 75 },
+      { label: 'Activities stored', value: 72 },
+      { label: 'Duplicates skipped', value: 1 },
+      { label: 'Damaged files', value: 1 },
+      { label: 'Files with no activity', value: 1 },
+    ]);
+  });
+});

@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import { ProfilePicker } from '../features/profiles/components/ProfilePicker';
 import { SchemaMismatchDialog } from '../features/settings/components/SchemaMismatchDialog';
+import { UpdateNotice } from '../features/updates/components/UpdateNotice';
+import { UpdatesProvider } from '../features/updates/components/UpdatesProvider';
 import { ProfileShell } from './ProfileShell';
 import { useAppState } from './use-app-state';
 
@@ -19,12 +21,21 @@ function Root() {
       {app.profile ? (
         <ProfileShell app={app} profile={app.profile} />
       ) : (
-        <AppShell>
+        // The launch update check comes before any profile is open (spec app-updates).
+        <AppShell banner={<UpdateNotice />}>
           <ProfilePicker isOpening={app.isOpening} notice={app.notice} onOpen={app.open} />
         </AppShell>
       )}
       {app.mismatch && (
-        <SchemaMismatchDialog profile={app.mismatch} onClose={app.dismissMismatch} />
+        <SchemaMismatchDialog
+          profile={app.mismatch}
+          onClose={app.dismissMismatch}
+          // Rust has the rebuilt profile open; opening it again is harmless and reuses the
+          // normal open path (view, notice and mismatch state).
+          onRebuilt={(profile) => {
+            app.open(profile);
+          }}
+        />
       )}
     </>
   );
@@ -33,7 +44,9 @@ function Root() {
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <Root />
+      <UpdatesProvider>
+        <Root />
+      </UpdatesProvider>
     </QueryClientProvider>
   );
 }

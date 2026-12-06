@@ -1,36 +1,41 @@
 // The frame around the open profile's pages: AppShell with the header as its top nav
 // (the frame of the Astryx `shell-nav` template), the page for the current view, and the
 // watch-move warning. Query keys under `['profile', profile.id]` belong to this profile.
+// The import runner lives here, so the header button, the watch banner and the empty list
+// share one run, and the run ends when the profile closes.
 import { AppShell } from '@astryxdesign/core/AppShell';
-import type { ReactNode } from 'react';
 
 import { ActivitiesPage } from '../features/activities/components/ActivitiesPage';
 import { ActivityPage } from '../features/activity/components/ActivityPage';
+import { ImportButton } from '../features/import/components/ImportButton';
+import { useImportRunner } from '../features/import/hooks/use-import-runner';
 import { WatchMoveDialog } from '../features/profiles/components/WatchMoveDialog';
 import { useWatchMove } from '../features/profiles/hooks/use-watch-move';
+import { AgentAccessSection } from '../features/settings/components/AgentAccessSection';
+import { RebuildSection } from '../features/settings/components/RebuildSection';
 import { SettingsPage } from '../features/settings/components/SettingsPage';
 import { TotalsPage } from '../features/totals/components/TotalsPage';
+import { UpdateNotice } from '../features/updates/components/UpdateNotice';
+import { UpdatesSection } from '../features/updates/components/UpdatesSection';
+import { WatchBanner } from '../features/watch/components/WatchBanner';
+import { useWatchImport } from '../features/watch/hooks/use-watch-import';
 import type { Profile } from '../ipc/bindings/Profile';
-import { AppHeader, type AppHeaderSlots } from './AppHeader';
+import { AppHeader } from './AppHeader';
 import type { AppState } from './use-app-state';
-import type { View } from './views';
 
-interface ProfileShellProps extends AppHeaderSlots {
+interface ProfileShellProps {
   app: AppState;
   profile: Profile;
-  /** Slot (task 11.1): the update notice, shown above the header. */
-  updateNotice?: ReactNode;
 }
 
-function Page({
-  profile,
-  view,
-  navigate,
-}: {
+interface PageProps {
+  app: AppState;
   profile: Profile;
-  view: View;
-  navigate: (view: View) => void;
-}) {
+  onImport: () => void;
+}
+
+function Page({ app, profile, onImport }: PageProps) {
+  const { view, navigate } = app;
   switch (view.name) {
     case 'activity':
       return (
@@ -45,7 +50,13 @@ function Page({
     case 'totals':
       return <TotalsPage profileId={profile.id} />;
     case 'settings':
-      return <SettingsPage />;
+      return (
+        <SettingsPage
+          updates={<UpdatesSection />}
+          rebuild={<RebuildSection profile={profile} onProfileClosed={app.leave} />}
+          agentAccess={<AgentAccessSection profile={profile} onChanged={app.updateProfile} />}
+        />
+      );
     // The picker never shows while a profile is open; `picker` is here only to cover the union.
     case 'list':
     case 'picker':
@@ -55,20 +66,27 @@ function Page({
           onOpen={(id) => {
             navigate({ name: 'activity', id });
           }}
+          onImport={onImport}
         />
       );
   }
 }
 
-export function ProfileShell({ app, profile, updateNotice, ...slots }: ProfileShellProps) {
-  // The watch import (task 5.6) links a watch through `watchMove.link`.
-  const watchMove = useWatchMove(profile.id, app.updateProfile);
+export function ProfileShell({ app, profile }: ProfileShellProps) {
+  const runner = useImportRunner(profile.id, profile.timeZone);
+  const watch = useWatchImport(profile.id, runner);
+  // A watch is linked before its first import; once linked, the watch import starts.
+  const watchMove = useWatchMove(profile.id, (linked) => {
+    app.updateProfile(linked);
+    watch.onLinked();
+  });
   return (
     <AppShell
-      {...(updateNotice === undefined ? {} : { banner: updateNotice })}
+      banner={<UpdateNotice />}
       topNav={
         <AppHeader
-          {...slots}
+          importAction={<ImportButton runner={runner} />}
+          watchStatus={<WatchBanner runner={runner} watch={watch} link={watchMove.link} />}
           profile={profile}
           view={app.view}
           onNavigate={app.navigate}
@@ -78,7 +96,7 @@ export function ProfileShell({ app, profile, updateNotice, ...slots }: ProfileSh
         />
       }
     >
-      <Page profile={profile} view={app.view} navigate={app.navigate} />
+      <Page app={app} profile={profile} onImport={runner.openChooser} />
       <WatchMoveDialog move={watchMove} profileName={profile.name} />
     </AppShell>
   );

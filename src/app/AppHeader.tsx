@@ -11,7 +11,7 @@ import { ProfileMenu } from '../features/profiles/components/ProfileMenu';
 import type { Profile } from '../ipc/bindings/Profile';
 import type { View } from './views';
 
-export interface AppHeaderSlots {
+interface AppHeaderSlots {
   /** Slot (task 5.5): the "Import folder or zip" button. */
   importAction?: ReactNode;
   /** Slot (task 5.6): the watch banner: new count, "Up to date", progress, summary. */

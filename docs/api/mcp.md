@@ -13,6 +13,29 @@ Task 10.3 built the six tools below (`src-tauri/src/mcp/`, logic in `vault-core/
 - Protocol: MCP over stdio, `rmcp` 3.12 on `tokio`. No window, no network port.
 - stdout carries only the protocol. Logs go to stderr. Logs never hold positions, paths, names or serials.
 
+### Client setup (Settings > Agent access)
+
+The app shows both texts with its real path from `app_info` (`executablePath`). `src/features/settings/lib/mcp-setup.ts` builds them, and its tests run the quoted path through `/bin/sh`.
+
+- Claude Code (once, in Terminal). The path is in single quotes; a `'` in the path becomes `'\''`. Everything after `--` goes to the app, so `--mcp` is not read by `claude`:
+
+  ```sh
+  claude mcp add --scope user --transport stdio activity-vault -- '/Applications/Activity Vault.app/Contents/MacOS/activity-vault' --mcp
+  ```
+
+- Claude Desktop: add this entry to `claude_desktop_config.json`, then restart Claude Desktop. JSON escaping covers the path:
+
+  ```json
+  {
+    "mcpServers": {
+      "activity-vault": {
+        "command": "/Applications/Activity Vault.app/Contents/MacOS/activity-vault",
+        "args": ["--mcp"]
+      }
+    }
+  }
+  ```
+
 ## Access levels
 
 Each profile has `agent_access` in `profiles.json`. It is read on **every** tool call, so a change in the app applies at once.
