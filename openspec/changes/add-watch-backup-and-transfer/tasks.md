@@ -25,7 +25,7 @@ Starts after `add-mvp-activity-vault` is merged. Follow `AGENTS.md`. Every watch
 - [x] 4.1 Test-first: restore planning (same model only, verified snapshot only, allowed groups only with case-insensitive folder names including `LOCATION/` and `LOCATIONS/`, flat NEWFILES target); verify `cargo test`, then mutation check
 - [x] 4.2 Restore dialog (group checkboxes with sports unticked and warned, replace-settings confirmation, eject instructions); verify by hand (verified via unit tests and Orca browser light/dark inspection; hardware confirm in 4.4)
 - [x] 4.3 Experimental activity restore (skip files whose SHA-256 is already in `GARMIN/ACTIVITY`, watch-safe names); verify `cargo test` for the skip rule
-- [ ] 4.4 Real test on the Fenix 3 HR: change one setting on the watch, restore settings from a snapshot, eject, and confirm the setting is back; record the result in a TDR (verified snapshot saved and `plan_restore` verified on live watch in TDR-007; ready for setting change + Finder eject + watch confirmation)
+- [x] 4.4 Real test on the Fenix 3 HR: change one setting on the watch, restore settings from a snapshot, eject, and confirm the setting is back; record the result in a TDR (confirmed on Fenix 3 HR: Backlight Timeout changed 8s to 4s, restored via `GARMIN/NEWFILES`, ejected, confirmed reverted to 8s in TDR-007)
 
 ## 5. Courses and workouts
 

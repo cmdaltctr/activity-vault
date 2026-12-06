@@ -17,18 +17,19 @@ Live verification on a connected Garmin Fenix 3 HR (firmware 560, USB Mass Stora
    - Note that the Fenix 3 HR stores locations in singular `GARMIN/LOCATION/LCTNS.FIT`, so `vault-core` restore planning checks both `LOCATION` and `LOCATIONS`.
    - `TOTALS/TOTALS.FIT` (`file_id.type = 10`) is not listed as `InputToUnit` in `GarminDevice.xml`, so the watch may ignore `TOTALS.FIT` placed in `GARMIN/NEWFILES`.
 3. **Zero-mutation guarantee and watch ingest:** Writing a course (`AV Test Loop`, 431 bytes, 8.3 name `U12GMVYE.FIT`) and workout (`AV Test 2x1m`, 269 bytes, 8.3 name `U12IF6S0.FIT`) into `GARMIN/NEWFILES` left all 199 pre-existing watch files byte-for-byte identical on SHA-256 re-hash. After unplugging the watch, the Fenix 3 HR processed `GARMIN/NEWFILES` into `COURSES/GC6G1806.FIT` and `WORKOUTS/GC6G1807.FIT`, and both items appeared on the watch screen cleanly.
+4. **Live settings restore round trip:** Changed Backlight Timeout on the Fenix 3 HR from `8s` to `4s`, restored the verified snapshot (`SETTINGS.FIT`, `LCTNS.FIT`, `RECORDS.FIT`, `TOTALS.FIT`) into `GARMIN/NEWFILES`, ejected the volume, and confirmed Backlight Timeout reverted to `8s` on the watch.
 
 ## Decision
 
 1. Keep the background snapshot thread and per-unit `WatchQueue` serialisation (so ~64 s USB copies never freeze UI polling).
 2. Keep `LOCATION` and `LOCATIONS` folder matching case-insensitive in restore planning.
-3. Wait for physical Finder eject and on-watch screen verification before ticking live course/workout ingest (task 5.3) and setting-restore round trip (task 4.4).
+3. Require Finder/disk eject before checking imported items or restored settings on the watch.
 
 ## Consequences
 
 ### Positive
 
-- Confirmed on real Fenix 3 HR hardware that snapshots, verification, restore planning (`Settings`, `Location`, `Records`, `Totals`, and 15 `Sports` profiles), and `GARMIN/NEWFILES` transfers leave all existing watch files untouched.
+- Confirmed on real Fenix 3 HR hardware that snapshots, verification, restore execution (`SETTINGS.FIT` confirmed live), and `GARMIN/NEWFILES` course/workout transfers work cleanly while leaving existing watch files untouched.
 
 ### Negative
 
@@ -37,7 +38,7 @@ Live verification on a connected Garmin Fenix 3 HR (firmware 560, USB Mass Stora
 
 ### Neutral
 
-- Physical watch-screen ingest of the test course, test workout, and settings restore is tracked in `openspec/changes/add-watch-backup-and-transfer/tasks.md` tasks `4.4` and `5.3`.
+- Physical watch-screen ingest and settings restore are verified on Fenix 3 HR (tasks `3.4`, `4.4`, `5.3`); Fenix 5S verification (task `6.1`) stays open for the second Mac.
 
 ## Alternatives Considered
 
@@ -53,7 +54,7 @@ Live verification on a connected Garmin Fenix 3 HR (firmware 560, USB Mass Stora
 
 ## Revisit triggers
 
-- When physical eject verification completes for Fenix 3 HR tasks `4.4` and `5.3`, or when testing on the Fenix 5S (task `6.1`).
+- When testing on the Fenix 5S on the second Mac (`openspec/changes/add-watch-backup-and-transfer/tasks.md` task `6.1`).
 
 ## References
 
