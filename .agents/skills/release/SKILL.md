@@ -13,7 +13,7 @@ Design D12 and AGENTS.md section 12 are the source. This skill is the runbook.
   - `feat` gives a minor release. `fix`, `perf`, `refactor` and `revert` give a patch.
   - A `BREAKING CHANGE` footer or `!` gives a major release (from 0.x it goes to 1.0.0).
   - Other types give no release.
-- Job 1 pushes the tag only. It makes no commit and no GitHub release.
+- Job 1 pushes the tag only. It makes no commit and no GitHub release. It resolves plain-English notes via `scripts/resolve-release-notes.mjs`: an exact `## X.Y.Z` section in `RELEASE_NOTES.md`, else `## Unreleased` when `RELEASE_NOTES.md` changed since the last tag, else cleaned `semantic-release` notes.
 - Job 2 checks out the tag, runs `scripts/bump-version.mjs X.Y.Z` in the CI checkout only, then `tauri-apps/tauri-action@v1` builds for `aarch64-apple-darwin` and creates the release with `.dmg`, `.app.tar.gz`, `.sig` and `latest.json`.
 - The files in the repo always keep version `0.0.0`. The real version lives in tags and releases.
 

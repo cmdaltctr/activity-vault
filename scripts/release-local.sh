@@ -103,13 +103,13 @@ single_file() {
 }
 
 write_latest_json() {
-  local version="$1" sig_file="$2" url="$3" out="$4"
-  VERSION="$version" SIG_FILE="$sig_file" URL="$url" node --input-type=module > "$out" <<'EOF'
+  local version="$1" sig_file="$2" url="$3" notes_file="$4" out="$5"
+  VERSION="$version" SIG_FILE="$sig_file" URL="$url" NOTES_FILE="$notes_file" node --input-type=module > "$out" <<'EOF'
 import { readFileSync } from "node:fs";
-const { VERSION, SIG_FILE, URL } = process.env;
+const { VERSION, SIG_FILE, URL, NOTES_FILE } = process.env;
 const latest = {
   version: VERSION,
-  notes: `Activity Vault v${VERSION}`,
+  notes: readFileSync(NOTES_FILE, "utf8").trim(),
   pub_date: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
   platforms: {
     "darwin-aarch64": { signature: readFileSync(SIG_FILE, "utf8").trim(), url: URL },
@@ -147,12 +147,20 @@ release() {
   cp "$dmg" "$stage/$asset_dmg"
   cp "$tarball" "$stage/$asset_tar"
   cp "$tarball.sig" "$stage/$asset_tar.sig"
+  local last_tag notes_file
+  last_tag="$(git tag --list 'v*' --sort=-v:refname | head -1 || true)"
+  notes_file="$stage/release-notes.md"
+  if [[ -n "$last_tag" ]]; then
+    node scripts/resolve-release-notes.mjs --version "$version" --last-tag "$last_tag" > "$notes_file"
+  else
+    node scripts/resolve-release-notes.mjs --version "$version" > "$notes_file"
+  fi
   write_latest_json "$version" "$tarball.sig" \
-    "https://github.com/$repo/releases/download/$tag/$asset_tar" "$stage/latest.json"
+    "https://github.com/$repo/releases/download/$tag/$asset_tar" "$notes_file" "$stage/latest.json"
 
   git tag "$tag"
   git push origin "$tag"
-  gh release create "$tag" --verify-tag --title "Activity Vault $tag" --generate-notes \
+  gh release create "$tag" --verify-tag --title "Activity Vault $tag" --notes-file "$notes_file" \
     "$stage/$asset_dmg" "$stage/$asset_tar" "$stage/$asset_tar.sig" "$stage/latest.json" ||
     die "the tag $tag is pushed but the release failed: fix the cause, then run gh release create again"
   echo "Released $tag: https://github.com/$repo/releases/tag/$tag"

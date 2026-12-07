@@ -1,6 +1,6 @@
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { act } from 'react';
-import { expect, test } from 'vitest';
+import { beforeEach, expect, test } from 'vitest';
 
 import type { UpdateInfo } from '../../../ipc/bindings/UpdateInfo';
 import type { UpdateProgress } from '../../../ipc/bindings/UpdateProgress';
@@ -9,6 +9,15 @@ import { render, settle } from '../../../test/render';
 import { UpdateNotice } from './UpdateNotice';
 import { UpdatesProvider } from './UpdatesProvider';
 import { UpdatesSection } from './UpdatesSection';
+
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.open = false;
+  };
+});
 
 const INFO: UpdateInfo = { version: '1.3.0', currentVersion: '1.2.0', notes: 'Faster import.' };
 
@@ -66,8 +75,44 @@ test('a newer version shows its number, notes, "Update and restart" and "Later"'
   const container = await show();
   expect(container.textContent).toContain('Update available: version 1.3.0');
   expect(container.textContent).toContain('Faster import.');
+  expect(button(container, "What's new")).toBeDefined();
   expect(button(container, 'Update and restart')).toBeDefined();
   expect(button(container, 'Later')).toBeDefined();
+});
+
+test('long Markdown notes stay compact in the banner and open cleanly in the What’s new dialog', async () => {
+  const longNotes = [
+    '## [0.2.0](https://github.com/cmdaltctr/activity-vault/compare/v0.1.0...v0.2.0) (2026-12-07)',
+    '',
+    '### Added',
+    '- Plain-English release notes dialog with clear icons ([abc1234](https://github.com/cmdaltctr/activity-vault/commit/abc1234)).',
+    '',
+    '### Fixed',
+    '- Compact header banner keeps action buttons visible ([def5678](https://github.com/cmdaltctr/activity-vault/commit/def5678)).',
+  ].join('\n');
+  mockUpdates({ version: '0.2.0', currentVersion: '0.1.0', notes: longNotes });
+  const container = await show();
+
+  expect(container.textContent).toContain('Update available: version 0.2.0');
+  expect(container.textContent).toContain('1 addition and 1 fix.');
+  expect(container.textContent).not.toContain('https://github.com');
+  expect(container.textContent).not.toContain('abc1234');
+
+  click(container, "What's new");
+  const dialogText = document.body.textContent;
+  expect(dialogText).toContain("What's new in version 0.2.0");
+  expect(dialogText).toContain('ADDED');
+  expect(dialogText).toContain('FIXED');
+  expect(dialogText).toContain('Plain-English release notes dialog with clear icons.');
+  expect(dialogText).toContain('Compact header banner keeps action buttons visible.');
+  expect(dialogText).not.toContain('https://github.com');
+});
+
+test('missing release notes hide the "What\'s new" button', async () => {
+  mockUpdates({ version: '1.3.0', currentVersion: '1.2.0', notes: null });
+  const container = await show();
+  expect(container.textContent).toContain('You have version 1.2.0.');
+  expect(button(container, "What's new")).toBeUndefined();
 });
 
 test('an offline launch check shows no notice and no error', async () => {
