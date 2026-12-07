@@ -7,6 +7,7 @@
 
 pub mod icloud;
 pub mod import;
+pub mod maps;
 pub mod profiles;
 pub mod queries;
 pub mod rebuild;
@@ -45,6 +46,9 @@ mod ipc_harness;
 #[cfg(test)]
 #[path = "ipc_import_tests.rs"]
 mod ipc_import_tests;
+#[cfg(test)]
+#[path = "ipc_maps_tests.rs"]
+mod ipc_maps_tests;
 #[cfg(test)]
 #[path = "ipc_tests.rs"]
 mod ipc_tests;

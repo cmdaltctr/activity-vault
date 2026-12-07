@@ -6,9 +6,12 @@ use std::sync::Arc;
 use tauri::{AppHandle, Builder, Manager, Runtime};
 use tauri_plugin_dialog::DialogExt;
 use vault_core::import::scan::clean_leftover_imports;
+use vault_core::maps::storage::clean_leftover_pack_tmps;
 use vault_core::paths::VaultPaths;
 
-use crate::commands::{icloud, import, profiles, queries, rebuild, updates, watch, watch_ops};
+use crate::commands::{
+    icloud, import, maps, profiles, queries, rebuild, updates, watch, watch_ops,
+};
 use crate::state::{AppState, PickKind};
 
 pub fn run() -> tauri::Result<()> {
@@ -19,9 +22,12 @@ pub fn run() -> tauri::Result<()> {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let paths = VaultPaths::from_env()?;
-            // Extraction folders left by a crash or a forced quit (design D2).
+            // Extraction folders and partial map packs left by a crash or forced quit.
             if clean_leftover_imports(&paths.cache_dir()).is_err() {
                 eprintln!("activity-vault: leftover import folders could not be deleted");
+            }
+            if clean_leftover_pack_tmps(&paths.maps_packs_dir()).is_err() {
+                eprintln!("activity-vault: leftover offline map temp files could not be deleted");
             }
             let mut state = AppState::new(paths);
             let handle = app.handle().clone();
@@ -111,5 +117,14 @@ pub fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         icloud::icloud_sync_status,
         icloud::sync_icloud_backup,
         icloud::open_icloud_backup_folder,
+        maps::search_map_places,
+        maps::download_map_pack,
+        maps::cancel_map_download,
+        maps::map_download_active,
+        maps::list_map_packs,
+        maps::delete_map_pack,
+        maps::get_offline_map_style,
+        maps::read_offline_map_tile,
+        maps::read_offline_map_asset,
     ])
 }

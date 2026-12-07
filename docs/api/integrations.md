@@ -4,13 +4,14 @@ Every system outside this repo that the app reads from, writes to or talks to.
 Update this file in the same PR as the code (`AGENTS.md` section 6).
 "Verified" means checked on 2026-12-05. Unchecked facts are marked UNVERIFIED.
 
-The app makes only two kinds of network call: map tiles and styles (OpenFreeMap) and update checks and downloads (GitHub Releases). Data leaves the Mac only through opt-in MCP agent access per profile or opt-in iCloud Drive sync (ADR-012).
+The app makes network calls only for map viewing and opt-in offline map downloads (OpenFreeMap), opt-in place searches (Photon) and update checks and downloads (GitHub Releases). Data leaves the Mac only through opt-in MCP agent access per profile or opt-in iCloud Drive sync (ADR-012).
 
 | System                                                            | Direction                         | Network           |
 | ----------------------------------------------------------------- | --------------------------------- | ----------------- |
 | [Garmin watch (USB mass storage)](#garmin-watch-usb-mass-storage) | Read and write (`NEWFILES` only)  | No                |
 | [FIT SDK](#fit-sdk)                                               | Library in the UI                 | No                |
 | [OpenFreeMap](#openfreemap)                                       | Read                              | Yes               |
+| [Photon geocoder](#photon-geocoder)                               | Read (opt-in place search)        | Yes               |
 | [Garmin Connect export](#garmin-connect-export)                   | Read a user-chosen folder or zip  | No                |
 | [GitHub Releases](#github-releases)                               | Read (app), write (CI)            | Yes               |
 | [iCloud Drive (opt-in sync)](#icloud-drive-opt-in-sync)           | Read and write (`Activity Vault`) | Managed by macOS  |
@@ -57,6 +58,13 @@ The app makes only two kinds of network call: map tiles and styles (OpenFreeMap)
 - **Data sent:** tile requests for the area being viewed. No activity data.
 - **Failure behaviour:** if the style fails to load (offline, server down), switch to a blank style with only a background layer. The route, markers and charts still work.
 
+- **Offline map packs ([ADR-013](../adr/013-bounded-offline-map-packs.md)):**
+  - Weekly full-planet PMTiles index: `https://btrfs.openfreemap.com/files.txt`, pointing to `https://btrfs.openfreemap.com/areas/planet/<version>/tiles.pmtiles` (verified 2026-12-06: HTTP/2 200, `accept-ranges: bytes`).
+  - Downloads run in Rust (`reqwest` `0.13.5`) using coalesced HTTP byte-range requests up to 2 MB chunks (requiring HTTP `206 Partial Content`), caching styles (`positron`, `dark`), sprites (`ofm_f384`) and core Latin/symbol Noto Sans font glyphs (`0-1023`, `8192-8447`; non-Latin scripts such as Cyrillic, Arabic or CJK fall back to online fonts when connected) locally in `~/Library/Application Support/dev.activityvault.desktop/maps/`.
+  - **Data sent (offline pack downloads):** HTTP Range requests to `btrfs.openfreemap.com` reveal the downloaded region's tile ranges to OpenFreeMap/Cloudflare (similar to viewing those tiles online). No activity tracks, profile names or watch serials are sent.
+  - Local tiles and assets reach MapLibre through the `av-map://` custom protocol backed by Tauri `ipc::Response`, so no extra CSP network origins or local HTTP server are needed.
+  - **Failure behaviour:** if a download fails or is cancelled, partial `.tmp` files are deleted and existing packs stay intact. Tiles missing from saved packs fall back to `https://tiles.openfreemap.org` when online, or leave the blank route view when offline.
+
 ### Content Security Policy
 
 Tested in task 2.7 (2026-12-05): set in `src-tauri/tauri.conf.json`, built with `npm run tauri build`, and opened from the `.dmg`.
@@ -70,7 +78,15 @@ default-src 'self'; connect-src ipc: http://ipc.localhost https://tiles.openfree
 - No remote scripts or fonts. Fonts are bundled files, covered by `default-src 'self'`. Tauri adds hashes for its own scripts at build time.
 - `style-src 'unsafe-inline'` is needed because Astryx adds `<style>` elements at runtime with no nonce option. See TDR-002.
 - Capabilities: the `main` window has an empty permission list. The UI calls no plugin and no core JavaScript API; folder and zip picking runs in Rust.
-- The updater runs in Rust, so GitHub needs no CSP entry.
+- The updater, Photon place search and offline map pack downloads run in Rust, so GitHub, `photon.komoot.io` and `btrfs.openfreemap.com` need no CSP entries.
+
+## Photon geocoder
+
+- **Endpoint:** `https://photon.komoot.io/api/?q=<query>&limit=6` (verified 2026-12-06).
+- **Client:** Rust backend (`src-tauri/src/maps/search.rs`, `reqwest` `0.13.5`), throttled to at most 1 request per second with a descriptive `User-Agent`. Decision: [ADR-013](../adr/013-bounded-offline-map-packs.md).
+- **Terms:** free public OpenStreetMap geocoder operated by Komoot, no API key or account, fair-use rate limits (exact burst limit UNVERIFIED).
+- **Data sent:** only the place name typed by the user in Settings > Offline maps. Activity GPS tracks, profile names and watch serials are never sent.
+- **Failure behaviour:** offline errors, HTTP 429 rate limits, invalid responses and empty matches surface as clear plain-English messages without crashing or stalling. Activity-area map downloads work without Photon using local route bounds.
 
 ## Garmin Connect export
 

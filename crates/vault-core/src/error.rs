@@ -117,6 +117,14 @@ pub enum Error {
          to the Applications folder, open it from there, then update."
     )]
     AppNotInApplications,
+
+    /// A network call (place search, offline map download) failed or was rate-limited.
+    #[error("{0}")]
+    Network(String),
+
+    /// The user cancelled a running operation (such as a map download).
+    #[error("The download was cancelled.")]
+    Cancelled,
 }
 
 impl Error {
@@ -141,6 +149,8 @@ impl Error {
             Self::UpdateFailed => "update_failed",
             Self::UpdateNotVerified => "update_not_verified",
             Self::AppNotInApplications => "app_not_in_applications",
+            Self::Network(_) => "network",
+            Self::Cancelled => "cancelled",
         }
     }
 }
@@ -207,6 +217,8 @@ mod tests {
             (Error::UpdateFailed, "update_failed"),
             (Error::UpdateNotVerified, "update_not_verified"),
             (Error::AppNotInApplications, "app_not_in_applications"),
+            (Error::Network("x".into()), "network"),
+            (Error::Cancelled, "cancelled"),
         ];
         for (error, kind) in cases {
             assert_eq!(error.kind(), kind);

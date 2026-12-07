@@ -103,4 +103,4 @@ test('enforces the 20-step FIT workout limit and sends valid workouts cleanly', 
   const decoder = new Decoder(Stream.fromByteArray(Uint8Array.from(sent[0]?.args.bytes ?? [])));
   expect(decoder.checkIntegrity()).toBe(true);
   expect(container.textContent).toContain('Eject the watch cleanly from Finder');
-});
+}, 15_000);

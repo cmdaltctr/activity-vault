@@ -11,6 +11,10 @@ tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
 rmcp = { version = "3.12", default-features = false, features = ["server", "macros", "transport-io"] }
+# Already in Cargo.lock via tauri-plugin-updater; reuse its rustls-no-provider + system-proxy features with zero new crates (ADR-013).
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
+# Already in Cargo.lock via tauri-plugin-updater; installs the ring CryptoProvider before building reqwest::Client.
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde = { version = "1", features = ["derive"] }
 # tauri::generate_context! emits serde_json calls for the `plugins` config block (updater pubkey).
 serde_json = "1"
@@ -20,10 +24,11 @@ tauri-plugin-dialog = "2.9"
 # from Rust; the webview gets plain app commands and no plugin permission.
 tauri-plugin-updater = "2.14"
 thiserror = "2"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-std"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-std", "time"] }
 vault-core = { path = "../crates/vault-core" }
 
 [dev-dependencies]
+flate2 = "1.1"
 # The `test` feature gives the mock runtime the IPC tests call each command through.
 tauri = { version = "2.13", features = ["test"] }
 

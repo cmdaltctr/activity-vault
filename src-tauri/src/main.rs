@@ -3,6 +3,7 @@ mod commands;
 mod error;
 mod guard;
 mod install_location;
+mod maps;
 mod mcp;
 mod state;
 mod watch_queue;

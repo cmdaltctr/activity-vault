@@ -19,11 +19,14 @@ import { sport, sportName } from '../../../shared/lib/sports';
 import { type MapStylePreference, useMapStyle } from '../../../shared/lib/use-appearance';
 import { ColourSwatch } from '../../profiles/components/ColourSwatch';
 import { SendCourseDialog } from '../../transfer/components/SendCourseDialog';
+import { useMapPacks } from '../../settings/hooks/use-offline-maps';
 import { useActivity } from '../hooks/use-activity';
 import { createCursorChannel } from '../lib/cursor';
+import { isRouteCoveredByPacks } from '../lib/offline-map';
 import { routeCoordinates } from '../lib/route';
 import { activitySubtitle } from '../lib/summary';
 import { ActivityCharts } from './ActivityCharts';
+import { DownloadAreaDialog } from './DownloadAreaDialog';
 import { LapsTable } from './LapsTable';
 import { RouteMap } from './RouteMap';
 import { SummaryPanel } from './SummaryPanel';
@@ -58,7 +61,12 @@ function MapSection({
   const [cursor] = useState(createCursorChannel);
   const [mapStyle, setMapStyle] = useMapStyle();
   const [courseOpen, setCourseOpen] = useState(false);
+  const [downloadAreaOpen, setDownloadAreaOpen] = useState(false);
+  const packsQuery = useMapPacks();
+  const packs = useMemo(() => packsQuery.data ?? [], [packsQuery.data]);
+  const packsKey = useMemo(() => packs.map((p) => p.id).join(','), [packs]);
   const coords = useMemo(() => routeCoordinates(series), [series]);
+  const showDownloadArea = packsQuery.isSuccess && !isRouteCoveredByPacks(coords, packs);
   return (
     <>
       {coords.length === 0 ? (
@@ -82,6 +90,16 @@ function MapSection({
                 <SegmentedControlItem value="light" label="Light" />
                 <SegmentedControlItem value="dark" label="Dark" />
               </SegmentedControl>
+              {showDownloadArea && (
+                <Button
+                  label="Download map for this area"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setDownloadAreaOpen(true);
+                  }}
+                />
+              )}
               <Button
                 label="Send course to watch"
                 size="sm"
@@ -92,8 +110,23 @@ function MapSection({
             </HStack>
           </HStack>
           <Card padding={0} elevation="low" height={MAP_HEIGHT}>
-            <RouteMap coords={coords} positions={series} sportKey={detail.sport} cursor={cursor} />
+            <RouteMap
+              coords={coords}
+              positions={series}
+              sportKey={detail.sport}
+              cursor={cursor}
+              packsKey={packsKey}
+            />
           </Card>
+          {downloadAreaOpen && (
+            <DownloadAreaDialog
+              detail={detail}
+              coords={coords}
+              onClose={() => {
+                setDownloadAreaOpen(false);
+              }}
+            />
+          )}
           {courseOpen && profile !== undefined && (
             <SendCourseDialog
               profile={profile}
