@@ -91,9 +91,9 @@ impl AppState {
             Some(json!({
                 "source": source_kind,
                 "total": plan.total,
-                "newFiles": plan.new_files,
+                "newFileCount": plan.new_files.len(),
                 "duplicateFiles": plan.duplicate_files,
-                "unreadableFiles": plan.unreadable_files
+                "unreadableFileCount": plan.unreadable_files.len()
             })),
         );
         Ok(Some(plan))
