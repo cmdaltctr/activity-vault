@@ -1,3 +1,4 @@
+import { Button } from '@astryxdesign/core/Button';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -9,14 +10,12 @@ function SidebarProbe() {
   return (
     <>
       <output data-testid="sidebar">{String(collapsed)}</output>
-      <button
-        type="button"
+      <Button
+        label="Toggle sidebar"
         onClick={() => {
           setCollapsed(!collapsed);
         }}
-      >
-        Toggle sidebar
-      </button>
+      />
     </>
   );
 }
@@ -27,14 +26,12 @@ function LayoutProbe() {
   return (
     <>
       <output data-testid="layout">{layout}</output>
-      <button
-        type="button"
+      <Button
+        label="Toggle layout"
         onClick={() => {
           setLayout(next);
         }}
-      >
-        Toggle layout
-      </button>
+      />
     </>
   );
 }

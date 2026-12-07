@@ -32,7 +32,7 @@ export function useStepsChart(
   onHover: (index: number | null) => void,
 ) {
   const appearance = useAppearance();
-  const mount = useRef<HTMLDivElement>(null);
+  const mount = useRef<HTMLElement>(null);
   const onHoverRef = useRef(onHover);
 
   useEffect(() => {

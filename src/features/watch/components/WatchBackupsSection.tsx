@@ -11,7 +11,6 @@ import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Switch } from '@astryxdesign/core/Switch';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import type { UseQueryResult } from '@tanstack/react-query';
-import type { SVGProps } from 'react';
 
 import type { Profile } from '../../../ipc/bindings/Profile';
 import type { SnapshotExportOutcome } from '../../../ipc/bindings/SnapshotExportOutcome';
@@ -19,6 +18,7 @@ import type { SnapshotSummary } from '../../../ipc/bindings/SnapshotSummary';
 import type { SnapshotVerification } from '../../../ipc/bindings/SnapshotVerification';
 import type { Watch } from '../../../ipc/bindings/Watch';
 import type { WatchStatus } from '../../../ipc/bindings/WatchStatus';
+import { TrashIcon } from '../../../shared/lib/icons';
 import { useWatchBackupCard } from '../hooks/use-watch-backup';
 import { formatBytes, formatSnapshotDate } from '../lib/snapshot-format';
 import { formatBackupProgress } from '../lib/watch-progress';
@@ -26,18 +26,6 @@ import { ActivityRestoreSection } from './ActivityRestoreSection';
 import { DeleteSnapshotDialog } from './DeleteSnapshotDialog';
 import { RestoreDialog } from './RestoreDialog';
 import { WatchAccessCard } from './WatchAccessCard';
-
-function TrashIcon(props: SVGProps<SVGSVGElement>) {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" {...props}>
-      <path
-        d="M3.5 5.5h13M8 5.5V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5M6 5.5l.7 10a1.5 1.5 0 0 0 1.5 1.4h3.6a1.5 1.5 0 0 0 1.5-1.4l.7-10M8.5 9v4.5M11.5 9v4.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
 
 interface WatchBackupsSectionProps {
   profile: Profile;

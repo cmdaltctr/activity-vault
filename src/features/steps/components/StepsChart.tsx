@@ -1,8 +1,4 @@
 // Steps vertical bar chart card with subtitle, hover readout and centred bottom legend.
-// The uPlot mount element is a plain element sized by its Astryx parent (AGENTS.md
-// section 10 exception).
-import 'uplot/dist/uPlot.min.css';
-
 import { Card } from '@astryxdesign/core/Card';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
@@ -44,7 +40,7 @@ export function StepsChart({ buckets, range, grouping }: StepsChartProps) {
             </Text>
           )}
         </HStack>
-        <div ref={mount} />
+        <VStack ref={mount} width="100%" />
         <HStack hAlign="center" vAlign="center" gap={2}>
           <StatusDot variant="accent" label="Total Steps" />
           <Text type="supporting" color="secondary">

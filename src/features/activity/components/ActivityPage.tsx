@@ -198,13 +198,6 @@ function MapAndChartsSection({
     />
   );
 
-  const stickyRouteStyle = {
-    position: 'sticky' as const,
-    top: 0,
-    zIndex: 2,
-    backgroundColor: 'var(--color-background-surface)',
-  };
-
   if (isSideBySide && coords.length > 0) {
     return (
       <Grid
@@ -213,7 +206,7 @@ function MapAndChartsSection({
         gap={5}
         align="start"
       >
-        <VStack style={stickyRouteStyle}>{routeBlock}</VStack>
+        <VStack className="av-sticky-route">{routeBlock}</VStack>
         {chartsBlock}
       </Grid>
     );
@@ -222,7 +215,7 @@ function MapAndChartsSection({
   return (
     <VStack gap={5}>
       {coords.length > 0 ? (
-        <VStack data-testid="activity-sticky-route" paddingBlockEnd={3} style={stickyRouteStyle}>
+        <VStack data-testid="activity-sticky-route" paddingBlockEnd={3} className="av-sticky-route">
           {routeBlock}
         </VStack>
       ) : (

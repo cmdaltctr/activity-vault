@@ -16,7 +16,7 @@ export function useHeartRateChart(
   onCursor: (index: number | null) => void,
 ) {
   const appearance = useAppearance();
-  const mount = useRef<HTMLDivElement>(null);
+  const mount = useRef<HTMLElement>(null);
   const cursorCallback = useRef(onCursor);
   useEffect(() => {
     cursorCallback.current = onCursor;

@@ -1,7 +1,7 @@
 // The route on a MapLibre map (task 8.3, design D8). A thin mount: the geometry is in
 // lib/route.ts and the layers in lib/map-layers.ts. jsdom has no WebGL, so this is checked
 // by hand in the real app.
-import 'maplibre-gl/dist/maplibre-gl.css';
+import { VStack } from '@astryxdesign/core/Layout';
 import workerSource from 'maplibre-gl/dist/maplibre-gl-worker.mjs?raw';
 import { type GeoJSONSource, MapLibreMap, addProtocol, setWorkerUrl } from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
@@ -88,7 +88,7 @@ interface RouteMapProps {
 }
 
 export function RouteMap({ coords, positions, sportKey, cursor, packsKey = '' }: RouteMapProps) {
-  const container = useRef<HTMLDivElement>(null);
+  const container = useRef<HTMLElement>(null);
   const appAppearance = useAppearance();
   const mapAppearance = useResolvedMapStyle();
 
@@ -137,16 +137,5 @@ export function RouteMap({ coords, positions, sportKey, cursor, packsKey = '' }:
     };
   }, [coords, positions, sportKey, cursor, mapAppearance, appAppearance, packsKey]);
 
-  // The one plain element allowed here (AGENTS.md section 10): sized by its Astryx parent.
-  return (
-    <div
-      ref={container}
-      style={{
-        width: '100%',
-        height: '100%',
-        borderRadius: 'var(--radius-container)',
-        overflow: 'hidden',
-      }}
-    />
-  );
+  return <VStack ref={container} width="100%" height="100%" />;
 }

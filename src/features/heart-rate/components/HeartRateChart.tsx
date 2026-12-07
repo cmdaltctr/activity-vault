@@ -1,7 +1,4 @@
 // Heart Rate chart card with uPlot canvas, Astryx hover readout, and centred dot legend.
-// The uPlot mount element is a plain div sized by its Astryx parent (AGENTS.md section 10).
-import 'uplot/dist/uPlot.min.css';
-
 import { Card } from '@astryxdesign/core/Card';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
@@ -55,7 +52,7 @@ export function HeartRateChart({ model, range }: HeartRateChartProps) {
             </HStack>
           )}
         </HStack>
-        <div ref={mount} />
+        <VStack ref={mount} width="100%" />
         <HStack hAlign="center" vAlign="center" gap={6}>
           {model.kind === 'range' ? (
             <>
