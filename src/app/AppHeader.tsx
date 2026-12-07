@@ -144,19 +144,29 @@ function SidebarFooterActions({
     }
   }
 
+  const isHorizontal = orientation === 'horizontal';
+  const buttonWidth = isHorizontal ? '25%' : undefined;
+  const iconSize = isHorizontal ? 'md' : 'sm';
+
   return (
-    <VStack gap={1.5} hAlign="center">
-      <ButtonGroup label="Quick actions" orientation={orientation} size="sm">
+    <VStack gap={1.5} width="100%" hAlign={isHorizontal ? 'stretch' : 'center'}>
+      <ButtonGroup
+        label="Quick actions"
+        orientation={orientation}
+        size={isHorizontal ? 'md' : 'sm'}
+      >
         <IconButton
           label="Switch profile"
           tooltip="Switch profile"
-          icon={<Icon icon="arrowsUpDown" size="sm" />}
+          icon={<Icon icon="arrowsUpDown" size={iconSize} />}
+          {...(buttonWidth === undefined ? {} : { width: buttonWidth })}
           onClick={onSwitchProfile}
         />
         <IconButton
           label={themeLabel}
           tooltip={themeLabel}
-          icon={<Icon icon={isDark ? SunIcon : MoonIcon} size="sm" />}
+          icon={<Icon icon={isDark ? SunIcon : MoonIcon} size={iconSize} />}
+          {...(buttonWidth === undefined ? {} : { width: buttonWidth })}
           onClick={() => {
             setThemeMode(isDark ? 'light' : 'dark');
           }}
@@ -164,7 +174,10 @@ function SidebarFooterActions({
         <IconButton
           label={ejectLabel}
           tooltip={ejectLabel}
-          icon={<Icon icon={EjectIcon} size="sm" color={watch === null ? 'inherit' : 'success'} />}
+          icon={
+            <Icon icon={EjectIcon} size={iconSize} color={watch === null ? 'inherit' : 'success'} />
+          }
+          {...(buttonWidth === undefined ? {} : { width: buttonWidth })}
           isDisabled={watch === null || isEjecting}
           onClick={() => {
             void handleEject();
@@ -173,13 +186,14 @@ function SidebarFooterActions({
         <IconButton
           label="Open GitHub repository"
           tooltip="GitHub repository"
-          icon={<Icon icon={GitHubIcon} size="sm" />}
+          icon={<Icon icon={GitHubIcon} size={iconSize} />}
+          {...(buttonWidth === undefined ? {} : { width: buttonWidth })}
           onClick={() => {
             void openRepositoryUrl();
           }}
         />
       </ButtonGroup>
-      {orientation === 'horizontal' && ejectError !== null && (
+      {isHorizontal && ejectError !== null && (
         <HStack gap={1} vAlign="center">
           <Icon icon="error" color="error" size="sm" />
           <Text type="supporting" size="2xs" role="alert">
