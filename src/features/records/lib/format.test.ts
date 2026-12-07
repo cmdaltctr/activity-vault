@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import type { PersonalRecordRow } from '../../../ipc/bindings/PersonalRecordRow';
+import type { PersonalRecordsResponse } from '../../../ipc/bindings/PersonalRecordsResponse';
 import type { PersonalRecordTabCounts } from '../../../ipc/bindings/PersonalRecordTabCounts';
 import {
   CATEGORY_FILTER_ACHIEVED,
@@ -16,6 +17,7 @@ import {
   paceColumnHeader,
   tabCount,
   todayLocalDate,
+  visibleRecordTabs,
 } from './format';
 
 function makeRow(overrides: Partial<PersonalRecordRow> = {}): PersonalRecordRow {
@@ -61,7 +63,7 @@ describe('todayLocalDate', () => {
   });
 });
 
-describe('tabCount', () => {
+describe('tabCount and visibleRecordTabs', () => {
   const counts: PersonalRecordTabCounts = {
     steps: 4,
     running: 5,
@@ -70,14 +72,38 @@ describe('tabCount', () => {
     strength: 1,
     yoga: 4,
   };
+  const response: Pick<PersonalRecordsResponse, 'tabCounts' | 'extraTabs'> = {
+    tabCounts: counts,
+    extraTabs: [
+      { sport: 'hiking', achievedCount: 5 },
+      { sport: 'walking', achievedCount: 3 },
+    ],
+  };
 
-  test('maps every sport group to its count field', () => {
-    expect(tabCount(counts, 'steps')).toBe(4);
-    expect(tabCount(counts, 'running')).toBe(5);
-    expect(tabCount(counts, 'cycling')).toBe(2);
-    expect(tabCount(counts, 'pool_swimming')).toBe(3);
-    expect(tabCount(counts, 'strength')).toBe(1);
-    expect(tabCount(counts, 'yoga')).toBe(4);
+  test('maps every built-in and dynamic sport group to its count field', () => {
+    expect(tabCount(response, 'steps')).toBe(4);
+    expect(tabCount(response, 'running')).toBe(5);
+    expect(tabCount(response, 'cycling')).toBe(2);
+    expect(tabCount(response, 'pool_swimming')).toBe(3);
+    expect(tabCount(response, 'strength')).toBe(1);
+    expect(tabCount(response, 'yoga')).toBe(4);
+    expect(tabCount(response, 'hiking')).toBe(5);
+    expect(tabCount(response, 'walking')).toBe(3);
+    expect(tabCount(response, 'rowing')).toBe(0);
+  });
+
+  test('includes auto-discovered dynamic sports in visible tabs', () => {
+    const tabs = visibleRecordTabs(response);
+    expect(tabs.map((tab) => [tab.id, tab.label, tab.color])).toContainEqual([
+      'hiking',
+      'Hiking',
+      'teal',
+    ]);
+    expect(tabs.map((tab) => [tab.id, tab.label, tab.color])).toContainEqual([
+      'walking',
+      'Walking',
+      'green',
+    ]);
   });
 
   test('returns 0 when counts are not loaded yet', () => {

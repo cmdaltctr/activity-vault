@@ -111,6 +111,10 @@ export const YogaIcon = makeStrokeIcon({
   ],
 });
 
+export const HikingIcon = makeStrokeIcon({
+  paths: ['M2.5 15.5 8 6.5l3.5 5.5 2.5-3.5 3.5 7h-15Z', 'M6.3 9.3 8 10.6 9.5 9.1'],
+});
+
 export const TrashIcon = makeStrokeIcon({
   paths: [
     'M3.5 5.5h13M8 5.5V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5M6 5.5l.7 10a1.5 1.5 0 0 0 1.5 1.4h3.6a1.5 1.5 0 0 0 1.5-1.4l.7-10M8.5 9v4.5M11.5 9v4.5',

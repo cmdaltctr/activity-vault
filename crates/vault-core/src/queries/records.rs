@@ -7,21 +7,12 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::period::{format_local_date, monday_of_week, parse_local_days, shift_months};
+pub use super::records_dynamic::RecordSportGroup;
+use super::records_dynamic::{
+    DynamicSportTab, compute_dynamic_sport_records, list_dynamic_record_tabs,
+};
 use super::records_yoga::compute_yoga_records;
 use crate::Result;
-
-/// Sport-group tabs on the Personal Records page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export)]
-pub enum RecordSportGroup {
-    Steps,
-    Running,
-    Cycling,
-    PoolSwimming,
-    Strength,
-    Yoga,
-}
 
 /// Time window filter on the Personal Records page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -88,6 +79,8 @@ pub struct PersonalRecordRow {
 #[ts(export)]
 pub struct PersonalRecordsResponse {
     pub tab_counts: PersonalRecordTabCounts,
+    /// Auto-discovered tabs for recorded sports outside the built-in groups.
+    pub extra_tabs: Vec<DynamicSportTab>,
     pub records: Vec<PersonalRecordRow>,
 }
 
@@ -244,6 +237,7 @@ pub fn get_personal_records(
         strength: achieved_count(&strength_rows),
         yoga: achieved_count(&yoga_rows),
     };
+    let extra_tabs = list_dynamic_record_tabs(conn, &window)?;
     let records = match sport_group {
         RecordSportGroup::Steps => steps_rows,
         RecordSportGroup::Running => running_rows,
@@ -251,9 +245,11 @@ pub fn get_personal_records(
         RecordSportGroup::PoolSwimming => swim_rows,
         RecordSportGroup::Strength => strength_rows,
         RecordSportGroup::Yoga => yoga_rows,
+        RecordSportGroup::Sport(ref sport) => compute_dynamic_sport_records(conn, sport, &window)?,
     };
     Ok(PersonalRecordsResponse {
         tab_counts,
+        extra_tabs,
         records,
     })
 }

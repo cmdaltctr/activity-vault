@@ -188,7 +188,11 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 11, 7, 10, 0)); // 7 December 2026, local
   sent = [];
-  reply = (req) => ({ tabCounts: TAB_COUNTS, records: FIXTURES[req.sportGroup] });
+  reply = (req) => ({
+    tabCounts: TAB_COUNTS,
+    extraTabs: [],
+    records: FIXTURES[req.sportGroup] ?? [],
+  });
   vi.stubGlobal('matchMedia', (query: string) => ({
     media: query,
     matches: false,
@@ -364,6 +368,7 @@ describe('PersonalRecordsPage', () => {
   test('shows an empty state when a profile has zero records across all sports', async () => {
     reply = () => ({
       tabCounts: { steps: 0, running: 0, cycling: 0, poolSwimming: 0, strength: 0, yoga: 0 },
+      extraTabs: [],
       records: [],
     });
     const { container } = await openPage();
@@ -440,10 +445,35 @@ describe('PersonalRecordsPage', () => {
     expect(container.querySelector('table')).toBeNull();
 
     act(() => {
-      resolvePending?.({ tabCounts: TAB_COUNTS, records: FIXTURES.running });
+      resolvePending?.({ tabCounts: TAB_COUNTS, extraTabs: [], records: FIXTURES.running ?? [] });
     });
     await settle();
     expect(container.querySelector('table')).not.toBeNull();
+  });
+
+  test('keeps tab badge counts visible while switching sport tabs without flickering', async () => {
+    const { container } = await openPage();
+
+    let resolveCycling: ((value: PersonalRecordsResponse) => void) | undefined;
+    reply = () =>
+      new Promise<PersonalRecordsResponse>((resolve) => {
+        resolveCycling = resolve;
+      });
+
+    await click(findTab(container, 'Cycling'));
+
+    // While the new sport tab is still loading, badges must remain visible so tabs do not jump.
+    expect(visibleText(findTab(container, 'Steps'))).toBe('Steps2');
+    expect(visibleText(findTab(container, 'Running'))).toBe('Running4');
+    expect(visibleText(findTab(container, 'Cycling'))).toBe('Cycling2');
+    expect(visibleText(findTab(container, 'Pool Swimming'))).toBe('Pool Swimming1');
+    expect(container.querySelector('[role="progressbar"]')).toBeNull();
+
+    act(() => {
+      resolveCycling?.({ tabCounts: TAB_COUNTS, extraTabs: [], records: FIXTURES.cycling ?? [] });
+    });
+    await settle();
+    expect(bodyRows(container)[0]?.[0]).toBe('40 km');
   });
 
   test('renders error Banner when IPC fails', async () => {

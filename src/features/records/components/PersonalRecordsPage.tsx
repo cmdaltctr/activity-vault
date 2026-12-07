@@ -2,12 +2,13 @@
 // time-period selector and canonical records table.
 import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
+import { Divider } from '@astryxdesign/core/Divider';
 import { HStack, Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Spinner } from '@astryxdesign/core/Spinner';
-import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { useId, useState } from 'react';
 
@@ -79,7 +80,7 @@ export function PersonalRecordsPage({ profileId, onOpenActivity }: PersonalRecor
   // All-time counts determine which sports exist in this profile so empty sports stay hidden
   // and switching to a shorter time period never hides an active tab.
   const allTimeQuery = usePersonalRecords(profileId, DEFAULT_SPORT_GROUP, DEFAULT_PERIOD);
-  const visibleTabs = visibleRecordTabs(allTimeQuery.data?.tabCounts);
+  const visibleTabs = visibleRecordTabs(allTimeQuery.data);
   const activeSportGroup =
     visibleTabs.length > 0 && !visibleTabs.some((tab) => tab.id === sportGroup)
       ? (visibleTabs[0]?.id ?? DEFAULT_SPORT_GROUP)
@@ -128,27 +129,32 @@ export function PersonalRecordsPage({ profileId, onOpenActivity }: PersonalRecor
           ) : (
             <VStack gap={5}>
               {visibleTabs.length > 0 && (
-                <TabList
-                  value={activeSportGroup}
-                  onChange={handleSportChange}
-                  role="tablist"
-                  hasDivider
-                >
-                  {visibleTabs.map((tab) => {
-                    const count = tabCount(query.data?.tabCounts, tab.id);
-                    return (
-                      <Tab
-                        key={tab.id}
-                        value={tab.id}
-                        label={tab.label}
-                        panelId={panelId}
-                        {...(count > 0
-                          ? { endContent: <Badge variant="neutral" label={String(count)} /> }
-                          : {})}
-                      />
-                    );
-                  })}
-                </TabList>
+                <VStack gap={3}>
+                  <HStack role="tablist" aria-label="Personal record sports" gap={2} wrap="wrap">
+                    {visibleTabs.map((tab) => {
+                      const isSelected = tab.id === activeSportGroup;
+                      const count = tabCount(query.data, tab.id);
+                      return (
+                        <Button
+                          key={tab.id}
+                          role="tab"
+                          aria-selected={isSelected}
+                          aria-controls={panelId}
+                          label={tab.label}
+                          size="sm"
+                          variant={isSelected ? 'primary' : 'secondary'}
+                          {...(count > 0
+                            ? { endContent: <Badge variant="neutral" label={String(count)} /> }
+                            : {})}
+                          onClick={() => {
+                            handleSportChange(tab.id);
+                          }}
+                        />
+                      );
+                    })}
+                  </HStack>
+                  <Divider />
+                </VStack>
               )}
               <VStack id={panelId} role="tabpanel" gap={5}>
                 <HStack hAlign="between" vAlign="center" gap={4} wrap="wrap">

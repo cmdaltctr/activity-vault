@@ -23,6 +23,7 @@ mod health_steps;
 mod list;
 pub(crate) mod period;
 mod records;
+mod records_dynamic;
 mod records_yoga;
 mod series;
 mod thin;
@@ -47,6 +48,7 @@ pub use records::{
     PersonalRecordRow, PersonalRecordTabCounts, PersonalRecordsResponse, RecordPeriod,
     RecordSportGroup, RecordUnit, get_personal_records,
 };
+pub use records_dynamic::DynamicSportTab;
 pub use series::{AGENT_MAX_POINTS, RouteBounds, Series, SeriesOptions, get_series};
 pub use totals::{SportMonthlyDistance, SportTotals, TotalsPeriod, monthly_distance, totals};
 

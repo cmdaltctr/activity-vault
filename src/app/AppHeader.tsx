@@ -109,29 +109,18 @@ function effectiveViewName(view: View): View['name'] {
   return view.name;
 }
 
-function SidebarFooterActions({
-  mountedWatches,
-  orientation,
-  onSwitchProfile,
-}: {
-  mountedWatches: WatchStatus[];
-  orientation: 'horizontal' | 'vertical';
-  onSwitchProfile: () => void;
-}) {
-  const appearance = useAppearance();
+function useWatchEject(watch: WatchStatus | null) {
   const [isEjecting, setEjecting] = useState(false);
   const [ejectError, setEjectError] = useState<string | null>(null);
-  const watch = mountedWatches[0] ?? null;
-  const isDark = appearance === 'dark';
-  const themeLabel = isDark ? 'Switch to light mode' : 'Switch to dark mode';
-  const ejectLabel =
+
+  const label =
     watch === null
       ? 'No watch connected'
       : isEjecting
         ? `Ejecting ${watch.model}...`
         : `${watch.model} connected. Click to eject.`;
 
-  async function handleEject() {
+  async function eject() {
     if (watch === null || isEjecting) return;
     setEjectError(null);
     setEjecting(true);
@@ -144,8 +133,25 @@ function SidebarFooterActions({
     }
   }
 
+  return { isEjecting, ejectError, label, eject };
+}
+
+function SidebarFooterActions({
+  mountedWatches,
+  orientation,
+  onSwitchProfile,
+}: {
+  mountedWatches: WatchStatus[];
+  orientation: 'horizontal' | 'vertical';
+  onSwitchProfile: () => void;
+}) {
+  const appearance = useAppearance();
+  const watch = mountedWatches[0] ?? null;
+  const watchEject = useWatchEject(watch);
+  const isDark = appearance === 'dark';
+  const themeLabel = isDark ? 'Switch to light mode' : 'Switch to dark mode';
   const isHorizontal = orientation === 'horizontal';
-  const buttonWidth = isHorizontal ? '25%' : undefined;
+  const widthProp = isHorizontal ? { width: '25%' as const } : {};
   const iconSize = isHorizontal ? 'md' : 'sm';
 
   return (
@@ -159,45 +165,45 @@ function SidebarFooterActions({
           label="Switch profile"
           tooltip="Switch profile"
           icon={<Icon icon="arrowsUpDown" size={iconSize} />}
-          {...(buttonWidth === undefined ? {} : { width: buttonWidth })}
+          {...widthProp}
           onClick={onSwitchProfile}
         />
         <IconButton
           label={themeLabel}
           tooltip={themeLabel}
           icon={<Icon icon={isDark ? SunIcon : MoonIcon} size={iconSize} />}
-          {...(buttonWidth === undefined ? {} : { width: buttonWidth })}
+          {...widthProp}
           onClick={() => {
             setThemeMode(isDark ? 'light' : 'dark');
           }}
         />
         <IconButton
-          label={ejectLabel}
-          tooltip={ejectLabel}
+          label={watchEject.label}
+          tooltip={watchEject.label}
           icon={
             <Icon icon={EjectIcon} size={iconSize} color={watch === null ? 'inherit' : 'success'} />
           }
-          {...(buttonWidth === undefined ? {} : { width: buttonWidth })}
-          isDisabled={watch === null || isEjecting}
+          {...widthProp}
+          isDisabled={watch === null || watchEject.isEjecting}
           onClick={() => {
-            void handleEject();
+            void watchEject.eject();
           }}
         />
         <IconButton
           label="Open GitHub repository"
           tooltip="GitHub repository"
           icon={<Icon icon={GitHubIcon} size={iconSize} />}
-          {...(buttonWidth === undefined ? {} : { width: buttonWidth })}
+          {...widthProp}
           onClick={() => {
             void openRepositoryUrl();
           }}
         />
       </ButtonGroup>
-      {isHorizontal && ejectError !== null && (
+      {isHorizontal && watchEject.ejectError !== null && (
         <HStack gap={1} vAlign="center">
           <Icon icon="error" color="error" size="sm" />
           <Text type="supporting" size="2xs" role="alert">
-            {ejectError}
+            {watchEject.ejectError}
           </Text>
         </HStack>
       )}

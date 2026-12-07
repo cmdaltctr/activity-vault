@@ -17,5 +17,9 @@ export function usePersonalRecords(
   return useQuery({
     queryKey: ['profile', profileId, 'personal-records', sportGroup, period, referenceDate],
     queryFn: () => getPersonalRecords(sportGroup, period, referenceDate),
+    // Keep the previous sport/period response visible while fetching within the same profile
+    // so tab count badges and the table never vanish and flicker between clicks.
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[1] === profileId ? previousData : undefined,
   });
 }

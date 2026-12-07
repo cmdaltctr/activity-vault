@@ -3,8 +3,10 @@ import { Icon } from '@astryxdesign/core/Icon';
 
 import type { RecordSportGroup } from '../../../ipc/bindings/RecordSportGroup';
 import {
+  ActivitiesIcon,
   type AppIconComponent,
   CyclingIcon,
+  HikingIcon,
   RunningIcon,
   StepsSportIcon,
   StrengthIcon,
@@ -13,13 +15,19 @@ import {
 } from '../../../shared/lib/icons';
 import type { SportIconColor } from '../lib/format';
 
-const SPORT_ICONS: Record<RecordSportGroup, AppIconComponent> = {
+const SPORT_ICONS: Partial<Record<string, AppIconComponent>> = {
   steps: StepsSportIcon,
   running: RunningIcon,
   cycling: CyclingIcon,
   pool_swimming: SwimmingIcon,
+  swimming: SwimmingIcon,
   strength: StrengthIcon,
   yoga: YogaIcon,
+  hiking: HikingIcon,
+  walking: StepsSportIcon,
+  indoor_walking: StepsSportIcon,
+  casual_walking: StepsSportIcon,
+  speed_walking: StepsSportIcon,
 };
 
 interface SportIconProps {
@@ -29,5 +37,6 @@ interface SportIconProps {
 
 /** Sport glyph rendered through Astryx Icon for a Personal Records row. */
 export function SportIcon({ group, color }: SportIconProps) {
-  return <Icon icon={SPORT_ICONS[group]} size="sm" color={color} />;
+  const Glyph = SPORT_ICONS[group] ?? ActivitiesIcon;
+  return <Icon icon={Glyph} size="sm" color={color} />;
 }
