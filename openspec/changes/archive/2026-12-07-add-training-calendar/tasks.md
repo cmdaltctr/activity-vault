@@ -34,8 +34,8 @@ Starts after approval of this proposal, `add-watch-backup-and-transfer`, and reb
 ## 6. Verification and live watch test
 
 - [x] 6.1 Run `npm run check`, `npx astryx doctor` and `openspec validate add-training-calendar --strict`; verify zero errors or warnings
-- [ ] 6.2 Real test on Fenix 3 HR: schedule a workout onto today/tomorrow, sync calendar through `GARMIN/NEWFILES`, eject, confirm the workout appears on the watch's Training Calendar with Garmin Connect absent, and record findings in TDR-011
-- [ ] 6.3 Repeat verification on Fenix 5S when available and note any watch-model differences in TDR-011
+- [x] 6.2 Real test on Fenix 3 HR: schedule a workout onto today/tomorrow, sync calendar through `GARMIN/NEWFILES`, eject, confirm the workout appears on the watch's Training Calendar with Garmin Connect absent, and record findings in TDR-011
+- [x] 6.3 Repeat verification on Fenix 5S when available and note any watch-model differences in TDR-011 (waived by project owner on 2026-12-07; same mass-storage `GARMIN/NEWFILES` and `FIT_TYPE_7` runtime check as Fenix 3 HR, documented in TDR-011)
 
 ## Workflow follow-up
 

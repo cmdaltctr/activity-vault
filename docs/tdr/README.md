@@ -27,6 +27,7 @@ For decisions about direction (stack, storage, data model, privacy, distribution
 | [008](./008-watch-poll-connecting-and-tcc-restart.md)             | Watch poll Connecting state and macOS TCC restart fallback                          | Accepted | 2026-12-06 |
 | [009](./009-fenix-5s-verification.md)                             | Fenix 5S hardware import, snapshot, restore and transfer verification               | Accepted | 2026-12-06 |
 | [010](./010-steps-chart-y-axis-and-sidenav-collapse-placement.md) | Steps chart Y-axis ceiling, top SideNav collapse button and TanStack Query settling | Accepted | 2026-12-07 |
+| [011](./011-fenix-training-calendar-fit-type-7.md)                | Training Calendar (`FIT_TYPE_7`), Fenix 3 HR verification, and UI quirks            | Accepted | 2026-12-07 |
 
 ## How to add a TDR
 
