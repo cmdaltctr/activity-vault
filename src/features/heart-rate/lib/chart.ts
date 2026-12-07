@@ -1,0 +1,313 @@
+// Data preparation and uPlot options for the Heart Rate chart. Imports uPlot types
+// only, so pure unit tests run without DOM `matchMedia`.
+import type uPlot from 'uplot';
+
+import type { HealthRange } from '../../../ipc/bindings/HealthRange';
+import type { HeartRateSummary } from '../../../ipc/bindings/HeartRateSummary';
+import { monthShort } from '../../../shared/lib/dates';
+import { formatHeartRate } from '../../../shared/lib/units';
+import { formatCalendarDate } from './range';
+
+/** Astryx token names resolved at runtime by `src/shared/lib/tokens.ts`. */
+export const HEART_RATE_TOKENS = {
+  resting: '--color-data-categorical-blue',
+  high: '--color-data-categorical-red',
+  axis: '--color-text-secondary',
+  grid: '--color-border',
+} as const;
+
+/** Plain CSS colours resolved from Astryx tokens for the current appearance. */
+export interface ChartColours {
+  resting: string;
+  high: string;
+  axis: string;
+  grid: string;
+}
+
+/** Intraday samples across 00:00–23:59 for the `1 Day` range. */
+export interface IntradayChartModel {
+  kind: 'intraday';
+  minutes: number[];
+  values: number[];
+  labels: string[];
+  date: string;
+}
+
+/** Multi-day (`7 Days`, `4 Weeks`) or weekly (`1 Year`) Resting + High series. */
+export interface RangeChartModel {
+  kind: 'range';
+  range: Exclude<HealthRange, 'day1'>;
+  indices: number[];
+  resting: (number | null)[];
+  high: (number | null)[];
+  labels: string[];
+  dates: string[];
+}
+
+export type HeartRateChartModel = IntradayChartModel | RangeChartModel;
+
+export type HoverReadout =
+  | { kind: 'intraday'; period: string; value: string }
+  | { kind: 'range'; period: string; resting: string; high: string };
+
+const Y_STEP = 35;
+const Y_FLOOR = 140;
+const DAY_SPLITS = [0, 240, 480, 720, 960, 1200, 1440];
+
+/** Formats a minute offset (`0..1440`) as `HH:MM`. */
+export function formatMinuteOfDay(minute: number): string {
+  const clamped = Math.max(0, Math.round(minute));
+  const hours = String(Math.floor(clamped / 60)).padStart(2, '0');
+  const mins = String(clamped % 60).padStart(2, '0');
+  return `${hours}:${mins}`;
+}
+
+/** Builds a chart-ready model from a summary, or `null` when nothing can be plotted. */
+export function buildChartModel(
+  summary: HeartRateSummary,
+  range: HealthRange,
+): HeartRateChartModel | null {
+  if (summary.source === 'empty' || summary.points.length === 0) return null;
+  if (range === 'day1') return buildIntradayModel(summary);
+  return buildRangeModel(summary, range);
+}
+
+function buildIntradayModel(summary: HeartRateSummary): IntradayChartModel | null {
+  const byMinute = new Map<number, number>();
+  for (const point of summary.points) {
+    if (point.minuteOfDay === null || point.value === null) continue;
+    const prev = byMinute.get(point.minuteOfDay);
+    byMinute.set(point.minuteOfDay, prev === undefined ? point.value : Math.max(prev, point.value));
+  }
+  if (byMinute.size === 0) return null;
+  const minutes = [...byMinute.keys()].sort((a, b) => a - b);
+  const values = minutes.map((minute) => byMinute.get(minute) ?? 0);
+  const labels = minutes.map(formatMinuteOfDay);
+  return { kind: 'intraday', minutes, values, labels, date: summary.endDate };
+}
+
+function buildRangeModel(
+  summary: HeartRateSummary,
+  range: Exclude<HealthRange, 'day1'>,
+): RangeChartModel | null {
+  const hasAny = summary.points.some((point) => point.resting !== null || point.high !== null);
+  if (!hasAny) return null;
+  return {
+    kind: 'range',
+    range,
+    indices: summary.points.map((_, i) => i),
+    resting: summary.points.map((point) => point.resting),
+    high: summary.points.map((point) => point.high),
+    labels: summary.points.map((point) => point.label),
+    dates: summary.points.map((point) => point.date),
+  };
+}
+
+/** Converts a chart model to uPlot's columnar `AlignedData`. */
+export function chartData(model: HeartRateChartModel): uPlot.AlignedData {
+  if (model.kind === 'intraday') return [model.minutes, model.values];
+  return [model.indices, model.resting, model.high];
+}
+
+/** Upper Y-axis bound rounded up to a 35 bpm step, with a 140 bpm minimum. */
+export function yAxisMax(values: readonly (number | null)[]): number {
+  let peak = Y_FLOOR;
+  for (const value of values) {
+    if (value !== null && Number.isFinite(value) && value > peak) peak = value;
+  }
+  return Math.ceil(peak / Y_STEP) * Y_STEP;
+}
+
+/** Horizontal grid tick values from `0` up to `max` in 35 bpm steps. */
+export function yAxisSplits(max: number): number[] {
+  const splits: number[] = [];
+  for (let bpm = 0; bpm <= max; bpm += Y_STEP) splits.push(bpm);
+  return splits;
+}
+
+/** Picks non-overlapping X-axis tick indices for multi-day and 1-year series. */
+function rangeXSplits(model: RangeChartModel): number[] {
+  const count = model.indices.length;
+  if (model.range === 'days7') return model.indices;
+  if (model.range === 'weeks4') {
+    const splits: number[] = [];
+    for (let i = 0; i < count; i += 4) splits.push(i);
+    return splits;
+  }
+  const splits: number[] = [];
+  let lastMonth = '';
+  for (let i = 0; i < count; i += 1) {
+    const monthKey = (model.dates[i] ?? '').slice(0, 7);
+    if (monthKey === '' || monthKey === lastMonth) continue;
+    lastMonth = monthKey;
+    const prev = splits.at(-1);
+    if (prev !== undefined && i - prev < 3) splits.pop();
+    splits.push(i);
+  }
+  return splits;
+}
+
+function rangeTickLabel(model: RangeChartModel, idx: number): string {
+  if (model.range === 'year1') {
+    const month = Number((model.dates[idx] ?? '').split('-')[1] ?? '0');
+    return month >= 1 && month <= 12 ? monthShort(month) : (model.labels[idx] ?? '');
+  }
+  return model.labels[idx] ?? '';
+}
+
+function softFill(colour: string): string | undefined {
+  const match = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(colour);
+  if (match === null) return undefined;
+  const [, r, g, b] = match;
+  if (r === undefined || g === undefined || b === undefined) return undefined;
+  return `rgba(${r}, ${g}, ${b}, 0.12)`;
+}
+
+export interface HeartRateChartOptionsInput {
+  model: HeartRateChartModel;
+  colours: ChartColours;
+  size: { width: number; height: number };
+  onCursor: (index: number | null) => void;
+}
+
+/** Builds uPlot options matching Astryx tokens, clean horizontal grid lines and hover hooks. */
+export function chartOptions({
+  model,
+  colours,
+  size,
+  onCursor,
+}: HeartRateChartOptionsInput): uPlot.Options {
+  const allValues = model.kind === 'intraday' ? model.values : [...model.resting, ...model.high];
+  const yMax = yAxisMax(allValues);
+  const ySplits = yAxisSplits(yMax);
+  const xRange: [number, number] =
+    model.kind === 'intraday' ? [0, 1440] : [-0.4, Math.max(model.indices.length - 1, 0) + 0.4];
+
+  return {
+    width: size.width,
+    height: size.height,
+    legend: { show: false },
+    scales: {
+      x: { time: false, range: xRange },
+      y: { range: [0, yMax] },
+    },
+    axes: [buildXAxis(model, colours), buildYAxis(ySplits, colours)],
+    series: buildSeries(model, colours),
+    cursor: { drag: { x: false, y: false, setScale: false } },
+    hooks: {
+      setCursor: [
+        (u) => {
+          onCursor(u.cursor.idx ?? null);
+        },
+      ],
+    },
+  };
+}
+
+function buildXAxis(model: HeartRateChartModel, colours: ChartColours): uPlot.Axis {
+  const base: uPlot.Axis = {
+    stroke: colours.axis,
+    grid: { show: false },
+    ticks: { show: false },
+  };
+  if (model.kind === 'intraday') {
+    return {
+      ...base,
+      splits: () => DAY_SPLITS,
+      values: (_u, splits) => splits.map(formatMinuteOfDay),
+    };
+  }
+  const splits = rangeXSplits(model);
+  return {
+    ...base,
+    splits: () => splits,
+    values: (_u, tickValues) => tickValues.map((idx) => rangeTickLabel(model, idx)),
+  };
+}
+
+function buildYAxis(splits: number[], colours: ChartColours): uPlot.Axis {
+  return {
+    stroke: colours.axis,
+    size: 48,
+    grid: { show: true, stroke: colours.grid, width: 1 },
+    ticks: { show: false },
+    splits: () => splits,
+    values: (_u, tickValues) => tickValues.map((bpm) => String(bpm)),
+  };
+}
+
+function buildSeries(model: HeartRateChartModel, colours: ChartColours): uPlot.Series[] {
+  if (model.kind === 'intraday') {
+    const fill = softFill(colours.high);
+    return [
+      {
+        label: 'Time',
+        value: (_u, raw: number | null) => (raw === null ? '' : formatMinuteOfDay(raw)),
+      },
+      {
+        label: 'Heart Rate',
+        stroke: colours.high,
+        ...(fill === undefined ? {} : { fill }),
+        width: 2,
+        spanGaps: false,
+        points: {
+          show: model.minutes.length <= 12,
+          size: 7,
+          fill: colours.high,
+          stroke: colours.high,
+        },
+        value: (_u, raw) => formatHeartRate(raw),
+      },
+    ];
+  }
+  const pointSize = model.range === 'year1' ? 5 : 6;
+  return [
+    {
+      label: model.range === 'year1' ? 'Week' : 'Date',
+      value: (_u, _raw, _seriesIdx, idx) => (idx === null ? '' : (model.labels[idx] ?? '')),
+    },
+    {
+      label: 'Resting',
+      stroke: colours.resting,
+      width: 2,
+      spanGaps: true,
+      points: { show: true, size: pointSize, fill: colours.resting, stroke: colours.resting },
+      value: (_u, raw) => formatHeartRate(raw),
+    },
+    {
+      label: 'High',
+      stroke: colours.high,
+      width: 2,
+      spanGaps: true,
+      points: { show: true, size: pointSize, fill: colours.high, stroke: colours.high },
+      value: (_u, raw) => formatHeartRate(raw),
+    },
+  ];
+}
+
+/** Formats the hovered point for the chart header readout, or `null` when idle. */
+export function hoverReadout(
+  model: HeartRateChartModel,
+  index: number | null,
+): HoverReadout | null {
+  if (index === null || index < 0) return null;
+  if (model.kind === 'intraday') {
+    const label = model.labels[index];
+    const value = model.values[index];
+    if (label === undefined || value === undefined) return null;
+    return {
+      kind: 'intraday',
+      period: `${formatCalendarDate(model.date)}, ${label}`,
+      value: formatHeartRate(value),
+    };
+  }
+  const date = model.dates[index];
+  if (date === undefined) return null;
+  const formatted = formatCalendarDate(date);
+  return {
+    kind: 'range',
+    period: model.range === 'year1' ? `Week of ${formatted}` : formatted,
+    resting: formatHeartRate(model.resting[index] ?? null),
+    high: formatHeartRate(model.high[index] ?? null),
+  };
+}
