@@ -50,8 +50,10 @@ describe('formatting helpers and KPI summary metrics', () => {
   test('returns the four bottom KPI metrics in exact order', () => {
     const summary: StepsSummary = {
       source: 'monitoring',
+      grouping: 'weekly',
       startDate: '2025-12-08',
       endDate: '2026-12-06',
+      availableYears: [2026, 2025],
       totalSteps: 483_951,
       totalDistanceM: 371_160,
       avgDaily: 7_682,

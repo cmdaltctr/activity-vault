@@ -1,6 +1,7 @@
 // Pure UTC-calendar date stepping and formatting for the Heart Rate page. All
 // arithmetic runs on `YYYY-MM-DD` strings via `Date.UTC` so DST changes and the
 // host time zone never shift a date by a day.
+import type { HealthGranularity } from '../../../ipc/bindings/HealthGranularity';
 import type { HealthRange } from '../../../ipc/bindings/HealthRange';
 import { monthShort } from '../../../shared/lib/dates';
 
@@ -15,11 +16,6 @@ function parseIsoParts(iso: string): readonly [year: number, month: number, day:
 /** Formats a UTC Date's calendar fields as `YYYY-MM-DD`. */
 function formatUtcIso(date: Date): string {
   return `${String(date.getUTCFullYear()).padStart(4, '0')}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`;
-}
-
-/** Type guard for `HealthRange` values coming from UI controls. */
-export function isHealthRange(value: string): value is HealthRange {
-  return value === 'day1' || value === 'days7' || value === 'weeks4' || value === 'year1';
 }
 
 /** Current local calendar date as `YYYY-MM-DD`. */
@@ -88,10 +84,15 @@ export function formatRangeLabel(startDate: string, endDate: string, range: Heal
   return `${formatCalendarDate(startDate)} – ${formatCalendarDate(endDate)}`;
 }
 
-/** Chart subtitle matching the selected range. */
-export function rangeSubtitle(range: HealthRange): string {
+/** Chart subtitle matching the selected range or returned bucket granularity. */
+export function rangeSubtitle(range: HealthRange, granularity?: HealthGranularity): string {
+  if (granularity === 'intraday') return 'Hourly Heart Rate';
+  if (granularity === 'daily') return 'Daily Heart Rate';
+  if (granularity === 'weekly') return 'Weekly Averages';
+  if (granularity === 'monthly') return 'Monthly Averages';
   if (range === 'day1') return 'Hourly Heart Rate';
   if (range === 'year1') return 'Weekly Averages';
+  if (range === 'all') return 'Monthly Averages';
   return 'Daily Heart Rate';
 }
 

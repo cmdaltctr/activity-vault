@@ -1,76 +1,66 @@
-// Date navigation and time-range segmented control for the Steps page header.
+// Date navigation, Year + Dates pickers, and time-range segmented control for the Steps header.
 import { Button } from '@astryxdesign/core/Button';
 import { Icon } from '@astryxdesign/core/Icon';
-import { HStack } from '@astryxdesign/core/Layout';
-import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { Text } from '@astryxdesign/core/Text';
 
-import type { HealthRange } from '../../../ipc/bindings/HealthRange';
+import type { HealthDateState } from '../../../shared/lib/use-health-date-state';
+import { HealthDateFilters, HealthRangeSwitch } from '../../../shared/ui/HealthDateFilters';
 
 interface StepsControlsProps {
-  range: HealthRange;
+  dateState: HealthDateState;
   rangeLabel: string;
   canNext: boolean;
   showToday: boolean;
-  onPrevious: () => void;
-  onNext: () => void;
-  onToday: () => void;
-  onRangeChange: (range: HealthRange) => void;
-}
-
-function parseRange(value: string): HealthRange {
-  if (value === 'day1' || value === 'days7' || value === 'weeks4') return value;
-  return 'year1';
+  availableYears: readonly number[];
 }
 
 export function StepsControls({
-  range,
+  dateState,
   rangeLabel,
   canNext,
   showToday,
-  onPrevious,
-  onNext,
-  onToday,
-  onRangeChange,
+  availableYears,
 }: StepsControlsProps) {
   return (
-    <HStack hAlign="between" vAlign="center" gap={3} wrap="wrap">
-      <HStack gap={2} vAlign="center" wrap="wrap">
-        <Button
-          label="Previous period"
-          isIconOnly
-          size="sm"
-          icon={<Icon icon="chevronLeft" size="sm" />}
-          onClick={onPrevious}
-        />
-        <Text weight="semibold" hasTabularNumbers>
-          {rangeLabel}
-        </Text>
-        <Button
-          label="Next period"
-          isIconOnly
-          size="sm"
-          icon={<Icon icon="chevronRight" size="sm" />}
-          onClick={onNext}
-          isDisabled={!canNext}
-          {...(canNext ? {} : { tooltip: 'Showing up to today.' })}
-        />
-        {showToday && <Button label="Today" size="sm" variant="secondary" onClick={onToday} />}
-      </HStack>
+    <VStack gap={3}>
+      <HStack hAlign="between" vAlign="center" gap={3} wrap="wrap">
+        <HStack gap={2} vAlign="center" wrap="wrap">
+          {dateState.isSteppable && (
+            <Button
+              label="Previous period"
+              isIconOnly
+              size="sm"
+              icon={<Icon icon="chevronLeft" size="sm" />}
+              onClick={dateState.stepBackward}
+            />
+          )}
+          <Text weight="semibold" hasTabularNumbers>
+            {rangeLabel}
+          </Text>
+          {dateState.isSteppable && (
+            <Button
+              label="Next period"
+              isIconOnly
+              size="sm"
+              icon={<Icon icon="chevronRight" size="sm" />}
+              onClick={dateState.stepForward}
+              isDisabled={!canNext}
+              {...(canNext ? {} : { tooltip: 'Showing up to today.' })}
+            />
+          )}
+          {dateState.isSteppable && showToday && (
+            <Button label="Today" size="sm" variant="secondary" onClick={dateState.resetToToday} />
+          )}
+        </HStack>
 
-      <SegmentedControl
-        label="Steps range"
-        size="sm"
-        value={range}
-        onChange={(value) => {
-          onRangeChange(parseRange(value));
-        }}
-      >
-        <SegmentedControlItem value="day1" label="1 Day" />
-        <SegmentedControlItem value="days7" label="7 Days" />
-        <SegmentedControlItem value="weeks4" label="4 Weeks" />
-        <SegmentedControlItem value="year1" label="1 Year" />
-      </SegmentedControl>
-    </HStack>
+        <HealthRangeSwitch
+          label="Steps range"
+          range={dateState.range}
+          onSelect={dateState.selectPreset}
+        />
+      </HStack>
+      <HealthDateFilters availableYears={availableYears} dateState={dateState} />
+    </VStack>
   );
 }

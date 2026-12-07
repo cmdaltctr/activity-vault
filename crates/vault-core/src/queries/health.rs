@@ -3,50 +3,20 @@
 use std::collections::HashMap;
 
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use ts_rs::TS;
 
-use super::period::{civil_from_days, format_local_date, monday_of_week, parse_local_days};
+use super::health_common::{
+    DAILY_SPAN_MAX_DAYS, HealthKind, WEEKLY_SPAN_MAX_DAYS, data_source, health_date_bounds,
+    list_health_years, mean_u8, month_label, month_starts_between, resolve_custom_bounds,
+    short_day_label,
+};
+pub use super::health_common::{HealthDataSource, HealthGranularity, HealthRange, StepsGrouping};
+pub use super::health_steps::{StepsBucket, StepsSummary, get_steps_summary};
+use super::period::{format_local_date, monday_of_week, parse_local_days};
 use crate::Result;
 
-pub use super::health_steps::{StepsBucket, StepsSummary, get_steps_summary};
-
-const SHORT_MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
-/// Time range selector on the Heart Rate and Steps pages.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export)]
-pub enum HealthRange {
-    Day1,
-    Days7,
-    Weeks4,
-    Year1,
-}
-
-/// Whether the summary came from monitoring FIT files, activity fallback, or has no data.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export)]
-pub enum HealthDataSource {
-    Monitoring,
-    ActivitiesFallback,
-    Empty,
-}
-
-/// Bucket granularity for the 1-year Steps view.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export)]
-pub enum StepsGrouping {
-    Daily,
-    Weekly,
-    Monthly,
-}
-
-/// One point on a Heart Rate chart (intraday sample, daily resting/high, or weekly average).
+/// One point on a Heart Rate chart (intraday sample, daily resting/high, weekly or monthly avg).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -65,8 +35,10 @@ pub struct HeartRatePoint {
 #[ts(export)]
 pub struct HeartRateSummary {
     pub source: HealthDataSource,
+    pub granularity: HealthGranularity,
     pub start_date: String,
     pub end_date: String,
+    pub available_years: Vec<i32>,
     pub avg_resting: Option<u8>,
     pub avg_high: Option<u8>,
     pub points: Vec<HeartRatePoint>,
@@ -74,46 +46,113 @@ pub struct HeartRateSummary {
 
 /// Returns heart-rate data for `range` ending on `end_date` (`YYYY-MM-DD`).
 ///
-/// Uses `monitoring_days` and `monitoring_hr_samples` when monitoring data exists in the
-/// profile; otherwise falls back to `activities` (`MIN(avg_heart_rate)` and
-/// `MAX(max_heart_rate)`).
+/// Merges `monitoring_days` and `activities` per local date so dates with 24/7 monitoring
+/// use monitoring data while dates without monitoring data fall back to recorded activities.
 ///
 /// # Errors
-/// [`crate::Error::InvalidInput`] when `end_date` is invalid; [`crate::Error::Sqlite`] on
-/// query errors.
+/// [`crate::Error::InvalidInput`] when `start_date` or `end_date` is invalid;
+/// [`crate::Error::Sqlite`] on query errors.
 pub fn get_heart_rate_summary(
     conn: &Connection,
     range: HealthRange,
+    start_date: Option<&str>,
     end_date: &str,
 ) -> Result<HeartRateSummary> {
     let end_days = parse_local_days(end_date)?;
-    let use_monitoring = has_monitoring_hr(conn)?;
+    let available_years = list_health_years(conn)?;
     match range {
-        HealthRange::Day1 => hr_day1(conn, end_date, use_monitoring),
-        HealthRange::Days7 => hr_daily_range(conn, end_days - 6, end_days, use_monitoring),
-        HealthRange::Weeks4 => hr_daily_range(conn, end_days - 27, end_days, use_monitoring),
-        HealthRange::Year1 => hr_year1(conn, end_days, end_date, use_monitoring),
+        HealthRange::Day1 => hr_day1(conn, end_date, available_years),
+        HealthRange::Days7 => hr_daily_range(conn, end_days - 6, end_days, available_years),
+        HealthRange::Weeks4 => hr_daily_range(conn, end_days - 27, end_days, available_years),
+        HealthRange::Year1 => {
+            let start_monday = monday_of_week(end_days) - 51 * 7;
+            hr_weekly_range(conn, start_monday, end_days, end_date, available_years)
+        }
+        HealthRange::All => hr_all(conn, end_date, available_years),
+        HealthRange::Custom => {
+            let (start_days, custom_end_days, start_str, end_str) =
+                resolve_custom_bounds(start_date, end_date)?;
+            hr_span(
+                conn,
+                start_days,
+                custom_end_days,
+                &start_str,
+                &end_str,
+                available_years,
+            )
+        }
     }
 }
 
-fn has_monitoring_hr(conn: &Connection) -> Result<bool> {
-    let exists: bool = conn
-        .prepare_cached(
-            "SELECT EXISTS (SELECT 1 FROM monitoring_days) \
-             OR EXISTS (SELECT 1 FROM monitoring_hr_samples)",
-        )?
-        .query_row([], |r| r.get(0))?;
-    Ok(exists)
+fn hr_all(
+    conn: &Connection,
+    fallback_end: &str,
+    available_years: Vec<i32>,
+) -> Result<HeartRateSummary> {
+    let Some((min_date, max_date)) = health_date_bounds(conn, HealthKind::HeartRate)? else {
+        return Ok(HeartRateSummary {
+            source: HealthDataSource::Empty,
+            granularity: HealthGranularity::Monthly,
+            start_date: fallback_end.to_owned(),
+            end_date: fallback_end.to_owned(),
+            available_years,
+            avg_resting: None,
+            avg_high: None,
+            points: Vec::new(),
+        });
+    };
+    let start_days = parse_local_days(&min_date)?;
+    let end_days = parse_local_days(&max_date)?;
+    hr_span(
+        conn,
+        start_days,
+        end_days,
+        &min_date,
+        &max_date,
+        available_years,
+    )
 }
 
-fn hr_day1(conn: &Connection, date: &str, use_monitoring: bool) -> Result<HeartRateSummary> {
-    if use_monitoring {
-        return hr_day1_monitoring(conn, date);
+fn hr_span(
+    conn: &Connection,
+    start_days: i64,
+    end_days: i64,
+    start_date: &str,
+    end_date: &str,
+    available_years: Vec<i32>,
+) -> Result<HeartRateSummary> {
+    let span = end_days - start_days + 1;
+    if span <= 1 {
+        return hr_day1(conn, end_date, available_years);
     }
-    hr_day1_fallback(conn, date)
+    if span <= DAILY_SPAN_MAX_DAYS {
+        return hr_daily_range(conn, start_days, end_days, available_years);
+    }
+    if span <= WEEKLY_SPAN_MAX_DAYS {
+        return hr_weekly_range(
+            conn,
+            monday_of_week(start_days),
+            end_days,
+            end_date,
+            available_years,
+        );
+    }
+    hr_monthly_range(conn, start_date, end_date, available_years)
 }
 
-fn hr_day1_monitoring(conn: &Connection, date: &str) -> Result<HeartRateSummary> {
+fn hr_day1(conn: &Connection, date: &str, available_years: Vec<i32>) -> Result<HeartRateSummary> {
+    let monitoring = hr_day1_monitoring(conn, date, &available_years)?;
+    if monitoring.source != HealthDataSource::Empty {
+        return Ok(monitoring);
+    }
+    hr_day1_fallback(conn, date, available_years)
+}
+
+fn hr_day1_monitoring(
+    conn: &Connection,
+    date: &str,
+    available_years: &[i32],
+) -> Result<HeartRateSummary> {
     let day_stats: Option<(Option<u8>, Option<u8>)> = conn
         .prepare_cached(
             "SELECT COALESCE(resting_hr, min_hr), max_hr FROM monitoring_days WHERE local_date = ?1",
@@ -145,20 +184,22 @@ fn hr_day1_monitoring(conn: &Connection, date: &str) -> Result<HeartRateSummary>
     let avg_high = day_stats.and_then(|(_, h)| h).or(max_sample);
     let has_data = !points.is_empty() || avg_resting.is_some() || avg_high.is_some();
     Ok(HeartRateSummary {
-        source: if has_data {
-            HealthDataSource::Monitoring
-        } else {
-            HealthDataSource::Empty
-        },
+        source: data_source(true, has_data),
+        granularity: HealthGranularity::Intraday,
         start_date: date.to_owned(),
         end_date: date.to_owned(),
+        available_years: available_years.to_vec(),
         avg_resting,
         avg_high,
         points,
     })
 }
 
-fn hr_day1_fallback(conn: &Connection, date: &str) -> Result<HeartRateSummary> {
+fn hr_day1_fallback(
+    conn: &Connection,
+    date: &str,
+    available_years: Vec<i32>,
+) -> Result<HeartRateSummary> {
     let mut stmt = conn.prepare_cached(
         "SELECT ((start_time_utc + utc_offset_s) % 86400 + 86400) % 86400 / 60 AS minute_of_day, \
                 avg_heart_rate, max_heart_rate \
@@ -194,15 +235,12 @@ fn hr_day1_fallback(conn: &Connection, date: &str) -> Result<HeartRateSummary> {
             value: avg_hr.or(max_hr),
         });
     }
-    let source = if points.is_empty() {
-        HealthDataSource::Empty
-    } else {
-        HealthDataSource::ActivitiesFallback
-    };
     Ok(HeartRateSummary {
-        source,
+        source: data_source(false, !points.is_empty()),
+        granularity: HealthGranularity::Intraday,
         start_date: date.to_owned(),
         end_date: date.to_owned(),
+        available_years,
         avg_resting: resting_vals.into_iter().min(),
         avg_high: high_vals.into_iter().max(),
         points,
@@ -213,11 +251,11 @@ fn hr_daily_range(
     conn: &Connection,
     start_days: i64,
     end_days: i64,
-    use_monitoring: bool,
+    available_years: Vec<i32>,
 ) -> Result<HeartRateSummary> {
     let start_date = format_local_date(start_days);
     let end_date = format_local_date(end_days);
-    let by_date = load_daily_hr(conn, &start_date, &end_date, use_monitoring)?;
+    let (by_date, used_monitoring) = load_daily_hr(conn, &start_date, &end_date)?;
     let mut points = Vec::new();
     let mut resting_vals = Vec::new();
     let mut high_vals = Vec::new();
@@ -241,25 +279,27 @@ fn hr_daily_range(
     }
     let has_data = !resting_vals.is_empty() || !high_vals.is_empty();
     Ok(HeartRateSummary {
-        source: data_source(use_monitoring, has_data),
+        source: data_source(used_monitoring, has_data),
+        granularity: HealthGranularity::Daily,
         start_date,
         end_date,
+        available_years,
         avg_resting: mean_u8(&resting_vals),
         avg_high: mean_u8(&high_vals),
         points,
     })
 }
 
-fn hr_year1(
+fn hr_weekly_range(
     conn: &Connection,
+    start_monday: i64,
     end_days: i64,
     end_date: &str,
-    use_monitoring: bool,
+    available_years: Vec<i32>,
 ) -> Result<HeartRateSummary> {
     let end_monday = monday_of_week(end_days);
-    let start_monday = end_monday - 51 * 7;
     let start_date = format_local_date(start_monday);
-    let by_date = load_daily_hr(conn, &start_date, end_date, use_monitoring)?;
+    let (by_date, used_monitoring) = load_daily_hr(conn, &start_date, end_date)?;
 
     let mut week_buckets: HashMap<i64, (Vec<u8>, Vec<u8>)> = HashMap::new();
     for (date, (resting, high)) in &by_date {
@@ -274,10 +314,11 @@ fn hr_year1(
         }
     }
 
-    let mut points = Vec::with_capacity(52);
+    let week_count = ((end_monday - start_monday) / 7 + 1).max(1);
+    let mut points = Vec::with_capacity(usize::try_from(week_count).unwrap_or(0));
     let mut all_resting = Vec::new();
     let mut all_high = Vec::new();
-    for week_idx in 0..52 {
+    for week_idx in 0..week_count {
         let monday = start_monday + week_idx * 7;
         let (resting, high) = week_buckets
             .get(&monday)
@@ -299,9 +340,66 @@ fn hr_year1(
     }
     let has_data = !all_resting.is_empty() || !all_high.is_empty();
     Ok(HeartRateSummary {
-        source: data_source(use_monitoring, has_data),
+        source: data_source(used_monitoring, has_data),
+        granularity: HealthGranularity::Weekly,
         start_date,
         end_date: end_date.to_owned(),
+        available_years,
+        avg_resting: mean_u8(&all_resting),
+        avg_high: mean_u8(&all_high),
+        points,
+    })
+}
+
+fn hr_monthly_range(
+    conn: &Connection,
+    start_date: &str,
+    end_date: &str,
+    available_years: Vec<i32>,
+) -> Result<HeartRateSummary> {
+    let (by_date, used_monitoring) = load_daily_hr(conn, start_date, end_date)?;
+    let mut month_buckets: HashMap<String, (Vec<u8>, Vec<u8>)> = HashMap::new();
+    for (date, (resting, high)) in &by_date {
+        let entry = month_buckets.entry(date[..7].to_owned()).or_default();
+        if let Some(r) = resting {
+            entry.0.push(*r);
+        }
+        if let Some(h) = high {
+            entry.1.push(*h);
+        }
+    }
+
+    let months = month_starts_between(start_date, end_date)?;
+    let mut points = Vec::with_capacity(months.len());
+    let mut all_resting = Vec::new();
+    let mut all_high = Vec::new();
+    for (month_first, year, month) in months {
+        let ym = &month_first[..7];
+        let (resting, high) = month_buckets
+            .get(ym)
+            .map_or((None, None), |(rs, hs)| (mean_u8(rs), mean_u8(hs)));
+        if let Some(r) = resting {
+            all_resting.push(r);
+        }
+        if let Some(h) = high {
+            all_high.push(h);
+        }
+        points.push(HeartRatePoint {
+            label: month_label(year, month),
+            date: month_first,
+            minute_of_day: None,
+            resting,
+            high,
+            value: None,
+        });
+    }
+    let has_data = !all_resting.is_empty() || !all_high.is_empty();
+    Ok(HeartRateSummary {
+        source: data_source(used_monitoring, has_data),
+        granularity: HealthGranularity::Monthly,
+        start_date: start_date.to_owned(),
+        end_date: end_date.to_owned(),
+        available_years,
         avg_resting: mean_u8(&all_resting),
         avg_high: mean_u8(&all_high),
         points,
@@ -310,75 +408,61 @@ fn hr_year1(
 
 type DailyHrMap = HashMap<String, (Option<u8>, Option<u8>)>;
 
+/// Merges activity HR and monitoring HR per local date so monitoring data never hides
+/// dates that only have activity records.
 fn load_daily_hr(
     conn: &Connection,
     start_date: &str,
     end_date: &str,
-    use_monitoring: bool,
-) -> Result<DailyHrMap> {
-    let sql = if use_monitoring {
-        "SELECT local_date, COALESCE(resting_hr, min_hr), max_hr \
-         FROM monitoring_days \
-         WHERE local_date >= ?1 AND local_date <= ?2"
-    } else {
+) -> Result<(DailyHrMap, bool)> {
+    let mut map: DailyHrMap = HashMap::new();
+    let mut act_stmt = conn.prepare_cached(
         "SELECT date(start_time_utc + utc_offset_s, 'unixepoch') AS local_date, \
                 MIN(avg_heart_rate), MAX(max_heart_rate) \
          FROM activities \
          WHERE date(start_time_utc + utc_offset_s, 'unixepoch') >= ?1 \
            AND date(start_time_utc + utc_offset_s, 'unixepoch') <= ?2 \
            AND (avg_heart_rate IS NOT NULL OR max_heart_rate IS NOT NULL) \
-         GROUP BY local_date"
-    };
-    let mut stmt = conn.prepare_cached(sql)?;
-    let rows = stmt.query_map(params![start_date, end_date], |r| {
+         GROUP BY local_date",
+    )?;
+    let act_rows = act_stmt.query_map(params![start_date, end_date], |r| {
         Ok((
             r.get::<_, String>(0)?,
-            (r.get::<_, Option<u8>>(1)?, r.get::<_, Option<u8>>(2)?),
+            r.get::<_, Option<u8>>(1)?,
+            r.get::<_, Option<u8>>(2)?,
         ))
     })?;
-    let mut map = HashMap::new();
-    for row in rows {
-        let (date, vals) = row?;
-        map.insert(date, vals);
+    for row in act_rows {
+        let (date, resting, high) = row?;
+        map.insert(date, (resting, high));
     }
-    Ok(map)
-}
 
-pub(super) fn data_source(use_monitoring: bool, has_data: bool) -> HealthDataSource {
-    if !has_data {
-        HealthDataSource::Empty
-    } else if use_monitoring {
-        HealthDataSource::Monitoring
-    } else {
-        HealthDataSource::ActivitiesFallback
+    let mut mon_stmt = conn.prepare_cached(
+        "SELECT local_date, COALESCE(resting_hr, min_hr), max_hr \
+         FROM monitoring_days \
+         WHERE local_date >= ?1 AND local_date <= ?2 \
+           AND (resting_hr IS NOT NULL OR min_hr IS NOT NULL OR max_hr IS NOT NULL)",
+    )?;
+    let mon_rows = mon_stmt.query_map(params![start_date, end_date], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, Option<u8>>(1)?,
+            r.get::<_, Option<u8>>(2)?,
+        ))
+    })?;
+    let mut used_monitoring = false;
+    for row in mon_rows {
+        let (date, mon_resting, mon_high) = row?;
+        used_monitoring = true;
+        let (act_resting, act_high) = map.get(&date).copied().unwrap_or((None, None));
+        let resting = mon_resting.or(act_resting);
+        let high = match (mon_high, act_high) {
+            (Some(m), Some(a)) => Some(m.max(a)),
+            (m, a) => m.or(a),
+        };
+        map.insert(date, (resting, high));
     }
-}
-
-pub(super) fn short_day_label(days_since_epoch: i64) -> String {
-    let (_year, month, day) = civil_from_days(days_since_epoch);
-    let mon = SHORT_MONTHS
-        .get(usize::try_from(month.saturating_sub(1)).unwrap_or(0))
-        .copied()
-        .unwrap_or("Jan");
-    format!("{day} {mon}")
-}
-
-pub(super) fn month_label(year: i64, month: u32) -> String {
-    let mon = SHORT_MONTHS
-        .get(usize::try_from(month.saturating_sub(1)).unwrap_or(0))
-        .copied()
-        .unwrap_or("Jan");
-    format!("{mon} {year}")
-}
-
-fn mean_u8(values: &[u8]) -> Option<u8> {
-    if values.is_empty() {
-        return None;
-    }
-    let sum: u64 = values.iter().map(|&v| u64::from(v)).sum();
-    let len = u64::try_from(values.len()).unwrap_or(1);
-    let avg = (sum + len / 2) / len;
-    u8::try_from(avg).ok()
+    Ok((map, used_monitoring))
 }
 
 #[cfg(test)]

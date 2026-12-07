@@ -23,8 +23,10 @@ const COLOURS = {
 function summary(overrides: Partial<HeartRateSummary>): HeartRateSummary {
   return {
     source: 'monitoring',
+    granularity: 'weekly',
     startDate: '2026-11-30',
     endDate: '2026-12-06',
+    availableYears: [2026, 2025],
     avgResting: 58,
     avgHigh: 132,
     points: [],
@@ -120,6 +122,7 @@ describe('buildChartModel', () => {
   test('builds Resting and High series for days7, weeks4 and year1', () => {
     const model = buildChartModel(
       summary({
+        granularity: 'daily',
         points: [
           dailyPoint('2026-12-04', '4 Dec', 58, 128),
           dailyPoint('2026-12-05', '5 Dec', null, null),
@@ -131,6 +134,7 @@ describe('buildChartModel', () => {
     expect(model).toEqual({
       kind: 'range',
       range: 'days7',
+      granularity: 'daily',
       indices: [0, 1, 2],
       resting: [58, null, 60],
       high: [128, null, 142],

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
+import { isHealthRange } from '../../../shared/lib/use-health-date-state';
 import {
   addUtcDays,
   addUtcYears,
@@ -7,7 +8,6 @@ import {
   expectedStartDate,
   formatCalendarDate,
   formatRangeLabel,
-  isHealthRange,
   rangeStepUnit,
   rangeSubtitle,
   stepEndDate,

@@ -51,9 +51,8 @@ export function formatBucketHover(bucket: StepsBucket): string {
 /** Chart subtitle above the bars for the active range and grouping. */
 export function chartSubtitle(range: HealthRange, grouping: StepsGrouping): string {
   if (range === 'day1') return 'Hourly Totals';
-  if (range === 'year1') {
-    return grouping === 'monthly' ? 'Monthly Totals' : 'Weekly Totals';
-  }
+  if (grouping === 'monthly') return 'Monthly Totals';
+  if (grouping === 'weekly') return 'Weekly Totals';
   return 'Daily Totals';
 }
 
@@ -108,12 +107,16 @@ export function xAxisSplits(
   const count = buckets.length;
   if (count === 0) return [];
   if (count === 1) return [0];
-  if (range === 'day1') return stridedSplits(count, 4, false);
-  if (range === 'days7' || (range === 'year1' && grouping === 'monthly')) {
-    return stridedSplits(count, 1, false);
+  if (range === 'day1' || buckets[0]?.hourOfDay !== null) return stridedSplits(count, 4, false);
+  if (grouping === 'monthly') {
+    const stride = count <= 12 ? 1 : Math.max(1, Math.ceil(count / 10));
+    return stridedSplits(count, stride, false);
   }
+  if (grouping === 'weekly') return weeklyMonthSplits(buckets);
   if (range === 'weeks4') return stridedSplits(count, 7, true);
-  return weeklyMonthSplits(buckets);
+  if (count <= 7) return stridedSplits(count, 1, false);
+  const stride = Math.max(1, Math.ceil(count / 7));
+  return stridedSplits(count, stride, true);
 }
 
 /** Short X-axis label for a tick bucket. */
@@ -123,6 +126,9 @@ export function xAxisLabel(
   grouping: StepsGrouping,
 ): string {
   if (bucket === undefined) return '';
+  if (range === 'all' || range === 'custom') {
+    return bucket.label;
+  }
   if (range === 'year1') {
     const monthNum = Number(bucket.date.slice(5, 7));
     if (monthNum >= 1 && monthNum <= 12) {

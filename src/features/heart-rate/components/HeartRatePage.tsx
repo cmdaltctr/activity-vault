@@ -1,14 +1,14 @@
-// Heart Rate page: range switcher, date navigation, fallback notice or empty state,
-// uPlot trend chart, and Avg Resting / Avg High summary tiles.
+// Heart Rate page: range switcher, Year/Dates pickers, date navigation, fallback notice or
+// empty state, uPlot trend chart, and Avg Resting / Avg High summary tiles.
 import { Banner } from '@astryxdesign/core/Banner';
 import { Card } from '@astryxdesign/core/Card';
 import { Grid } from '@astryxdesign/core/Grid';
 import { Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout';
 import { Heading, Text } from '@astryxdesign/core/Text';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
-import type { HealthRange } from '../../../ipc/bindings/HealthRange';
 import { formatHeartRate } from '../../../shared/lib/units';
+import { useHealthDateState } from '../../../shared/lib/use-health-date-state';
 import { useHeartRate } from '../hooks/use-heart-rate';
 import { buildChartModel } from '../lib/chart';
 import {
@@ -29,31 +29,21 @@ interface HeartRatePageProps {
 }
 
 export function HeartRatePage({ profileId }: HeartRatePageProps) {
-  const [range, setRange] = useState<HealthRange>('year1');
-  const [endDate, setEndDate] = useState<string>(() => todayIso());
   const today = todayIso();
+  const dateState = useHealthDateState(today, stepEndDate);
+  const { range, startDate, endDate } = dateState;
   const canNext = canStepNext(endDate, today);
 
-  const query = useHeartRate(profileId, range, endDate);
+  const query = useHeartRate(profileId, range, endDate, startDate);
   const summary = query.data;
   const model = useMemo(
     () => (summary === undefined ? null : buildChartModel(summary, range)),
     [summary, range],
   );
 
-  const startForLabel = summary?.startDate ?? expectedStartDate(endDate, range);
+  const startForLabel = summary?.startDate ?? startDate ?? expectedStartDate(endDate, range);
   const endForLabel = summary?.endDate ?? endDate;
   const dateLabel = formatRangeLabel(startForLabel, endForLabel, range);
-
-  const handlePrevious = () => {
-    setEndDate((current) => stepEndDate(current, range, -1, todayIso()));
-  };
-  const handleNext = () => {
-    setEndDate((current) => stepEndDate(current, range, 1, todayIso()));
-  };
-  const handleToday = () => {
-    setEndDate(todayIso());
-  };
 
   return (
     <Layout
@@ -63,13 +53,10 @@ export function HeartRatePage({ profileId }: HeartRatePageProps) {
           <VStack gap={3}>
             <Heading level={1}>Heart Rate</Heading>
             <HeartRateControls
-              range={range}
+              dateState={dateState}
               dateLabel={dateLabel}
               canNext={canNext}
-              onPrevious={handlePrevious}
-              onNext={handleNext}
-              onToday={handleToday}
-              onRangeChange={setRange}
+              availableYears={summary?.availableYears ?? []}
             />
           </VStack>
         </LayoutHeader>

@@ -66,8 +66,10 @@ const realComputedStyle = window.getComputedStyle.bind(window);
 function sampleSummary(overrides: Partial<StepsSummary> = {}): StepsSummary {
   return {
     source: 'monitoring',
+    grouping: 'weekly',
     startDate: '2025-12-08',
     endDate: '2026-12-06',
+    availableYears: [2026, 2025],
     totalSteps: 483_951,
     totalDistanceM: 371_160,
     avgDaily: 7_682,
@@ -87,7 +89,10 @@ beforeEach(() => {
   appearanceListeners.clear();
   charts.created = [];
   sent = [];
-  summaryReply = () => sampleSummary();
+  summaryReply = (args) =>
+    sampleSummary({
+      grouping: args.range === 'all' ? 'monthly' : args.grouping,
+    });
 
   vi.stubGlobal('matchMedia', (query: string) => ({
     media: query,
@@ -194,8 +199,9 @@ describe('range switching and Weekly/Monthly grouping toggle', () => {
   });
 
   test('switches to 1 Day, 7 Days and 4 Weeks with daily grouping and hides year toggle', async () => {
-    summaryReply = ({ range, endDate }) =>
+    summaryReply = ({ range, endDate, grouping }) =>
       sampleSummary({
+        grouping,
         startDate: range === 'day1' ? endDate : '2026-11-30',
         endDate,
       });
@@ -220,6 +226,9 @@ describe('range switching and Weekly/Monthly grouping toggle', () => {
     await click(control(container, '1 Year'));
     expect(hasControl(container, 'Weekly Totals')).toBe(true);
     expect(hasControl(container, 'Monthly Totals')).toBe(true);
+
+    await click(control(container, 'All'));
+    expect(sent.at(-1)).toEqual({ range: 'all', endDate: '2026-12-06', grouping: 'weekly' });
   });
 });
 

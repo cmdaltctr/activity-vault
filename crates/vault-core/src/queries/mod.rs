@@ -19,6 +19,7 @@ pub mod agent;
 mod calendar;
 mod detail;
 mod health;
+mod health_common;
 mod health_steps;
 mod list;
 pub(crate) mod period;
@@ -40,8 +41,8 @@ pub use calendar::{
 };
 pub use detail::{ActivityDetail, ActivityLap, get_activity};
 pub use health::{
-    HealthDataSource, HealthRange, HeartRatePoint, HeartRateSummary, StepsBucket, StepsGrouping,
-    StepsSummary, get_heart_rate_summary, get_steps_summary,
+    HealthDataSource, HealthGranularity, HealthRange, HeartRatePoint, HeartRateSummary,
+    StepsBucket, StepsGrouping, StepsSummary, get_heart_rate_summary, get_steps_summary,
 };
 pub use list::{ActivityFilter, ActivityRow, list_activities, list_sports, list_years};
 pub use records::{

@@ -188,7 +188,11 @@ fn step_records_use_monitoring_days_and_fall_back_to_activities_when_empty() {
     assert_eq!(fallback.records[2].value, Some(12000.0)); // most_steps_month (Dec)
     assert_eq!(fallback.records[3].value, Some(3.0)); // longest_streak
 
-    // Once monitoring_days has rows, monitoring_days wins.
+    // Once monitoring_days has rows on other dates (plus a same-day activity on Dec 4),
+    // dates merge cleanly via MAX per day without hiding activity-only dates or double-counting.
+    let a4 = insert(&conn, &Seed::new("running", utc("2026-12-04 09:00"), 0));
+    conn.execute("UPDATE activities SET steps = 6000 WHERE id = ?1", [a4])
+        .unwrap();
     conn.execute(
         "INSERT INTO monitoring_days (local_date, steps) VALUES ('2026-12-04', 15000), ('2026-12-05', 12000)",
         [],
@@ -201,9 +205,10 @@ fn step_records_use_monitoring_days_and_fall_back_to_activities_when_empty() {
         "2026-12-07",
     )
     .unwrap();
-    assert_eq!(mon.records[0].value, Some(15000.0));
-    assert_eq!(mon.records[1].value, Some(27000.0));
-    assert_eq!(mon.records[3].value, Some(2.0));
+    assert_eq!(mon.records[0].value, Some(15000.0)); // Dec 4 MAX(15000, 6000)
+    assert_eq!(mon.records[1].value, Some(43000.0)); // Nov 30..Dec 5 merged without double-counting Dec 4
+    assert_eq!(mon.records[2].value, Some(39000.0)); // Dec 1, 2, 4, 5 merged
+    assert_eq!(mon.records[3].value, Some(3.0)); // Nov 30..Dec 2 streak preserved
 }
 
 #[test]

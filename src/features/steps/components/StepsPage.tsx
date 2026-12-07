@@ -1,4 +1,4 @@
-// Steps monitoring page: period switcher, weekly/monthly grouping toggle on 1 Year,
+// Steps monitoring page: period switcher, Year/Dates pickers, weekly/monthly grouping toggle,
 // data-source notice, vertical bar chart and four bottom KPI cards.
 import { Banner } from '@astryxdesign/core/Banner';
 import { Card } from '@astryxdesign/core/Card';
@@ -9,6 +9,9 @@ import { Heading, Text } from '@astryxdesign/core/Text';
 import { useState } from 'react';
 
 import type { HealthRange } from '../../../ipc/bindings/HealthRange';
+import type { StepsGrouping } from '../../../ipc/bindings/StepsGrouping';
+import type { StepsSummary } from '../../../ipc/bindings/StepsSummary';
+import { useHealthDateState } from '../../../shared/lib/use-health-date-state';
 import { useSteps } from '../hooks/use-steps';
 import { summaryMetrics } from '../lib/chart';
 import {
@@ -27,25 +30,75 @@ import { StepsControls } from './StepsControls';
 const FALLBACK_NOTICE =
   'Showing steps from recorded foot activities. Import a watch or watch backup with GARMIN/MONITOR files to include all-day steps.';
 
+interface StepsBodyProps {
+  summary: StepsSummary | undefined;
+  range: HealthRange;
+  activeGrouping: StepsGrouping;
+  rangeLabel: string;
+}
+
+function StepsBody({ summary, range, activeGrouping, rangeLabel }: StepsBodyProps) {
+  if (summary === undefined) return null;
+  if (summary.source === 'empty') {
+    return (
+      <Card variant="muted" padding={6}>
+        <VStack gap={1} hAlign="center">
+          <Text weight="semibold">No step data for this period</Text>
+          <Text type="supporting" color="secondary">
+            No recorded steps were found for {rangeLabel}.
+          </Text>
+        </VStack>
+      </Card>
+    );
+  }
+  const metrics = summaryMetrics(summary);
+  return (
+    <>
+      <StepsChart
+        key={`${range}-${activeGrouping}-${summary.startDate}-${summary.endDate}`}
+        buckets={summary.buckets}
+        range={range}
+        grouping={activeGrouping}
+      />
+      <Grid columns={{ minWidth: 165, max: 4 }} gap={3}>
+        {metrics.map((metric) => (
+          <Card key={metric.label} elevation="low" padding={4}>
+            <VStack gap={1}>
+              <Text type="supporting" color="secondary" weight="medium">
+                {metric.label}
+              </Text>
+              <Text type="display-3" weight="bold" hasTabularNumbers>
+                {metric.value}
+              </Text>
+            </VStack>
+          </Card>
+        ))}
+      </Grid>
+    </>
+  );
+}
+
 interface StepsPageProps {
   profileId: string;
 }
 
 export function StepsPage({ profileId }: StepsPageProps) {
   const today = todayIso();
-  const [range, setRange] = useState<HealthRange>('year1');
-  const [endDate, setEndDate] = useState<string>(today);
+  const dateState = useHealthDateState(today, stepEndDate);
+  const { range, startDate, endDate } = dateState;
   const [yearGrouping, setYearGrouping] = useState<YearStepsGrouping>('weekly');
 
-  const grouping = effectiveGrouping(range, yearGrouping);
-  const query = useSteps(profileId, range, endDate, grouping);
+  const requestedGrouping = effectiveGrouping(range, yearGrouping);
+  const query = useSteps(profileId, range, endDate, requestedGrouping, startDate);
   const summary = query.data;
+  const activeGrouping = summary?.grouping ?? requestedGrouping;
 
-  const displayStart = summary?.startDate ?? defaultRangeStart(endDate, range, grouping);
+  const displayStart =
+    summary?.startDate ?? startDate ?? defaultRangeStart(endDate, range, requestedGrouping);
   const displayEnd = summary?.endDate ?? endDate;
   const rangeLabel = formatDateRangeLabel(range, displayStart, displayEnd);
-  const metrics =
-    summary !== undefined && summary.source !== 'empty' ? summaryMetrics(summary) : [];
+  const showGroupingToggle =
+    range === 'year1' || (range === 'custom' && activeGrouping !== 'daily');
 
   return (
     <Layout
@@ -55,20 +108,11 @@ export function StepsPage({ profileId }: StepsPageProps) {
           <VStack gap={3}>
             <Heading level={1}>Steps</Heading>
             <StepsControls
-              range={range}
+              dateState={dateState}
               rangeLabel={rangeLabel}
               canNext={canStepNext(endDate, today)}
               showToday={isInPast(endDate, today)}
-              onPrevious={() => {
-                setEndDate((current) => stepEndDate(current, range, -1, today));
-              }}
-              onNext={() => {
-                setEndDate((current) => stepEndDate(current, range, 1, today));
-              }}
-              onToday={() => {
-                setEndDate(today);
-              }}
-              onRangeChange={setRange}
+              availableYears={summary?.availableYears ?? []}
             />
           </VStack>
         </LayoutHeader>
@@ -80,7 +124,7 @@ export function StepsPage({ profileId }: StepsPageProps) {
             {summary?.source === 'activities_fallback' && (
               <Banner status="info" title={FALLBACK_NOTICE} />
             )}
-            {range === 'year1' && (
+            {showGroupingToggle && (
               <HStack hAlign="center">
                 <SegmentedControl
                   label="Steps grouping"
@@ -95,40 +139,12 @@ export function StepsPage({ profileId }: StepsPageProps) {
                 </SegmentedControl>
               </HStack>
             )}
-            {summary?.source === 'empty' && (
-              <Card variant="muted" padding={6}>
-                <VStack gap={1} hAlign="center">
-                  <Text weight="semibold">No step data for this period</Text>
-                  <Text type="supporting" color="secondary">
-                    No recorded steps were found for {rangeLabel}.
-                  </Text>
-                </VStack>
-              </Card>
-            )}
-            {summary !== undefined && summary.source !== 'empty' && (
-              <>
-                <StepsChart
-                  key={`${range}-${grouping}-${summary.startDate}-${summary.endDate}`}
-                  buckets={summary.buckets}
-                  range={range}
-                  grouping={grouping}
-                />
-                <Grid columns={{ minWidth: 165, max: 4 }} gap={3}>
-                  {metrics.map((metric) => (
-                    <Card key={metric.label} elevation="low" padding={4}>
-                      <VStack gap={1}>
-                        <Text type="supporting" color="secondary" weight="medium">
-                          {metric.label}
-                        </Text>
-                        <Text type="display-3" weight="bold" hasTabularNumbers>
-                          {metric.value}
-                        </Text>
-                      </VStack>
-                    </Card>
-                  ))}
-                </Grid>
-              </>
-            )}
+            <StepsBody
+              summary={summary}
+              range={range}
+              activeGrouping={activeGrouping}
+              rangeLabel={rangeLabel}
+            />
           </VStack>
         </LayoutContent>
       }

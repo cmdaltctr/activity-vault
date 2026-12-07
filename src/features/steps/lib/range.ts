@@ -101,6 +101,8 @@ export function stepEndDate(
       next = addDays(endDate, direction * 28);
       break;
     case 'year1':
+    case 'all':
+    case 'custom':
       next = addYears(endDate, direction);
       break;
   }
@@ -113,7 +115,7 @@ export function effectiveGrouping(
   range: HealthRange,
   yearGrouping: YearStepsGrouping,
 ): StepsGrouping {
-  return range === 'year1' ? yearGrouping : 'daily';
+  return range === 'year1' || range === 'all' || range === 'custom' ? yearGrouping : 'daily';
 }
 
 /**
@@ -133,6 +135,8 @@ export function defaultRangeStart(
     case 'weeks4':
       return addDays(endDate, -27);
     case 'year1':
+    case 'all':
+    case 'custom':
       if (grouping === 'weekly') return addDays(mondayOfWeek(endDate), -51 * 7);
       if (grouping === 'monthly') return shiftMonthStart(endDate, -11);
       return addDays(endDate, -364);

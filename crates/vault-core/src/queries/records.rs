@@ -409,25 +409,26 @@ fn step_row(category: &str, label: &str, best: Option<(f64, String)>) -> Persona
 }
 
 fn load_daily_steps(conn: &Connection, window: &DateWindow) -> Result<Vec<(String, u64)>> {
-    let has_monitoring: bool = conn
-        .prepare_cached("SELECT EXISTS (SELECT 1 FROM monitoring_days)")?
-        .query_row([], |r| r.get(0))?;
-    let sql = if has_monitoring {
-        "SELECT local_date, steps FROM monitoring_days \
-         WHERE steps IS NOT NULL AND steps > 0 \
-           AND (?1 IS NULL OR local_date >= ?1) \
-           AND (?2 IS NULL OR local_date <= ?2) \
-         ORDER BY local_date ASC"
-    } else {
-        "SELECT date(start_time_utc + utc_offset_s, 'unixepoch') AS local_date, SUM(steps) \
-         FROM activities \
-         WHERE steps IS NOT NULL AND steps > 0 \
-           AND (?1 IS NULL OR date(start_time_utc + utc_offset_s, 'unixepoch') >= ?1) \
-           AND (?2 IS NULL OR date(start_time_utc + utc_offset_s, 'unixepoch') <= ?2) \
+    // Merge monitoring_days and activities per local date using MAX so monitoring imports
+    // never hide dates that only have activity steps, and same-day steps never double-count.
+    let mut stmt = conn.prepare_cached(
+        "SELECT local_date, MAX(steps) AS steps FROM ( \
+             SELECT local_date, steps \
+             FROM monitoring_days \
+             WHERE steps IS NOT NULL AND steps > 0 \
+               AND (?1 IS NULL OR local_date >= ?1) \
+               AND (?2 IS NULL OR local_date <= ?2) \
+             UNION ALL \
+             SELECT date(start_time_utc + utc_offset_s, 'unixepoch') AS local_date, SUM(steps) AS steps \
+             FROM activities \
+             WHERE steps IS NOT NULL AND steps > 0 \
+               AND (?1 IS NULL OR date(start_time_utc + utc_offset_s, 'unixepoch') >= ?1) \
+               AND (?2 IS NULL OR date(start_time_utc + utc_offset_s, 'unixepoch') <= ?2) \
+             GROUP BY local_date \
+         ) \
          GROUP BY local_date \
-         ORDER BY local_date ASC"
-    };
-    let mut stmt = conn.prepare_cached(sql)?;
+         ORDER BY local_date ASC",
+    )?;
     let rows = stmt.query_map(params![window.start, window.end], |r| {
         let date: String = r.get(0)?;
         let steps: i64 = r.get(1)?;

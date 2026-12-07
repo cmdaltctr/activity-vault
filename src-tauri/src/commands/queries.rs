@@ -110,9 +110,12 @@ pub async fn get_heart_rate_summary(
     state: State<'_, SharedState>,
     range: HealthRange,
     end_date: String,
+    start_date: Option<String>,
 ) -> Result<HeartRateSummary, CommandError> {
     blocking(&state, move |s| {
-        s.with_open(|conn| queries::get_heart_rate_summary(conn, range, &end_date))
+        s.with_open(|conn| {
+            queries::get_heart_rate_summary(conn, range, start_date.as_deref(), &end_date)
+        })
     })
     .await
 }
@@ -124,9 +127,12 @@ pub async fn get_steps_summary(
     range: HealthRange,
     end_date: String,
     grouping: StepsGrouping,
+    start_date: Option<String>,
 ) -> Result<StepsSummary, CommandError> {
     blocking(&state, move |s| {
-        s.with_open(|conn| queries::get_steps_summary(conn, range, &end_date, grouping))
+        s.with_open(|conn| {
+            queries::get_steps_summary(conn, range, start_date.as_deref(), &end_date, grouping)
+        })
     })
     .await
 }

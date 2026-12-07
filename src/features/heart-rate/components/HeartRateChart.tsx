@@ -29,7 +29,9 @@ export function HeartRateChart({ model, range }: HeartRateChartProps) {
     <Card elevation="low" padding={5}>
       <VStack gap={4}>
         <HStack hAlign="between" vAlign="center" gap={3} wrap="wrap">
-          <Heading level={2}>{rangeSubtitle(range)}</Heading>
+          <Heading level={2}>
+            {rangeSubtitle(range, model.kind === 'intraday' ? 'intraday' : model.granularity)}
+          </Heading>
           {readout !== null && (
             <HStack vAlign="center" gap={4} wrap="wrap">
               <Text type="supporting" color="secondary" hasTabularNumbers>

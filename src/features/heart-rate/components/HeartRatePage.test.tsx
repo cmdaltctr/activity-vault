@@ -63,17 +63,19 @@ const COLOURS = {
 
 let dark = false;
 const appearanceListeners = new Set<() => void>();
-let sent: { range: HealthRange; endDate: string }[] = [];
-let reply: (args: { range: HealthRange; endDate: string }) => HeartRateSummary;
+let sent: { range: HealthRange; endDate: string; startDate?: string }[] = [];
+let reply: (args: { range: HealthRange; endDate: string; startDate?: string }) => HeartRateSummary;
 
 const realComputedStyle = window.getComputedStyle.bind(window);
 
-function sampleSummary(range: HealthRange, endDate: string): HeartRateSummary {
+function sampleSummary(range: HealthRange, endDate: string, startDate?: string): HeartRateSummary {
   if (range === 'day1') {
     return {
       source: 'monitoring',
+      granularity: 'intraday',
       startDate: endDate,
       endDate,
+      availableYears: [2026, 2025],
       avgResting: 58,
       avgHigh: 138,
       points: [
@@ -82,17 +84,41 @@ function sampleSummary(range: HealthRange, endDate: string): HeartRateSummary {
       ],
     };
   }
-  const startDate =
-    range === 'days7' ? '2026-11-30' : range === 'weeks4' ? '2026-11-09' : '2025-12-08';
+  const resolvedStart =
+    startDate ??
+    (range === 'days7'
+      ? '2026-11-30'
+      : range === 'weeks4'
+        ? '2026-11-09'
+        : range === 'all'
+          ? '2024-01-01'
+          : '2025-12-08');
   return {
     source: 'monitoring',
-    startDate,
+    granularity:
+      range === 'all' ? 'monthly' : range === 'year1' || range === 'custom' ? 'weekly' : 'daily',
+    startDate: resolvedStart,
     endDate,
+    availableYears: [2026, 2025, 2024],
     avgResting: 60,
     avgHigh: 125,
     points: [
-      { label: '8 Dec', date: startDate, minuteOfDay: null, resting: 59, high: 120, value: null },
-      { label: '6 Dec', date: endDate, minuteOfDay: null, resting: 61, high: 130, value: null },
+      {
+        label: range === 'all' ? 'Jan 2024' : '8 Dec',
+        date: resolvedStart,
+        minuteOfDay: null,
+        resting: 59,
+        high: 120,
+        value: null,
+      },
+      {
+        label: range === 'all' ? 'Dec 2026' : '6 Dec',
+        date: endDate,
+        minuteOfDay: null,
+        resting: 61,
+        high: 130,
+        value: null,
+      },
     ],
   };
 }
@@ -256,6 +282,28 @@ describe('range switching and date stepping', () => {
     expect(hasControl(container, 'Today')).toBe(false);
     expect(control(container, 'Next year').getAttribute('aria-disabled')).toBe('true');
   });
+
+  test('supports All preset and Year selector for multi-year and single-year ranges', async () => {
+    const { container } = await openPage();
+
+    await click(control(container, 'All'));
+    expect(sent.at(-1)).toEqual({ range: 'all', endDate: '2026-12-06' });
+    expect(container.textContent).toContain('Monthly Averages');
+
+    const yearTrigger = container.querySelector<HTMLElement>('[role="combobox"]');
+    if (yearTrigger === null) throw new Error('No Year selector found');
+    await click(yearTrigger);
+    const year2025 = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (el) => el.textContent.trim() === '2025',
+    );
+    if (year2025 === undefined) throw new Error('No 2025 option found');
+    await click(year2025);
+    expect(sent.at(-1)).toEqual({
+      range: 'custom',
+      startDate: '2025-01-01',
+      endDate: '2025-12-31',
+    });
+  });
 });
 
 describe('fallback banner, empty state, error state and appearance switching', () => {
@@ -274,8 +322,10 @@ describe('fallback banner, empty state, error state and appearance switching', (
   test('shows muted empty state card and dashes when source is empty', async () => {
     reply = ({ endDate }) => ({
       source: 'empty',
+      granularity: 'weekly',
       startDate: '2025-12-08',
       endDate,
+      availableYears: [],
       avgResting: null,
       avgHigh: null,
       points: [],

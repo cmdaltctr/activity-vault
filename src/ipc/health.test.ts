@@ -11,10 +11,22 @@ const cases: WrapperCase[] = [
     { range: 'days7', endDate: '2026-12-07' },
   ],
   [
+    'getHeartRateSummary (custom range)',
+    () => getHeartRateSummary('custom', '2025-12-31', '2025-01-01'),
+    'get_heart_rate_summary',
+    { range: 'custom', startDate: '2025-01-01', endDate: '2025-12-31' },
+  ],
+  [
     'getStepsSummary',
     () => getStepsSummary('year1', '2026-12-07', 'monthly'),
     'get_steps_summary',
     { range: 'year1', endDate: '2026-12-07', grouping: 'monthly' },
+  ],
+  [
+    'getStepsSummary (custom range)',
+    () => getStepsSummary('custom', '2026-06-30', 'weekly', '2026-01-01'),
+    'get_steps_summary',
+    { range: 'custom', startDate: '2026-01-01', endDate: '2026-06-30', grouping: 'weekly' },
   ],
 ];
 

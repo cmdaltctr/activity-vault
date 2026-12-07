@@ -2,6 +2,7 @@
 // only, so pure unit tests run without DOM `matchMedia`.
 import type uPlot from 'uplot';
 
+import type { HealthGranularity } from '../../../ipc/bindings/HealthGranularity';
 import type { HealthRange } from '../../../ipc/bindings/HealthRange';
 import type { HeartRateSummary } from '../../../ipc/bindings/HeartRateSummary';
 import { monthShort } from '../../../shared/lib/dates';
@@ -34,10 +35,11 @@ interface IntradayChartModel {
   date: string;
 }
 
-/** Multi-day (`7 Days`, `4 Weeks`) or weekly (`1 Year`) Resting + High series. */
+/** Multi-day (`7 Days`, `4 Weeks`), weekly (`1 Year`), or monthly (`All`/multi-year) series. */
 interface RangeChartModel {
   kind: 'range';
   range: Exclude<HealthRange, 'day1'>;
+  granularity: Exclude<HealthGranularity, 'intraday'>;
   indices: number[];
   resting: (number | null)[];
   high: (number | null)[];
@@ -69,8 +71,8 @@ export function buildChartModel(
   range: HealthRange,
 ): HeartRateChartModel | null {
   if (summary.source === 'empty' || summary.points.length === 0) return null;
-  if (range === 'day1') return buildIntradayModel(summary);
-  return buildRangeModel(summary, range);
+  if (range === 'day1' || summary.granularity === 'intraday') return buildIntradayModel(summary);
+  return buildRangeModel(summary, range, summary.granularity);
 }
 
 function buildIntradayModel(summary: HeartRateSummary): IntradayChartModel | null {
@@ -90,12 +92,14 @@ function buildIntradayModel(summary: HeartRateSummary): IntradayChartModel | nul
 function buildRangeModel(
   summary: HeartRateSummary,
   range: Exclude<HealthRange, 'day1'>,
+  granularity: Exclude<HealthGranularity, 'intraday'>,
 ): RangeChartModel | null {
   const hasAny = summary.points.some((point) => point.resting !== null || point.high !== null);
   if (!hasAny) return null;
   return {
     kind: 'range',
     range,
+    granularity,
     indices: summary.points.map((_, i) => i),
     resting: summary.points.map((point) => point.resting),
     high: summary.points.map((point) => point.high),
@@ -140,15 +144,20 @@ function yearMonthSplits(dates: string[]): number[] {
   return splits;
 }
 
-/** Picks non-overlapping X-axis tick indices for multi-day and 1-year series. */
+/** Picks non-overlapping X-axis tick indices for daily, weekly, and monthly series. */
 function rangeXSplits(model: RangeChartModel): number[] {
-  if (model.range === 'days7') return model.indices;
-  if (model.range === 'weeks4') return model.indices.filter((i) => i % 4 === 0);
-  return yearMonthSplits(model.dates);
+  if (model.granularity === 'weekly') return yearMonthSplits(model.dates);
+  if (model.granularity === 'monthly') {
+    const stride = Math.max(1, Math.ceil(model.indices.length / 10));
+    return model.indices.filter((i) => i % stride === 0);
+  }
+  if (model.indices.length <= 10) return model.indices;
+  const stride = Math.max(1, Math.ceil(model.indices.length / 8));
+  return model.indices.filter((i) => i % stride === 0);
 }
 
 function rangeTickLabel(model: RangeChartModel, idx: number): string {
-  if (model.range === 'year1') {
+  if (model.granularity === 'weekly') {
     const month = Number((model.dates[idx] ?? '').split('-')[1] ?? '0');
     return month >= 1 && month <= 12 ? monthShort(month) : (model.labels[idx] ?? '');
   }
@@ -252,10 +261,12 @@ function buildSeries(model: HeartRateChartModel, colours: ChartColours): uPlot.S
       },
     ];
   }
-  const pointSize = model.range === 'year1' ? 5 : 6;
+  const pointSize = model.granularity === 'daily' ? 6 : 5;
+  const xLabel =
+    model.granularity === 'weekly' ? 'Week' : model.granularity === 'monthly' ? 'Month' : 'Date';
   return [
     {
-      label: model.range === 'year1' ? 'Week' : 'Date',
+      label: xLabel,
       value: (_u, _raw, _seriesIdx, idx) => (idx === null ? '' : (model.labels[idx] ?? '')),
     },
     {
@@ -296,9 +307,15 @@ export function hoverReadout(
   const date = model.dates[index];
   if (date === undefined) return null;
   const formatted = formatCalendarDate(date);
+  const period =
+    model.granularity === 'weekly'
+      ? `Week of ${formatted}`
+      : model.granularity === 'monthly'
+        ? (model.labels[index] ?? formatted)
+        : formatted;
   return {
     kind: 'range',
-    period: model.range === 'year1' ? `Week of ${formatted}` : formatted,
+    period,
     resting: formatHeartRate(model.resting[index] ?? null),
     high: formatHeartRate(model.high[index] ?? null),
   };

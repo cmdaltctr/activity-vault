@@ -3,4 +3,4 @@
 /**
  * Time range selector on the Heart Rate and Steps pages.
  */
-export type HealthRange = "day1" | "days7" | "weeks4" | "year1";
+export type HealthRange = "day1" | "days7" | "weeks4" | "year1" | "all" | "custom";
