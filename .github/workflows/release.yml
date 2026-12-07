@@ -54,7 +54,8 @@ jobs:
         # The JavaScript API returns the next version and notes, which become job outputs.
         run: |
           node --input-type=module <<'EOF'
-          import { appendFileSync } from "node:fs";
+          import { execFileSync } from "node:child_process";
+          import { appendFileSync, writeFileSync } from "node:fs";
           import { randomUUID } from "node:crypto";
           import { pathToFileURL } from "node:url";
 
@@ -67,7 +68,22 @@ jobs:
             appendFileSync(output, "new_release_published=false\n");
             console.log("No release: no feat, fix, perf, refactor or revert commit since the last tag.");
           } else {
-            const { version, notes } = result.nextRelease;
+            const { version, notes: rawNotes } = result.nextRelease;
+            const lastTag = result.lastRelease?.gitTag ?? "";
+            const fallbackPath = `${process.env.RUNNER_TEMP}/semrel-notes.md`;
+            writeFileSync(fallbackPath, rawNotes ?? "", "utf8");
+            const notes = execFileSync(
+              "node",
+              [
+                "scripts/resolve-release-notes.mjs",
+                "--version",
+                version,
+                ...(lastTag ? ["--last-tag", lastTag] : []),
+                "--fallback-file",
+                fallbackPath,
+              ],
+              { encoding: "utf8" },
+            );
             const delimiter = `NOTES_${randomUUID()}`;
             appendFileSync(
               output,

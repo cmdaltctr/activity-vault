@@ -149,6 +149,58 @@ export const EjectIcon = makeStrokeIcon({
   paths: ['M10 4.5 15.5 11.5h-11L10 4.5ZM4.5 15h11'],
 });
 
+export const ReleaseDotIcon: AppIconComponent = function ReleaseDotGlyph(props: IconSvgProps) {
+  return createElement(
+    'svg',
+    { viewBox: '0 0 20 20', fill: 'currentColor', ...props },
+    createElement('circle', { cx: '10', cy: '10', r: '6.5' }),
+  );
+};
+
+export const ReleaseAddedIcon: AppIconComponent = function ReleaseAddedGlyph(props: IconSvgProps) {
+  return createElement(
+    'svg',
+    { viewBox: '0 0 20 20', ...props },
+    createElement('circle', { cx: '10', cy: '10', r: '8', fill: 'currentColor' }),
+    createElement('path', {
+      d: 'M10 6.5v7M6.5 10h7',
+      fill: 'none',
+      stroke: 'var(--color-on-accent)',
+      strokeWidth: '1.9',
+      strokeLinecap: 'round',
+    }),
+  );
+};
+
+export const ReleaseChangedIcon: AppIconComponent = function ReleaseChangedGlyph(
+  props: IconSvgProps,
+) {
+  return createElement(
+    'svg',
+    { viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: '1.6', ...props },
+    createElement('path', { d: 'M3 5.5h14M3 10h14M3 14.5h14', strokeLinecap: 'round' }),
+    createElement('circle', { cx: '7', cy: '5.5', r: '1.8', fill: 'currentColor' }),
+    createElement('circle', { cx: '13', cy: '10', r: '1.8', fill: 'currentColor' }),
+    createElement('circle', { cx: '8', cy: '14.5', r: '1.8', fill: 'currentColor' }),
+  );
+};
+
+export const ReleaseFixedIcon: AppIconComponent = function ReleaseFixedGlyph(props: IconSvgProps) {
+  return createElement(
+    'svg',
+    { viewBox: '0 0 20 20', ...props },
+    createElement('circle', { cx: '10', cy: '10', r: '8', fill: 'currentColor' }),
+    createElement('path', {
+      d: 'M6.5 10.2 8.8 12.5 13.7 7.6',
+      fill: 'none',
+      stroke: 'var(--color-on-accent)',
+      strokeWidth: '1.9',
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+    }),
+  );
+};
+
 export const GitHubIcon: AppIconComponent = function GitHubGlyph(props: IconSvgProps) {
   return createElement(
     'svg',
