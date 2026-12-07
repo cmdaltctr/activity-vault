@@ -13,8 +13,11 @@ fn summary_has_every_stored_field_and_the_device_product() {
     seed.distance = Some(630.0);
     let id = insert(&conn, &seed);
     conn.execute(
-        "UPDATE activities SET offset_estimated = 1, descent = 4.5, max_heart_rate = 171, \
-         calories = 321, avg_speed = 0.9, max_speed = 1.4, pool_length = 30.0, num_lengths = 21 \
+        "UPDATE activities SET offset_estimated = 1, timer_time = 605.0, descent = 4.5, \
+         min_altitude = 12.0, max_altitude = 24.5, max_heart_rate = 171, calories = 321, \
+         avg_speed = 0.9, max_speed = 1.4, avg_cadence = 32, max_cadence = 40, steps = 500, \
+         avg_power = 210, max_power = 315, aerobic_training_effect = 3.2, \
+         anaerobic_training_effect = 1.1, pool_length = 30.0, num_lengths = 21 \
          WHERE id = ?1",
         [id],
     )
@@ -32,13 +35,24 @@ fn summary_has_every_stored_field_and_the_device_product() {
             distance: Some(630.0),
             elapsed_time: Some(660.0),
             moving_time: Some(600.0),
+            timer_time: Some(605.0),
             ascent: Some(10.0),
             descent: Some(4.5),
+            min_altitude: Some(12.0),
+            max_altitude: Some(24.5),
             avg_heart_rate: Some(120),
             max_heart_rate: Some(171),
             calories: Some(321),
             avg_speed: Some(0.9),
             max_speed: Some(1.4),
+            avg_cadence: Some(32),
+            max_cadence: Some(40),
+            steps: Some(500),
+            avg_power: Some(210),
+            max_power: Some(315),
+            aerobic_training_effect: Some(3.2),
+            anaerobic_training_effect: Some(1.1),
+            hr_zones: None,
             pool_length: Some(30.0),
             num_lengths: Some(21),
             device_product: Some("fenix3_hr".into()),
@@ -84,7 +98,7 @@ fn every_lap_column_is_read_into_its_own_field() {
     let (_dir, conn) = new_db();
     let id = insert(&conn, &Seed::new("cycling", utc("2019-03-01 08:00"), 0));
     conn.execute(
-        "INSERT INTO laps VALUES (?1, 0, 5, 1.5, 2.5, 3.5, 4.5, 5.5, 61, 62, 6.5, 7.5, 63)",
+        "INSERT INTO laps VALUES (?1, 0, 5, 1.5, 2.5, 2.25, 3.5, 4.5, 5.5, 4.8, 61, 62, 6.5, 7.5, 63, 240, 88)",
         params![id],
     )
     .unwrap();
@@ -95,14 +109,18 @@ fn every_lap_column_is_read_into_its_own_field() {
             start_time_utc: 5,
             elapsed_time: Some(1.5),
             moving_time: Some(2.5),
+            timer_time: Some(2.25),
             distance: Some(3.5),
             avg_speed: Some(4.5),
             max_speed: Some(5.5),
+            avg_gap: Some(4.8),
             avg_heart_rate: Some(61),
             max_heart_rate: Some(62),
             ascent: Some(6.5),
             descent: Some(7.5),
             calories: Some(63),
+            avg_power: Some(240),
+            avg_cadence: Some(88),
         }
     );
 }
@@ -143,14 +161,18 @@ fn lap_json_is_flat_camel_case() {
             start_time_utc: 7,
             elapsed_time: Some(1.0),
             moving_time: None,
+            timer_time: None,
             distance: None,
             avg_speed: None,
             max_speed: None,
+            avg_gap: None,
             avg_heart_rate: None,
             max_heart_rate: None,
             ascent: None,
             descent: None,
             calories: None,
+            avg_power: None,
+            avg_cadence: None,
         },
     };
     let json = serde_json::to_value(&lap).unwrap();

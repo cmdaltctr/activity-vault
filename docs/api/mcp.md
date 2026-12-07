@@ -74,7 +74,7 @@ Every tool except `list_profiles` takes `profile_id` (the `id` from `list_profil
 
 ### `run_sql` rules
 
-- Readable tables: `activities`, `laps`, `devices`; `streams` only at `stats_routes`. `files`, `sqlite_*` tables, `pragma_*` tables and other table-valued functions (such as `json_each`) are not readable. The tool description lists the columns, because agents cannot read the schema.
+- Readable tables: `activities`, `laps`, `activity_efforts`, `monitoring_days`, `monitoring_hr_samples`, `monitoring_step_buckets`, `devices`; `streams` only at `stats_routes`. `files`, `sqlite_*` tables, `pragma_*` tables and other table-valued functions (such as `json_each`) are not readable. The tool description lists the columns, because agents cannot read the schema.
 - Exactly one statement. A trailing `;` or comment is fine; a second statement is refused.
 - A progress handler stops the query after 2 seconds.
 - No string or blob the query builds or returns may be larger than 1 MB (`SQLITE_LIMIT_LENGTH` = 1,000,000 bytes), so a call such as `randomblob(999999999)` fails at once. This limit is set on the SQL tool only: the series tool reads `streams.data`, which can be larger.

@@ -13,6 +13,10 @@ filesRead: number,
  */
 activitiesStored: number, 
 /**
+ * Monitoring files merged into the new database.
+ */
+monitoringStored: number, 
+/**
  * Files skipped because their activity was already stored from another file.
  */
 duplicatesSkipped: number, 

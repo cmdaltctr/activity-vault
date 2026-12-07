@@ -1,5 +1,6 @@
 // Shared types for the FIT decoder and normaliser.
 import type { ParsedActivity } from '../../../ipc/bindings/ParsedActivity';
+import type { ParsedMonitoring } from '../../../ipc/bindings/ParsedMonitoring';
 
 /**
  * One decoded FIT message as the `@garmin/fitsdk` Decoder returns it with default options:
@@ -16,11 +17,17 @@ export interface DecodedMessages {
   readonly sessionMesgs?: readonly FitMesg[];
   readonly lapMesgs?: readonly FitMesg[];
   readonly recordMesgs?: readonly FitMesg[];
+  readonly timeInZoneMesgs?: readonly FitMesg[];
+  readonly zonesTargetMesgs?: readonly FitMesg[];
+  readonly monitoringInfoMesgs?: readonly FitMesg[];
+  readonly monitoringMesgs?: readonly FitMesg[];
+  readonly monitoringHrDataMesgs?: readonly FitMesg[];
 }
 
-/** What decoding one file gives: an activity to save, a file to skip, or a damaged file. */
+/** What decoding one file gives: an activity or monitoring payload to save, a file to skip, or damage. */
 export type DecodeResult =
   | { kind: 'activity'; activity: ParsedActivity }
+  | { kind: 'monitoring'; monitoring: ParsedMonitoring }
   | { kind: 'not_activity' }
   | { kind: 'damaged'; reason: string };
 

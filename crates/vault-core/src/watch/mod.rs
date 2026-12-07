@@ -144,6 +144,26 @@ pub fn activity_files(activity_dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(files)
 }
 
+/// The `.fit` files in a watch's activity folder plus any sibling `MONITOR` or `MONITORING`
+/// folder (matched case-insensitively under the same `GARMIN` parent).
+///
+/// # Errors
+/// [`Error::VolumeAccessDenied`] when macOS refuses access; [`Error::Io`] when a folder
+/// cannot be read.
+pub fn watch_fit_files(activity_dir: &Path) -> Result<Vec<PathBuf>> {
+    let mut files = activity_files(activity_dir)?;
+    if let Some(garmin_dir) = activity_dir.parent() {
+        for folder_name in ["MONITOR", "MONITORING"] {
+            if let Some(monitor_dir) = find_child(garmin_dir, folder_name).map_err(access_error)?
+                && fs::metadata(&monitor_dir).map_err(access_error)?.is_dir()
+            {
+                files.extend(activity_files(&monitor_dir)?);
+            }
+        }
+    }
+    Ok(files)
+}
+
 /// How many of the files have a SHA-256 the profile has not seen, with any status.
 /// Each file is opened for reading only.
 ///

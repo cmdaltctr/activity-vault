@@ -61,7 +61,17 @@ fn set_user_version(path: &Path, version: i32) {
 fn open_app_creates_every_table_with_version_wal_and_foreign_keys() {
     let (_dir, path) = temp_db();
     let conn = open_app(&path).unwrap();
-    for table in ["devices", "files", "activities", "laps", "streams"] {
+    for table in [
+        "devices",
+        "files",
+        "activities",
+        "laps",
+        "streams",
+        "activity_efforts",
+        "monitoring_days",
+        "monitoring_hr_samples",
+        "monitoring_step_buckets",
+    ] {
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
@@ -255,10 +265,16 @@ fn deleting_an_activity_removes_its_laps_and_streams() {
         [id],
     )
     .unwrap();
+    conn.execute(
+        "INSERT INTO activity_efforts (activity_id, sport_group, category, value) VALUES (?1, 'running', '5k', 1200.0)",
+        [id],
+    )
+    .unwrap();
     conn.execute("DELETE FROM activities WHERE id = ?1", [id])
         .unwrap();
     assert_eq!(count(&conn, "laps"), 0);
     assert_eq!(count(&conn, "streams"), 0);
+    assert_eq!(count(&conn, "activity_efforts"), 0);
 }
 
 #[test]
@@ -277,7 +293,16 @@ fn activities_need_a_known_device_and_file() {
 fn only_streams_has_position_columns() {
     let (_dir, path) = temp_db();
     let conn = open_app(&path).unwrap();
-    for table in ["devices", "files", "activities", "laps"] {
+    for table in [
+        "devices",
+        "files",
+        "activities",
+        "laps",
+        "activity_efforts",
+        "monitoring_days",
+        "monitoring_hr_samples",
+        "monitoring_step_buckets",
+    ] {
         let mut stmt = conn
             .prepare("SELECT name FROM pragma_table_info(?1)")
             .unwrap();

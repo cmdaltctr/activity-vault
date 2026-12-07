@@ -2,11 +2,13 @@ import { mockIPC } from '@tauri-apps/api/mocks';
 import { describe, expect, it } from 'vitest';
 
 import type { ParsedActivity } from './bindings/ParsedActivity';
+import type { ParsedMonitoring } from './bindings/ParsedMonitoring';
 import {
   abortRebuild,
   beginRebuild,
   commitRebuild,
   insertRebuiltFile,
+  insertRebuiltMonitoring,
   readRebuildFile,
   skipRebuiltFile,
 } from './rebuild';
@@ -16,6 +18,12 @@ const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const SESSION = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 // Only its identity matters: the wrapper passes it on unchanged.
 const parsed = { sport: 'running' } as ParsedActivity;
+const parsedMonitoring = {
+  deviceSerial: 1,
+  days: [],
+  hrSamples: [],
+  stepBuckets: [],
+} as unknown as ParsedMonitoring;
 
 const cases: WrapperCase[] = [
   ['beginRebuild', () => beginRebuild(ID), 'begin_rebuild', { id: ID }],
@@ -30,6 +38,12 @@ const cases: WrapperCase[] = [
     () => insertRebuiltFile(SESSION, 4, parsed),
     'insert_rebuilt_file',
     { sessionId: SESSION, index: 4, parsed },
+  ],
+  [
+    'insertRebuiltMonitoring',
+    () => insertRebuiltMonitoring(SESSION, 4, parsedMonitoring),
+    'insert_rebuilt_monitoring',
+    { sessionId: SESSION, index: 4, parsed: parsedMonitoring },
   ],
   [
     'skipRebuiltFile',

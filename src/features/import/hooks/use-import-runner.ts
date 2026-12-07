@@ -10,6 +10,7 @@ import {
   endImport,
   readImportFile,
   saveImportFile,
+  saveImportMonitoring,
   skipImportFile,
   startImport,
 } from '../../../ipc/import';
@@ -75,6 +76,7 @@ function ipcSteps(
         {
           read: () => readImportFile(sessionId, file.index),
           save: (activity) => saveImportFile(sessionId, file.index, activity),
+          saveMonitoring: (monitoring) => saveImportMonitoring(sessionId, file.index, monitoring),
           skip: (status) => skipImportFile(sessionId, file.index, status),
         },
         timeZone,

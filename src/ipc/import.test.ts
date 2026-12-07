@@ -4,13 +4,27 @@ import { describe, expect, it } from 'vitest';
 
 import type { ImportProgress } from './bindings/ImportProgress';
 import type { ParsedActivity } from './bindings/ParsedActivity';
-import { endImport, readImportFile, saveImportFile, skipImportFile, startImport } from './import';
+import type { ParsedMonitoring } from './bindings/ParsedMonitoring';
+import {
+  endImport,
+  readImportFile,
+  saveImportFile,
+  saveImportMonitoring,
+  skipImportFile,
+  startImport,
+} from './import';
 import { expectIpcError, expectSends, type WrapperCase } from './test-helpers';
 
 const SESSION = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const noProgress = (): void => undefined;
 // Only its identity matters: the wrapper passes it on unchanged.
 const parsed = { sport: 'running' } as ParsedActivity;
+const parsedMonitoring = {
+  deviceSerial: 1,
+  days: [],
+  hrSamples: [],
+  stepBuckets: [],
+} as unknown as ParsedMonitoring;
 
 // Tauri reads camelCase keys into snake_case Rust arguments: `sessionId` reaches `session_id`
 // and `onProgress` reaches `on_progress`.
@@ -38,6 +52,12 @@ const cases: WrapperCase[] = [
     () => saveImportFile(SESSION, 2, parsed),
     'save_import_file',
     { sessionId: SESSION, index: 2, parsed },
+  ],
+  [
+    'saveImportMonitoring',
+    () => saveImportMonitoring(SESSION, 2, parsedMonitoring),
+    'save_import_monitoring',
+    { sessionId: SESSION, index: 2, parsed: parsedMonitoring },
   ],
   [
     'skipImportFile',

@@ -24,3 +24,25 @@ export function sportNames(
   const main = typeof sport === 'string' ? snakeCase(sport) : 'generic';
   return { sport: sub ?? main, subSport: sub };
 }
+
+const FOOT_SPORTS = new Set([
+  'running',
+  'walking',
+  'hiking',
+  'trail_running',
+  'treadmill',
+  'trail',
+  'track',
+]);
+
+/** True for foot sports where FIT stores stride cycles/min and the UI shows steps/min (x2). */
+export function isFootSport(sport: string, subSport: string | null): boolean {
+  return FOOT_SPORTS.has(sport) || (subSport !== null && FOOT_SPORTS.has(subSport));
+}
+
+/** Converts a FIT cadence field to steps/min for foot sports or raw rpm otherwise. */
+export function normaliseCadence(value: unknown, foot: boolean): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null;
+  const scaled = foot ? value * 2 : value;
+  return Math.min(65535, Math.round(scaled));
+}

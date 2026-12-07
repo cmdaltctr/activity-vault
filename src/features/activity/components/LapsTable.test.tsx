@@ -12,14 +12,18 @@ function lap(number: number): ActivityLap {
     startTimeUtc: 1549001100 + number * 600,
     elapsedTime: 600,
     movingTime: number === 3 ? 3723 : 600,
+    timerTime: null,
     distance: 1000,
     avgSpeed: 1000 / 600,
     maxSpeed: 2,
+    avgGap: null,
     avgHeartRate: 120,
     maxHeartRate: 130,
     ascent: 5,
     descent: 4,
     calories: 50,
+    avgPower: null,
+    avgCadence: null,
   };
 }
 

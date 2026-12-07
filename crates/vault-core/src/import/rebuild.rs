@@ -28,8 +28,9 @@ use ts_rs::TS;
 use super::save::{
     INSERT_FILE, SaveOutcome, activity_exists, insert_activity, insert_file, record_skipped,
 };
+use super::save_monitoring::{insert_monitoring, validate_monitoring};
 use crate::archive::{archive_path, is_sha256_hex, sha256_hex};
-use crate::domain::{FileStatus, ParsedActivity};
+use crate::domain::{FileStatus, ParsedActivity, ParsedMonitoring};
 use crate::paths::VaultPaths;
 use crate::{Error, Result, Uuid, db};
 
@@ -60,6 +61,8 @@ pub struct RebuildCounts {
     pub files_read: u32,
     /// Activities stored in the new database.
     pub activities_stored: u32,
+    /// Monitoring files merged into the new database.
+    pub monitoring_stored: u32,
     /// Files skipped because their activity was already stored from another file.
     pub duplicates_skipped: u32,
     /// Files the UI could not read or decode.
@@ -147,6 +150,32 @@ pub fn insert_rebuilt(
     tx.commit()?;
     session.handled(sha);
     session.counts.activities_stored += 1;
+    Ok(SaveOutcome::Imported)
+}
+
+/// Stores one decoded archived monitoring file in the new database using the same merge
+/// rules as [`super::save::save_monitoring`].
+///
+/// # Errors
+/// - [`Error::InvalidInput`] when the hash is not waiting in this rebuild or any monitoring
+///   field fails validation.
+/// - [`Error::Io`] when the archived file is gone.
+/// - [`Error::Sqlite`] when the database refuses a row.
+pub fn insert_rebuilt_monitoring(
+    session: &mut RebuildSession,
+    sha: &str,
+    parsed: &ParsedMonitoring,
+) -> Result<SaveOutcome> {
+    validate_monitoring(parsed)?;
+    let (name, size) = session.pending_file(sha)?;
+    let size = i64::try_from(size)
+        .map_err(|_| Error::InvalidInput("A file is too large to store.".into()))?;
+    let tx = session.conn.transaction()?;
+    insert_file(&tx, INSERT_FILE, sha, &name, size, FileStatus::Imported)?;
+    insert_monitoring(&tx, sha, parsed)?;
+    tx.commit()?;
+    session.handled(sha);
+    session.counts.monitoring_stored += 1;
     Ok(SaveOutcome::Imported)
 }
 

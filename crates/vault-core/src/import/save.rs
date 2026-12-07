@@ -21,6 +21,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use ts_rs::TS;
 
+pub use super::save_monitoring::save_monitoring;
 use crate::archive::{check_sha256, seen_status, sha256_hex, write_archive};
 use crate::domain::{FileStatus, ParsedActivity, Streams};
 use crate::{Error, Result, db};
@@ -169,21 +170,24 @@ pub(crate) fn activity_exists(
     Ok(found.is_some())
 }
 
-/// Inserts the `devices` (when new), `activities`, `laps` and `streams` rows for one
-/// activity whose `files` row is `sha`. Run it inside the caller's transaction.
+/// Inserts the `devices` (when new), `activities`, `laps`, `activity_efforts` and `streams`
+/// rows for one activity whose `files` row is `sha`. Run it inside the caller's transaction.
 pub(crate) fn insert_activity(conn: &Connection, sha: &str, parsed: &ParsedActivity) -> Result<()> {
     conn.execute(
         "INSERT INTO devices (serial, product) VALUES (?1, ?2) ON CONFLICT (serial) DO NOTHING",
         params![parsed.device_serial, parsed.device_product],
     )?;
     let p = parsed;
+    let hr_zones_json = p.hr_zones.as_ref().map(serde_json::to_string).transpose()?;
     conn.execute(
         "INSERT INTO activities (file_sha256, device_serial, time_created, sport, sub_sport, \
          start_time_utc, utc_offset_s, offset_estimated, distance, elapsed_time, moving_time, \
-         ascent, descent, avg_heart_rate, max_heart_rate, calories, avg_speed, max_speed, \
-         pool_length, num_lengths) \
+         timer_time, ascent, descent, min_altitude, max_altitude, avg_heart_rate, max_heart_rate, \
+         calories, avg_speed, max_speed, avg_cadence, max_cadence, steps, avg_power, max_power, \
+         aerobic_training_effect, anaerobic_training_effect, hr_zones_json, pool_length, \
+         num_lengths) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, \
-         ?18, ?19, ?20)",
+         ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31)",
         params![
             sha,
             p.device_serial,
@@ -196,27 +200,40 @@ pub(crate) fn insert_activity(conn: &Connection, sha: &str, parsed: &ParsedActiv
             p.distance,
             p.elapsed_time,
             p.moving_time,
+            p.timer_time,
             p.ascent,
             p.descent,
+            p.min_altitude,
+            p.max_altitude,
             p.avg_heart_rate,
             p.max_heart_rate,
             p.calories,
             p.avg_speed,
             p.max_speed,
+            p.avg_cadence,
+            p.max_cadence,
+            p.steps,
+            p.avg_power,
+            p.max_power,
+            p.aerobic_training_effect,
+            p.anaerobic_training_effect,
+            hr_zones_json,
             p.pool_length,
             p.num_lengths,
         ],
     )?;
     let activity_id = conn.last_insert_rowid();
     insert_laps(conn, activity_id, parsed)?;
+    insert_efforts(conn, activity_id, parsed)?;
     insert_streams(conn, activity_id, &parsed.streams)
 }
 
 fn insert_laps(conn: &Connection, activity_id: i64, parsed: &ParsedActivity) -> Result<()> {
     let mut stmt = conn.prepare(
         "INSERT INTO laps (activity_id, lap_index, start_time_utc, elapsed_time, moving_time, \
-         distance, avg_speed, max_speed, avg_heart_rate, max_heart_rate, ascent, descent, \
-         calories) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+         timer_time, distance, avg_speed, max_speed, avg_gap, avg_heart_rate, max_heart_rate, \
+         ascent, descent, calories, avg_power, avg_cadence) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
     )?;
     for (index, lap) in parsed.laps.iter().enumerate() {
         let index = i64::try_from(index).map_err(|_| too_large())?;
@@ -226,14 +243,40 @@ fn insert_laps(conn: &Connection, activity_id: i64, parsed: &ParsedActivity) -> 
             lap.start_time_utc,
             lap.elapsed_time,
             lap.moving_time,
+            lap.timer_time,
             lap.distance,
             lap.avg_speed,
             lap.max_speed,
+            lap.avg_gap,
             lap.avg_heart_rate,
             lap.max_heart_rate,
             lap.ascent,
             lap.descent,
             lap.calories,
+            lap.avg_power,
+            lap.avg_cadence,
+        ])?;
+    }
+    Ok(())
+}
+
+fn insert_efforts(conn: &Connection, activity_id: i64, parsed: &ParsedActivity) -> Result<()> {
+    if parsed.best_efforts.is_empty() {
+        return Ok(());
+    }
+    let mut stmt = conn.prepare(
+        "INSERT OR REPLACE INTO activity_efforts \
+         (activity_id, sport_group, category, duration_s, distance_m, value) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+    )?;
+    for effort in &parsed.best_efforts {
+        stmt.execute(params![
+            activity_id,
+            effort.sport_group,
+            effort.category,
+            effort.duration_s,
+            effort.distance_m,
+            effort.value,
         ])?;
     }
     Ok(())
@@ -272,7 +315,7 @@ fn route_bounds(streams: &Streams) -> Option<[f64; 4]> {
     }))
 }
 
-fn to_size(len: usize) -> Result<i64> {
+pub(crate) fn to_size(len: usize) -> Result<i64> {
     i64::try_from(len).map_err(|_| too_large())
 }
 

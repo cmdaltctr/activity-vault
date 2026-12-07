@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use vault_core::Uuid;
 use vault_core::watch::poll::{WatchStatus, count_unseen};
 use vault_core::watch::snapshot::{has_snapshot_for_date, take_snapshot, utc_date_today};
-use vault_core::watch::{activity_files, find_watches};
+use vault_core::watch::{find_watches, watch_fit_files};
 
 use super::AppState;
 use crate::error::CommandError;
@@ -29,7 +29,7 @@ impl AppState {
             let mut listed = Vec::new();
             for watch in find_watches(&self.volumes_root)? {
                 mounted_ids.push(watch.unit_id);
-                let files = activity_files(&watch.activity_dir)?;
+                let files = watch_fit_files(&watch.activity_dir)?;
                 let hashes = cache.hashes(&files)?;
                 listed.extend(files);
                 found.push((watch, hashes));

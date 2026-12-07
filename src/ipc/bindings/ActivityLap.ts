@@ -21,6 +21,10 @@ elapsedTime: number | null,
  */
 movingTime: number | null, 
 /**
+ * Timer time in seconds (excluding pauses).
+ */
+timerTime: number | null, 
+/**
  * Distance in metres. May be `Some(0.0)` (a rest lap).
  */
 distance: number | null, 
@@ -32,6 +36,10 @@ avgSpeed: number | null,
  * Maximum speed in metres per second.
  */
 maxSpeed: number | null, 
+/**
+ * Average grade-adjusted speed in metres per second.
+ */
+avgGap: number | null, 
 /**
  * Average heart rate in beats per minute.
  */
@@ -51,4 +59,12 @@ descent: number | null,
 /**
  * Energy in kilocalories.
  */
-calories: number | null, };
+calories: number | null, 
+/**
+ * Average power in watts.
+ */
+avgPower: number | null, 
+/**
+ * Average cadence (steps/min for foot sports, rpm otherwise).
+ */
+avgCadence: number | null, };

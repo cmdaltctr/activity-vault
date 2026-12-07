@@ -24,10 +24,10 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
-use super::save::{SaveOutcome, SourceFile, record_skipped, save_activity};
+use super::save::{SaveOutcome, SourceFile, record_skipped, save_activity, save_monitoring};
 use super::scan::{Candidate, Scan};
 use crate::archive::{seen_status, sha256_file, sha256_hex};
-use crate::domain::{FileStatus, ParsedActivity};
+use crate::domain::{FileStatus, ParsedActivity, ParsedMonitoring};
 use crate::{Error, Result};
 
 /// Where an import reads its files. The UI never sends a path: a folder or zip is chosen
@@ -145,13 +145,14 @@ fn check_folder_readable(path: &Path) -> Result<()> {
     }
 }
 
-/// The candidates of a watch import: the `.fit` files in its activity folder, by name.
+/// The candidates of a watch import: the `.fit` files in its activity folder and any
+/// sibling `MONITOR` or `MONITORING` folder, by name.
 ///
 /// # Errors
-/// [`Error::VolumeAccessDenied`] when macOS refuses access; [`Error::Io`] when the folder
+/// [`Error::VolumeAccessDenied`] when macOS refuses access; [`Error::Io`] when a folder
 /// cannot be read for another reason (for example the watch was unplugged).
 pub fn watch_candidates(activity_dir: &Path) -> Result<Vec<Candidate>> {
-    crate::watch::activity_files(activity_dir)?
+    crate::watch::watch_fit_files(activity_dir)?
         .into_iter()
         .map(|path| {
             let size = fs::metadata(&path)
@@ -296,6 +297,30 @@ impl ImportSession {
             bytes: &bytes,
         };
         let outcome = save_activity(conn, archive_dir, &source, parsed)?;
+        self.mark_done(index);
+        Ok(outcome)
+    }
+
+    /// Archives a waiting monitoring file and merges its daily and intraday metrics
+    /// ([`save_monitoring`]), then marks it handled. A failed save leaves it waiting.
+    ///
+    /// # Errors
+    /// As [`ImportSession::read_file`], and as [`save_monitoring`].
+    pub fn save_monitoring(
+        &mut self,
+        conn: &mut Connection,
+        archive_dir: &Path,
+        index: u32,
+        parsed: &ParsedMonitoring,
+    ) -> Result<SaveOutcome> {
+        let file = self.waiting(index)?;
+        let bytes = fs::read(&file.path)?;
+        let source = SourceFile {
+            sha256: &file.sha,
+            source_name: &file.name,
+            bytes: &bytes,
+        };
+        let outcome = save_monitoring(conn, archive_dir, &source, parsed)?;
         self.mark_done(index);
         Ok(outcome)
     }

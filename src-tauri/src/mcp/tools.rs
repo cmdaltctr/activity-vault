@@ -24,12 +24,18 @@ time is start_time_utc + utc_offset_s.";
 const SQL_DESCRIPTION: &str = "Run exactly one read-only SQLite SELECT on a profile. Stops \
 after 2 seconds and returns at most 500 rows (truncated is true when rows were cut). \
 Readable tables: activities (id, device_serial, time_created, sport, sub_sport, \
-start_time_utc, utc_offset_s, offset_estimated, distance, elapsed_time, moving_time, ascent, \
-descent, avg_heart_rate, max_heart_rate, calories, avg_speed, max_speed, pool_length, \
-num_lengths), laps (activity_id, lap_index, start_time_utc, elapsed_time, moving_time, \
-distance, avg_speed, max_speed, avg_heart_rate, max_heart_rate, ascent, descent, calories), \
-devices (serial, product). streams (activity_id, sample_count, min_lat, max_lat, min_lon, \
-max_lon) only when the profile shares routes. Binary columns cannot be returned.";
+start_time_utc, utc_offset_s, offset_estimated, distance, elapsed_time, moving_time, timer_time, \
+ascent, descent, min_altitude, max_altitude, avg_heart_rate, max_heart_rate, calories, \
+avg_speed, max_speed, avg_cadence, max_cadence, steps, avg_power, max_power, \
+aerobic_training_effect, anaerobic_training_effect, hr_zones_json, pool_length, num_lengths), \
+laps (activity_id, lap_index, start_time_utc, elapsed_time, moving_time, timer_time, distance, \
+avg_speed, max_speed, avg_gap, avg_heart_rate, max_heart_rate, ascent, descent, calories, \
+avg_power, avg_cadence), activity_efforts (activity_id, sport_group, category, duration_s, \
+distance_m, value), monitoring_days (local_date, steps, distance_m, resting_hr, min_hr, max_hr), \
+monitoring_hr_samples (local_date, minute_of_day, heart_rate), monitoring_step_buckets \
+(local_date, hour_of_day, steps), devices (serial, product). streams (activity_id, sample_count, \
+min_lat, max_lat, min_lon, max_lon) only when the profile shares routes. Binary columns cannot \
+be returned.";
 
 /// The MCP server: the tools over one [`AgentVault`].
 #[derive(Debug, Clone)]

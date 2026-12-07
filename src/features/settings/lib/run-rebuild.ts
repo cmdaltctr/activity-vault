@@ -14,6 +14,7 @@ import {
   beginRebuild,
   commitRebuild,
   insertRebuiltFile,
+  insertRebuiltMonitoring,
   readRebuildFile,
   skipRebuiltFile,
 } from '../../../ipc/rebuild';
@@ -70,6 +71,7 @@ async function handleFile(sessionId: string, index: number, timeZone: string): P
       {
         read: () => readRebuildFile(sessionId, index),
         save: (parsed) => insertRebuiltFile(sessionId, index, parsed),
+        saveMonitoring: (parsed) => insertRebuiltMonitoring(sessionId, index, parsed),
         skip: (status) => skipRebuiltFile(sessionId, index, status),
       },
       timeZone,

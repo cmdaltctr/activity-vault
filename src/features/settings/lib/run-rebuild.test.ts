@@ -20,6 +20,7 @@ const SESSION = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const COUNTS: RebuildCounts = {
   filesRead: 3,
   activitiesStored: 1,
+  monitoringStored: 0,
   duplicatesSkipped: 0,
   damaged: 1,
   notActivity: 1,
@@ -324,6 +325,7 @@ describe('rebuildRows', () => {
       rebuildRows({
         filesRead: 75,
         activitiesStored: 72,
+        monitoringStored: 0,
         duplicatesSkipped: 1,
         damaged: 1,
         notActivity: 1,

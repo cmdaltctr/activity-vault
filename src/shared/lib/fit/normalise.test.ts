@@ -247,14 +247,18 @@ describe('laps', () => {
         startTimeUtc: START_S,
         elapsedTime: 300,
         movingTime: 295,
+        timerTime: 295,
         distance: 750,
         avgSpeed: 2.5,
         maxSpeed: 3,
+        avgGap: null,
         avgHeartRate: 138,
         maxHeartRate: 150,
         ascent: 6,
         descent: 5,
         calories: 60,
+        avgPower: null,
+        avgCadence: null,
       },
       expect.objectContaining({ startTimeUtc: START_S + 300, distance: 0 }),
     ]);
@@ -272,15 +276,89 @@ describe('laps', () => {
       startTimeUtc: START_S,
       elapsedTime: null,
       movingTime: null,
+      timerTime: null,
       distance: null,
       avgSpeed: null,
       maxSpeed: null,
+      avgGap: null,
       avgHeartRate: null,
       maxHeartRate: null,
       ascent: null,
       descent: null,
       calories: null,
+      avgPower: null,
+      avgCadence: null,
     });
+  });
+
+  test('extracts rich session and lap metrics with doubled cadence and steps for foot sports', () => {
+    const run = activity(
+      messages({
+        sessionMesgs: [
+          {
+            startTime: START,
+            sport: 'running',
+            totalTimerTime: 1200,
+            totalElapsedTime: 1250,
+            totalCycles: 1500,
+            avgCadence: 86,
+            maxCadence: 95,
+            avgPower: 280,
+            maxPower: 410,
+            totalTrainingEffect: 3.4,
+            totalAnaerobicTrainingEffect: 1.2,
+          },
+        ],
+        lapMesgs: [
+          {
+            startTime: START,
+            totalTimerTime: 600,
+            avgGradeAdjustedSpeed: 3.8,
+            avgPower: 290,
+            avgCadence: 88,
+          },
+        ],
+        recordMesgs: [
+          { timestamp: at(0), altitude: 52 },
+          { timestamp: at(10), altitude: 74 },
+        ],
+      }),
+    );
+    expect(run.timerTime).toBe(1200);
+    expect(run.minAltitude).toBe(52);
+    expect(run.maxAltitude).toBe(74);
+    expect(run.avgCadence).toBe(172);
+    expect(run.maxCadence).toBe(190);
+    expect(run.steps).toBe(3000);
+    expect(run.avgPower).toBe(280);
+    expect(run.maxPower).toBe(410);
+    expect(run.aerobicTrainingEffect).toBe(3.4);
+    expect(run.anaerobicTrainingEffect).toBe(1.2);
+    expect(run.laps[0]).toMatchObject({
+      timerTime: 600,
+      avgGap: 3.8,
+      avgPower: 290,
+      avgCadence: 176,
+    });
+
+    const ride = activity(
+      messages({
+        sessionMesgs: [
+          {
+            startTime: START,
+            sport: 'cycling',
+            avgCadence: 86,
+            maxCadence: 112,
+            totalCycles: 5000,
+          },
+        ],
+        lapMesgs: [{ startTime: START, avgCadence: 85 }],
+      }),
+    );
+    expect(ride.avgCadence).toBe(86);
+    expect(ride.maxCadence).toBe(112);
+    expect(ride.steps).toBeNull();
+    expect(ride.laps[0]?.avgCadence).toBe(85);
   });
 });
 

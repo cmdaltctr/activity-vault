@@ -12,6 +12,7 @@ import type { ImportPlan } from './bindings/ImportPlan';
 import type { ImportProgress } from './bindings/ImportProgress';
 import type { ImportSource } from './bindings/ImportSource';
 import type { ParsedActivity } from './bindings/ParsedActivity';
+import type { ParsedMonitoring } from './bindings/ParsedMonitoring';
 import type { SaveOutcome } from './bindings/SaveOutcome';
 import { invokeTyped } from './invoke';
 
@@ -44,6 +45,15 @@ export function saveImportFile(
   parsed: ParsedActivity,
 ): Promise<SaveOutcome> {
   return invokeTyped('save_import_file', { sessionId, index, parsed });
+}
+
+/** Archives monitoring file `index` and merges its daily and intraday metrics. */
+export function saveImportMonitoring(
+  sessionId: string,
+  index: number,
+  parsed: ParsedMonitoring,
+): Promise<SaveOutcome> {
+  return invokeTyped('save_import_monitoring', { sessionId, index, parsed });
 }
 
 /** Records file `index` as damaged or not an activity. */

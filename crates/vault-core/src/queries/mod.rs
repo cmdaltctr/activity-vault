@@ -17,8 +17,11 @@
 
 pub mod agent;
 mod detail;
+mod health;
+mod health_steps;
 mod list;
-mod period;
+pub(crate) mod period;
+mod records;
 mod series;
 mod thin;
 mod totals;
@@ -30,7 +33,15 @@ pub(crate) mod test_support;
 mod consistency_tests;
 
 pub use detail::{ActivityDetail, ActivityLap, get_activity};
+pub use health::{
+    HealthDataSource, HealthRange, HeartRatePoint, HeartRateSummary, StepsBucket, StepsGrouping,
+    StepsSummary, get_heart_rate_summary, get_steps_summary,
+};
 pub use list::{ActivityFilter, ActivityRow, list_activities, list_sports, list_years};
+pub use records::{
+    PersonalRecordRow, PersonalRecordTabCounts, PersonalRecordsResponse, RecordPeriod,
+    RecordSportGroup, RecordUnit, get_personal_records,
+};
 pub use series::{AGENT_MAX_POINTS, RouteBounds, Series, SeriesOptions, get_series};
 pub use totals::{SportMonthlyDistance, SportTotals, TotalsPeriod, monthly_distance, totals};
 

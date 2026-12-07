@@ -7,9 +7,10 @@
 use tauri::State;
 use tauri::ipc::Response;
 use vault_core::Error;
-use vault_core::domain::{FileStatus, ParsedActivity};
+use vault_core::domain::{FileStatus, ParsedActivity, ParsedMonitoring};
 use vault_core::import::rebuild::{
-    RebuildCounts, RebuildSession, RebuildStart, insert_rebuilt, record_rebuilt_skipped,
+    RebuildCounts, RebuildSession, RebuildStart, insert_rebuilt,
+    insert_rebuilt_monitoring as core_insert_rebuilt_monitoring, record_rebuilt_skipped,
 };
 use vault_core::import::save::SaveOutcome;
 
@@ -55,6 +56,23 @@ pub async fn insert_rebuilt_file(
         s.with_rebuild(&session_id, |session| {
             let sha = hash_at(session, index)?;
             insert_rebuilt(session, &sha, &parsed)
+        })
+    })
+    .await
+}
+
+/// Stores the parsed monitoring data of archived file `index` in the new database.
+#[tauri::command]
+pub async fn insert_rebuilt_monitoring(
+    state: State<'_, SharedState>,
+    session_id: String,
+    index: u32,
+    parsed: ParsedMonitoring,
+) -> Result<SaveOutcome, CommandError> {
+    blocking(&state, move |s| {
+        s.with_rebuild(&session_id, |session| {
+            let sha = hash_at(session, index)?;
+            core_insert_rebuilt_monitoring(session, &sha, &parsed)
         })
     })
     .await
