@@ -1,9 +1,6 @@
 // Stacked bar chart of distance per month for one year (spec activity-totals, "Monthly
 // chart"). uPlot's legend under the chart shows each sport's distance for the month under
-// the cursor. The mount element is a plain element sized by its Astryx parent (AGENTS.md
-// section 10 exception).
-import 'uplot/dist/uPlot.min.css';
-
+// the cursor.
 import { Card } from '@astryxdesign/core/Card';
 import { Heading } from '@astryxdesign/core/Heading';
 import { VStack } from '@astryxdesign/core/VStack';
@@ -21,7 +18,7 @@ export function MonthlyChart({ year, rows }: { year: number; rows: SportMonthlyD
     <Card elevation="low" padding={5}>
       <VStack gap={4}>
         <Heading level={2}>{`Distance per month, ${String(year)}`}</Heading>
-        <div ref={mount} />
+        <VStack ref={mount} width="100%" />
       </VStack>
     </Card>
   );

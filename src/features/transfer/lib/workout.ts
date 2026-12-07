@@ -6,6 +6,36 @@ import { Encoder, Profile } from '@garmin/fitsdk';
 import { validateWatchName } from './name';
 
 export const MAX_WORKOUT_STEPS = 20;
+export const WORKOUT_MANUFACTURER = 'garmin' as const;
+export const WORKOUT_PRODUCT = 1;
+
+const MAX_UINT32 = 0xffff_ffff;
+
+export interface WorkoutFitIdentity {
+  serialNumber?: number;
+  timeCreated?: number;
+}
+
+/** Validates optional FIT `file_id` identity fields (`serialNumber` 1..=0xFFFFFFFF, `timeCreated` 0..=0xFFFFFFFF). */
+export function validateFitIdentity(identity?: WorkoutFitIdentity): void {
+  if (identity === undefined) return;
+  if (
+    identity.serialNumber !== undefined &&
+    (!Number.isInteger(identity.serialNumber) ||
+      identity.serialNumber < 1 ||
+      identity.serialNumber > MAX_UINT32)
+  ) {
+    throw new Error(`FIT serialNumber must be an integer between 1 and ${String(MAX_UINT32)}.`);
+  }
+  if (
+    identity.timeCreated !== undefined &&
+    (!Number.isInteger(identity.timeCreated) ||
+      identity.timeCreated < 0 ||
+      identity.timeCreated > MAX_UINT32)
+  ) {
+    throw new Error(`FIT timeCreated must be an integer between 0 and ${String(MAX_UINT32)}.`);
+  }
+}
 
 export type WorkoutDuration =
   { kind: 'time'; seconds: number } | { kind: 'distance'; metres: number } | { kind: 'open' };
@@ -162,7 +192,7 @@ function writeMesg(encoder: Encoder, mesgNum: number, fields: Record<string, unk
 /**
  * Encodes a structured workout into a Garmin workout FIT file (type 5, D3).
  */
-export function encodeWorkout(input: WorkoutInput): Uint8Array {
+export function encodeWorkout(input: WorkoutInput, identity?: WorkoutFitIdentity): Uint8Array {
   const checked = validateWatchName(input.name);
   if (!checked.ok) throw new Error(checked.reason);
   if (input.blocks.length === 0) {
@@ -172,6 +202,7 @@ export function encodeWorkout(input: WorkoutInput): Uint8Array {
   if (stepCount > MAX_WORKOUT_STEPS) {
     throw new Error(`A workout has at most ${String(MAX_WORKOUT_STEPS)} steps.`);
   }
+  validateFitIdentity(identity);
 
   const steps = expandBlocks(input.blocks);
   const encoder = new Encoder();
@@ -179,10 +210,10 @@ export function encodeWorkout(input: WorkoutInput): Uint8Array {
 
   writeMesg(encoder, MesgNum.FILE_ID ?? 0, {
     type: 'workout',
-    manufacturer: 'garmin',
-    product: 1,
-    serialNumber: 1,
-    timeCreated: new Date(),
+    manufacturer: WORKOUT_MANUFACTURER,
+    product: WORKOUT_PRODUCT,
+    serialNumber: identity?.serialNumber ?? 1,
+    timeCreated: identity?.timeCreated ?? new Date(),
   });
 
   writeMesg(encoder, MesgNum.WORKOUT ?? 26, {

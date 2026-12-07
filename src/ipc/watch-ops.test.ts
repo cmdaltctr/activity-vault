@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { expectIpcError, expectSends, type WrapperCase } from './test-helpers';
 import {
+  deleteWatchSnapshot,
   listWatchSnapshots,
   planWatchRestore,
   restoreWatchActivities,
@@ -31,6 +32,12 @@ const cases: WrapperCase[] = [
     'verifyWatchSnapshot',
     () => verifyWatchSnapshot(UNIT, SNAP),
     'verify_watch_snapshot',
+    { unitId: UNIT, snapshotId: SNAP },
+  ],
+  [
+    'deleteWatchSnapshot',
+    () => deleteWatchSnapshot(UNIT, SNAP),
+    'delete_watch_snapshot',
     { unitId: UNIT, snapshotId: SNAP },
   ],
   [

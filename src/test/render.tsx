@@ -48,5 +48,6 @@ export async function render(ui: ReactNode): Promise<Rendered> {
 export async function settle(): Promise<void> {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
   });
 }

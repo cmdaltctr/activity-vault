@@ -3,4 +3,4 @@
 /**
  * What kind of files are being written into `GARMIN/NEWFILES`.
  */
-export type WriteKind = "system_restore" | "activity_restore" | "course" | "workout";
+export type WriteKind = "system_restore" | "activity_restore" | "course" | "workout" | "schedule";

@@ -8,6 +8,7 @@
  * `IpcError`.
  */
 import type { ParsedActivity } from './bindings/ParsedActivity';
+import type { ParsedMonitoring } from './bindings/ParsedMonitoring';
 import type { RebuildCounts } from './bindings/RebuildCounts';
 import type { RebuildStart } from './bindings/RebuildStart';
 import type { SaveOutcome } from './bindings/SaveOutcome';
@@ -50,6 +51,15 @@ export function insertRebuiltFile(
   parsed: ParsedActivity,
 ): Promise<SaveOutcome> {
   return invokeTyped('insert_rebuilt_file', { sessionId, index, parsed });
+}
+
+/** Stores the parsed monitoring data of archived file `index` in the new database. */
+export function insertRebuiltMonitoring(
+  sessionId: string,
+  index: number,
+  parsed: ParsedMonitoring,
+): Promise<SaveOutcome> {
+  return invokeTyped('insert_rebuilt_monitoring', { sessionId, index, parsed });
 }
 
 /** Records archived file `index` as damaged or not an activity. */

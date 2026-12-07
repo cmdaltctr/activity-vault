@@ -2,7 +2,7 @@ import type uPlot from 'uplot';
 import { describe, expect, test } from 'vitest';
 
 import type { SportMonthlyDistance } from '../../../ipc/bindings/SportMonthlyDistance';
-import { chartData, chartOptions, stackMonthly, type ChartColours } from './chart';
+import { chartData, chartOptions, stackMonthly, yAxisTicks, type ChartColours } from './chart';
 
 const zeros = (): number[] => Array.from({ length: 12 }, () => 0);
 
@@ -146,10 +146,14 @@ describe('chartOptions', () => {
     expect(opts.bands).toEqual([{ series: [2, 1] }, { series: [3, 2] }]);
   });
 
-  test('the y scale starts at 0 so the lowest sport is drawn from the axis', () => {
+  test('the y scale starts at 0 and rounds up to a clean tick above the tallest stacked bar', () => {
     const range = options.scales?.y?.range;
     if (typeof range !== 'function') throw new Error('y range must be a function');
-    expect(range(chart, 3, 45, 'y')).toEqual([0, 45]);
+    expect(range(chart, 3, 45, 'y')).toEqual([0, 50]);
+    expect(range(chart, 0, 125.1, 'y')).toEqual([0, 150]);
+    const ticks = yAxisTicks(125.1);
+    expect(ticks.splits).toEqual([0, 25, 50, 75, 100, 125, 150]);
+    expect(ticks.splits.at(-1)).toBe(ticks.top);
   });
 
   test('an empty month range still has a visible y scale', () => {

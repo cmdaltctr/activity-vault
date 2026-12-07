@@ -16,9 +16,16 @@
 //! must pass `include_positions: false` for an agent at the `stats` access level.
 
 pub mod agent;
+mod calendar;
 mod detail;
+mod health;
+mod health_common;
+mod health_steps;
 mod list;
-mod period;
+pub(crate) mod period;
+mod records;
+mod records_dynamic;
+mod records_yoga;
 mod series;
 mod thin;
 mod totals;
@@ -29,8 +36,20 @@ pub(crate) mod test_support;
 #[cfg(test)]
 mod consistency_tests;
 
+pub use calendar::{
+    CalendarActivityRow, CalendarYearDay, get_calendar_year_days, list_calendar_activities,
+};
 pub use detail::{ActivityDetail, ActivityLap, get_activity};
+pub use health::{
+    HealthDataSource, HealthGranularity, HealthRange, HeartRatePoint, HeartRateSummary,
+    StepsBucket, StepsGrouping, StepsSummary, get_heart_rate_summary, get_steps_summary,
+};
 pub use list::{ActivityFilter, ActivityRow, list_activities, list_sports, list_years};
+pub use records::{
+    PersonalRecordRow, PersonalRecordTabCounts, PersonalRecordsResponse, RecordPeriod,
+    RecordSportGroup, RecordUnit, get_personal_records,
+};
+pub use records_dynamic::DynamicSportTab;
 pub use series::{AGENT_MAX_POINTS, RouteBounds, Series, SeriesOptions, get_series};
 pub use totals::{SportMonthlyDistance, SportTotals, TotalsPeriod, monthly_distance, totals};
 

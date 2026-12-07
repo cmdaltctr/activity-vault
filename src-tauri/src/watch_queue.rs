@@ -50,6 +50,23 @@ impl WatchQueue {
         })
     }
 
+    /// Attempts to acquire an exclusive [`WatchLease`] without blocking.
+    /// Returns `Ok(None)` if another job currently holds `unit_id`.
+    ///
+    /// # Errors
+    /// [`CommandError::internal`] if the queue mutex is poisoned.
+    pub fn try_acquire(self: &Arc<Self>, unit_id: u32) -> Result<Option<WatchLease>, CommandError> {
+        let mut state = self.state.lock().map_err(|_| CommandError::internal())?;
+        if state.busy.contains(&unit_id) {
+            return Ok(None);
+        }
+        state.busy.insert(unit_id);
+        Ok(Some(WatchLease {
+            unit_id,
+            queue: Arc::clone(self),
+        }))
+    }
+
     /// Updates mount times for currently visible watches and forgets watches that unmounted.
     pub fn sync_mounted(&self, unit_ids: &[u32], now: Instant) -> Result<(), CommandError> {
         let mounted: HashSet<u32> = unit_ids.iter().copied().collect();
@@ -164,5 +181,15 @@ mod tests {
                 .unwrap(),
             Some(Duration::ZERO)
         );
+    }
+
+    #[test]
+    fn try_acquire_returns_none_while_unit_is_busy() {
+        let queue = Arc::new(WatchQueue::default());
+        let lease = queue.try_acquire(7).unwrap();
+        assert!(lease.is_some());
+        assert!(queue.try_acquire(7).unwrap().is_none());
+        drop(lease);
+        assert!(queue.try_acquire(7).unwrap().is_some());
     }
 }

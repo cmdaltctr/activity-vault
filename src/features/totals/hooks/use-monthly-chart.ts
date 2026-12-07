@@ -14,7 +14,7 @@ const HEIGHT = 260;
 /** Returns the ref for the mount element. Nothing is drawn for a stack without sports. */
 export function useMonthlyChart(stack: MonthlyStack) {
   const appearance = useAppearance();
-  const mount = useRef<HTMLDivElement>(null);
+  const mount = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const element = mount.current;

@@ -353,3 +353,61 @@ test('Back up watch displays live progress bar and percentage while copying', as
   await settle();
   expect(container.textContent).not.toContain('Copying watch files');
 });
+
+test('delete bin icon opens confirmation popup and deletes snapshot on confirm', async () => {
+  let deleted: { unitId: number; snapshotId: string } | null = null;
+  let listCalls = 0;
+  mockIPC((cmd, args) => {
+    if (cmd === 'list_watch_snapshots') {
+      listCalls += 1;
+      return deleted === null ? [SNAPSHOT] : [];
+    }
+    if (cmd === 'list_activities') return [];
+    if (cmd === 'delete_watch_snapshot') {
+      deleted = args as { unitId: number; snapshotId: string };
+      return null;
+    }
+    return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+  });
+
+  const { container } = await render(
+    <WatchBackupsSection profile={PROFILE} mountedWatches={[]} onProfileChanged={vi.fn()} />,
+  );
+  await settle();
+
+  const deleteIconBtn = container.querySelector<HTMLButtonElement>(
+    'button[aria-label^="Delete backup"]',
+  );
+  expect(deleteIconBtn).not.toBeNull();
+  act(() => {
+    deleteIconBtn?.click();
+  });
+  await settle();
+
+  expect(document.body.textContent).toContain('Delete watch backup?');
+  const cancelBtn = [...document.body.querySelectorAll('button')].find(
+    (b) => b.textContent === 'Cancel',
+  );
+  act(() => {
+    cancelBtn?.click();
+  });
+  await settle();
+  expect(deleted).toBeNull();
+
+  act(() => {
+    deleteIconBtn?.click();
+  });
+  await settle();
+  const confirmBtn = [...document.body.querySelectorAll('button')].find(
+    (b) => b.textContent === 'Delete backup',
+  );
+  expect(confirmBtn).not.toBeNull();
+  act(() => {
+    confirmBtn?.click();
+  });
+  await settle();
+
+  expect(deleted).toEqual({ unitId: 3_900_000_001, snapshotId: SNAPSHOT.id });
+  expect(listCalls).toBeGreaterThanOrEqual(2);
+  expect(container.textContent).toContain('No snapshots saved for this watch yet.');
+});

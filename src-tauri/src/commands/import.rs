@@ -4,9 +4,9 @@
 //! decode, and `save_import_file` or `skip_import_file`, then `end_import`. The steps are
 //! in `docs/import.md`.
 
-use tauri::State;
 use tauri::ipc::{Channel, Response};
-use vault_core::domain::{FileStatus, ParsedActivity};
+use tauri::{AppHandle, Runtime, State};
+use vault_core::domain::{FileStatus, ParsedActivity, ParsedMonitoring};
 use vault_core::import::save::SaveOutcome;
 use vault_core::import::session::{ImportPlan, ImportProgress, ImportSource};
 
@@ -59,6 +59,22 @@ pub async fn save_import_file(
     .await
 }
 
+/// Archives monitoring file `index` and merges its daily and intraday metrics.
+#[tauri::command]
+pub async fn save_import_monitoring(
+    state: State<'_, SharedState>,
+    session_id: String,
+    index: u32,
+    parsed: ParsedMonitoring,
+) -> Result<SaveOutcome, CommandError> {
+    blocking(&state, move |s| {
+        s.with_import(&session_id, |session, conn, archive_dir| {
+            session.save_monitoring(conn, archive_dir, index, &parsed)
+        })
+    })
+    .await
+}
+
 /// Records file `index` as `damaged` or `not_activity`, with no archive copy.
 #[tauri::command]
 pub async fn skip_import_file(
@@ -76,10 +92,14 @@ pub async fn skip_import_file(
 }
 
 /// Ends the session (finished or cancelled) and deletes the zip extraction folder.
+/// Triggers a background iCloud Drive auto-sync when enabled.
 #[tauri::command]
-pub async fn end_import(
+pub async fn end_import<R: Runtime>(
+    app: AppHandle<R>,
     state: State<'_, SharedState>,
     session_id: String,
 ) -> Result<(), CommandError> {
-    blocking(&state, move |s| s.end_import(&session_id)).await
+    blocking(&state, move |s| s.end_import(&session_id)).await?;
+    super::icloud::spawn_auto_sync(&app, state.inner());
+    Ok(())
 }

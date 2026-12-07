@@ -6,7 +6,7 @@ use ts_rs::TS;
 
 use super::not_found;
 use crate::Result;
-use crate::domain::Lap;
+use crate::domain::{HrZones, Lap};
 
 /// One activity's summary, recording device and laps. Holds no coordinates.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -33,10 +33,16 @@ pub struct ActivityDetail {
     pub elapsed_time: Option<f64>,
     /// Moving time in seconds.
     pub moving_time: Option<f64>,
+    /// Timer time in seconds (excluding pauses).
+    pub timer_time: Option<f64>,
     /// Ascent in metres.
     pub ascent: Option<f64>,
     /// Descent in metres.
     pub descent: Option<f64>,
+    /// Minimum altitude in metres.
+    pub min_altitude: Option<f64>,
+    /// Maximum altitude in metres.
+    pub max_altitude: Option<f64>,
     /// Average heart rate in beats per minute.
     pub avg_heart_rate: Option<u8>,
     /// Maximum heart rate in beats per minute.
@@ -47,6 +53,22 @@ pub struct ActivityDetail {
     pub avg_speed: Option<f64>,
     /// Maximum speed in metres per second.
     pub max_speed: Option<f64>,
+    /// Average cadence (steps/min for foot sports, rpm otherwise).
+    pub avg_cadence: Option<u16>,
+    /// Maximum cadence (steps/min for foot sports, rpm otherwise).
+    pub max_cadence: Option<u16>,
+    /// Total steps for foot sports.
+    pub steps: Option<u32>,
+    /// Average power in watts.
+    pub avg_power: Option<u16>,
+    /// Maximum power in watts.
+    pub max_power: Option<u16>,
+    /// Garmin aerobic training effect (0.0 to 5.0).
+    pub aerobic_training_effect: Option<f64>,
+    /// Garmin anaerobic training effect (0.0 to 5.0).
+    pub anaerobic_training_effect: Option<f64>,
+    /// Time spent in each heart-rate zone (1 to 5).
+    pub hr_zones: Option<HrZones>,
     /// Pool length in metres; pool swims only.
     pub pool_length: Option<f64>,
     /// Number of pool lengths; pool swims only.
@@ -73,17 +95,20 @@ pub struct ActivityLap {
 
 const DETAIL_SQL: &str = "\
     SELECT a.id, a.sport, a.sub_sport, a.start_time_utc, a.utc_offset_s, a.offset_estimated, \
-           a.distance, a.elapsed_time, a.moving_time, a.ascent, a.descent, a.avg_heart_rate, \
-           a.max_heart_rate, a.calories, a.avg_speed, a.max_speed, a.pool_length, \
-           a.num_lengths, d.product, s.min_lat IS NOT NULL \
+           a.distance, a.elapsed_time, a.moving_time, a.timer_time, a.ascent, a.descent, \
+           a.min_altitude, a.max_altitude, a.avg_heart_rate, a.max_heart_rate, a.calories, \
+           a.avg_speed, a.max_speed, a.avg_cadence, a.max_cadence, a.steps, a.avg_power, \
+           a.max_power, a.aerobic_training_effect, a.anaerobic_training_effect, a.hr_zones_json, \
+           a.pool_length, a.num_lengths, d.product, s.min_lat IS NOT NULL \
     FROM activities a \
     LEFT JOIN devices d ON d.serial = a.device_serial \
     LEFT JOIN streams s ON s.activity_id = a.id \
     WHERE a.id = ?1";
 
 const LAPS_SQL: &str = "\
-    SELECT start_time_utc, elapsed_time, moving_time, distance, avg_speed, max_speed, \
-           avg_heart_rate, max_heart_rate, ascent, descent, calories \
+    SELECT start_time_utc, elapsed_time, moving_time, timer_time, distance, avg_speed, max_speed, \
+           avg_gap, avg_heart_rate, max_heart_rate, ascent, descent, calories, avg_power, \
+           avg_cadence \
     FROM laps WHERE activity_id = ?1 ORDER BY lap_index";
 
 /// Reads one activity's summary and laps.
@@ -92,17 +117,22 @@ const LAPS_SQL: &str = "\
 /// [`crate::Error::NotFound`] when the activity does not exist;
 /// [`crate::Error::Sqlite`] when the query fails.
 pub fn get_activity(conn: &Connection, id: i64) -> Result<ActivityDetail> {
-    let detail = conn
+    let row = conn
         .prepare_cached(DETAIL_SQL)?
         .query_row([id], detail_from_row)
         .optional()?;
-    let mut detail = detail.ok_or_else(not_found)?;
+    let (mut detail, hr_zones_json) = row.ok_or_else(not_found)?;
+    detail.hr_zones = hr_zones_json
+        .as_deref()
+        .map(serde_json::from_str)
+        .transpose()?;
     detail.laps = laps(conn, id)?;
     Ok(detail)
 }
 
-fn detail_from_row(r: &Row<'_>) -> rusqlite::Result<ActivityDetail> {
-    Ok(ActivityDetail {
+fn detail_from_row(r: &Row<'_>) -> rusqlite::Result<(ActivityDetail, Option<String>)> {
+    let hr_zones_json: Option<String> = r.get(26)?;
+    let detail = ActivityDetail {
         id: r.get(0)?,
         sport: r.get(1)?,
         sub_sport: r.get(2)?,
@@ -112,19 +142,31 @@ fn detail_from_row(r: &Row<'_>) -> rusqlite::Result<ActivityDetail> {
         distance: r.get(6)?,
         elapsed_time: r.get(7)?,
         moving_time: r.get(8)?,
-        ascent: r.get(9)?,
-        descent: r.get(10)?,
-        avg_heart_rate: r.get(11)?,
-        max_heart_rate: r.get(12)?,
-        calories: r.get(13)?,
-        avg_speed: r.get(14)?,
-        max_speed: r.get(15)?,
-        pool_length: r.get(16)?,
-        num_lengths: r.get(17)?,
-        device_product: r.get(18)?,
-        has_positions: r.get(19)?,
+        timer_time: r.get(9)?,
+        ascent: r.get(10)?,
+        descent: r.get(11)?,
+        min_altitude: r.get(12)?,
+        max_altitude: r.get(13)?,
+        avg_heart_rate: r.get(14)?,
+        max_heart_rate: r.get(15)?,
+        calories: r.get(16)?,
+        avg_speed: r.get(17)?,
+        max_speed: r.get(18)?,
+        avg_cadence: r.get(19)?,
+        max_cadence: r.get(20)?,
+        steps: r.get(21)?,
+        avg_power: r.get(22)?,
+        max_power: r.get(23)?,
+        aerobic_training_effect: r.get(24)?,
+        anaerobic_training_effect: r.get(25)?,
+        hr_zones: None,
+        pool_length: r.get(27)?,
+        num_lengths: r.get(28)?,
+        device_product: r.get(29)?,
+        has_positions: r.get(30)?,
         laps: Vec::new(),
-    })
+    };
+    Ok((detail, hr_zones_json))
 }
 
 fn laps(conn: &Connection, id: i64) -> Result<Vec<ActivityLap>> {
@@ -134,14 +176,18 @@ fn laps(conn: &Connection, id: i64) -> Result<Vec<ActivityLap>> {
             start_time_utc: r.get(0)?,
             elapsed_time: r.get(1)?,
             moving_time: r.get(2)?,
-            distance: r.get(3)?,
-            avg_speed: r.get(4)?,
-            max_speed: r.get(5)?,
-            avg_heart_rate: r.get(6)?,
-            max_heart_rate: r.get(7)?,
-            ascent: r.get(8)?,
-            descent: r.get(9)?,
-            calories: r.get(10)?,
+            timer_time: r.get(3)?,
+            distance: r.get(4)?,
+            avg_speed: r.get(5)?,
+            max_speed: r.get(6)?,
+            avg_gap: r.get(7)?,
+            avg_heart_rate: r.get(8)?,
+            max_heart_rate: r.get(9)?,
+            ascent: r.get(10)?,
+            descent: r.get(11)?,
+            calories: r.get(12)?,
+            avg_power: r.get(13)?,
+            avg_cadence: r.get(14)?,
         })
     })?;
     let mut laps = Vec::new();

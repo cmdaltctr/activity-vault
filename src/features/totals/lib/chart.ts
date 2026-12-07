@@ -31,6 +31,22 @@ export interface ChartColours {
 }
 
 const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+const Y_STEPS_KM = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
+
+/** Picks clean km Y-axis ticks whose ceiling is always at or above `maxKm`. */
+export function yAxisTicks(maxKm: number): { top: number; splits: number[] } {
+  if (!Number.isFinite(maxKm) || maxKm <= 0) return { top: 1, splits: [0, 1] };
+  let step = Y_STEPS_KM.find((inc) => Math.ceil(maxKm / inc) <= 6);
+  if (step === undefined) {
+    const raw = maxKm / 6;
+    const mag = 10 ** Math.floor(Math.log10(raw));
+    step = Math.ceil(raw / mag) * mag;
+  }
+  const top = Math.ceil(maxKm / step) * step;
+  const splits: number[] = [];
+  for (let v = 0; v <= top; v += step) splits.push(v);
+  return { top, splits };
+}
 
 /** Drops sports without distance (yoga, strength) and stacks the rest in km. */
 export function stackMonthly(rows: SportMonthlyDistance[]): MonthlyStack {
@@ -102,13 +118,14 @@ export function chartOptions(
     height: size.height,
     scales: {
       x: { time: false, range: [0.5, 12.5] },
-      y: { range: (_u, _min, max) => [0, max > 0 ? max : 1] },
+      y: { range: (_u, _min, max) => [0, yAxisTicks(max).top] },
     },
     axes: [
       { ...axis(colours), splits: () => MONTHS, values: (_u, splits) => splits.map(monthShort) },
       {
         ...axis(colours),
         size: 68,
+        splits: (_u, _axisIdx, _min, max) => yAxisTicks(max).splits,
         values: (_u, splits) => splits.map((km) => `${String(km)} km`),
       },
     ],

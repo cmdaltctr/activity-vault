@@ -8,8 +8,8 @@ import { Icon } from '@astryxdesign/core/Icon';
 import { HStack, Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { Heading, Text } from '@astryxdesign/core/Text';
-import type { SVGProps } from 'react';
 
+import { PulseIcon } from '../../../shared/lib/icons';
 import { useActivityList, type ActivityList } from '../hooks/useActivityList';
 import { ActivityFilters } from './ActivityFilters';
 import { ActivityTable } from './ActivityTable';
@@ -26,14 +26,6 @@ interface ListBodyProps {
   list: ActivityList;
   onOpen: (activityId: number) => void;
   onImport: (() => void) | undefined;
-}
-
-function PulseIcon(props: SVGProps<SVGSVGElement>) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" {...props}>
-      <path d="M3 12h4l2.5-6 5 12 2.5-6H21" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
 }
 
 function countLabel(count: number): string {

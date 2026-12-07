@@ -1,7 +1,15 @@
 import { Decoder, Stream } from '@garmin/fitsdk';
 import { describe, expect, test } from 'vitest';
 
-import { countWorkoutSteps, encodeWorkout, MAX_WORKOUT_STEPS, type WorkoutBlock } from './workout';
+import {
+  countWorkoutSteps,
+  encodeWorkout,
+  MAX_WORKOUT_STEPS,
+  WORKOUT_MANUFACTURER,
+  WORKOUT_PRODUCT,
+  type WorkoutBlock,
+  type WorkoutFitIdentity,
+} from './workout';
 
 describe('workout step count and encoder (task 5.2, spec "Send a workout")', () => {
   test('encodes warmup, 5x repeat block, cooldown and decodes exact steps and repeat count', () => {
@@ -186,5 +194,122 @@ describe('workout step count and encoder (task 5.2, spec "Send a workout")', () 
     expect(() => encodeWorkout({ name: 'Too Many', sport: 'running', blocks: twentyOne })).toThrow(
       /at most 20 steps/,
     );
+  });
+
+  test('preserves explicit FIT identity (serialNumber, timeCreated) across round-trip decode', () => {
+    const blocks: WorkoutBlock[] = [
+      {
+        kind: 'step',
+        label: 'Easy',
+        intensity: 'active',
+        duration: { kind: 'time', seconds: 1800 },
+        target: { kind: 'open' },
+      },
+    ];
+    const identity: WorkoutFitIdentity = {
+      serialNumber: 0x1234_5678,
+      timeCreated: 1_165_500_000,
+    };
+
+    const bytes = encodeWorkout({ name: 'Easy Run', sport: 'running', blocks }, identity);
+    const stream = Stream.fromByteArray(bytes);
+    expect(Decoder.isFIT(stream)).toBe(true);
+    const decoder = new Decoder(stream);
+    expect(decoder.checkIntegrity()).toBe(true);
+
+    const { messages, errors } = decoder.read({ convertDateTimesToDates: false }) as {
+      messages: {
+        fileIdMesgs?: Array<{
+          type?: string;
+          manufacturer?: string;
+          product?: number;
+          serialNumber?: number;
+          timeCreated?: number;
+        }>;
+      };
+      errors: unknown[];
+    };
+
+    expect(errors).toEqual([]);
+    expect(messages.fileIdMesgs?.[0]).toMatchObject({
+      type: 'workout',
+      manufacturer: WORKOUT_MANUFACTURER,
+      product: WORKOUT_PRODUCT,
+      serialNumber: 0x1234_5678,
+      timeCreated: 1_165_500_000,
+    });
+  });
+
+  test('accepts boundary valid identity values and partial identity options', () => {
+    const blocks: WorkoutBlock[] = [
+      {
+        kind: 'step',
+        label: 'Run',
+        intensity: 'active',
+        duration: { kind: 'open' },
+        target: { kind: 'open' },
+      },
+    ];
+
+    const maxSerialBytes = encodeWorkout(
+      { name: 'Max Serial', sport: 'running', blocks },
+      { serialNumber: 0xffff_ffff, timeCreated: 0 },
+    );
+    const maxSerialDecoded = new Decoder(Stream.fromByteArray(maxSerialBytes)).read({
+      convertDateTimesToDates: false,
+    }) as {
+      messages: { fileIdMesgs?: Array<{ serialNumber?: number; timeCreated?: number }> };
+      errors: unknown[];
+    };
+    expect(maxSerialDecoded.errors).toEqual([]);
+    expect(maxSerialDecoded.messages.fileIdMesgs?.[0]).toMatchObject({
+      serialNumber: 0xffff_ffff,
+      timeCreated: 0,
+    });
+
+    const partialBytes = encodeWorkout(
+      { name: 'Partial Id', sport: 'running', blocks },
+      { serialNumber: 42 },
+    );
+    const partialDecoded = new Decoder(Stream.fromByteArray(partialBytes)).read({
+      convertDateTimesToDates: false,
+    }) as {
+      messages: { fileIdMesgs?: Array<{ serialNumber?: number; timeCreated?: number }> };
+      errors: unknown[];
+    };
+    expect(partialDecoded.errors).toEqual([]);
+    expect(partialDecoded.messages.fileIdMesgs?.[0]?.serialNumber).toBe(42);
+    expect(typeof partialDecoded.messages.fileIdMesgs?.[0]?.timeCreated).toBe('number');
+
+    expect(() =>
+      encodeWorkout(
+        { name: 'Max Time', sport: 'running', blocks },
+        { serialNumber: 1, timeCreated: 0xffff_ffff },
+      ),
+    ).not.toThrow();
+  });
+
+  test('rejects invalid FIT identity values', () => {
+    const input = {
+      name: 'Tempo',
+      sport: 'running' as const,
+      blocks: [
+        {
+          kind: 'step' as const,
+          label: 'Tempo',
+          intensity: 'active' as const,
+          duration: { kind: 'time' as const, seconds: 1200 },
+          target: { kind: 'open' as const },
+        },
+      ],
+    };
+
+    for (const badSerial of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 0x1_0000_0000]) {
+      expect(() => encodeWorkout(input, { serialNumber: badSerial })).toThrow(/serialNumber/);
+    }
+
+    for (const badTime of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 0x1_0000_0000]) {
+      expect(() => encodeWorkout(input, { timeCreated: badTime })).toThrow(/timeCreated/);
+    }
   });
 });

@@ -164,3 +164,53 @@ fn corrupt_remote_archive_is_rejected_without_saving_locally() {
     assert_eq!(err.kind(), "archive_damaged");
     assert!(!paths.archive_dir(id).join(&good_sha[..2]).exists());
 }
+
+#[test]
+fn icloud_sync_defaults_to_enabled_with_auto_sync_and_respects_disable() {
+    use crate::icloud::{IcloudSyncSettings, load_icloud_settings, save_icloud_settings};
+
+    let dir = TempDir::new().unwrap();
+    let paths = mk_paths(dir.path());
+    fs::create_dir_all(paths.icloud_drive_dir()).unwrap();
+
+    let default_status = icloud_status(&paths).unwrap();
+    assert!(default_status.available);
+    assert!(default_status.enabled);
+    assert!(default_status.auto_sync);
+
+    // Disabling sync blocks sync_with_icloud without creating the backup folder.
+    save_icloud_settings(
+        &paths,
+        IcloudSyncSettings {
+            enabled: false,
+            auto_sync: true,
+        },
+    )
+    .unwrap();
+    let disabled = icloud_status(&paths).unwrap();
+    assert!(!disabled.enabled);
+    assert!(disabled.auto_sync);
+    let err = sync_with_icloud(&paths).unwrap_err();
+    assert_eq!(err.kind(), "invalid_input");
+    assert!(!paths.icloud_vault_dir().exists());
+
+    // Enabling sync with auto_sync disabled persists and still allows manual sync.
+    save_icloud_settings(
+        &paths,
+        IcloudSyncSettings {
+            enabled: true,
+            auto_sync: false,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        load_icloud_settings(&paths).unwrap(),
+        IcloudSyncSettings {
+            enabled: true,
+            auto_sync: false,
+        }
+    );
+    let outcome = sync_with_icloud(&paths).unwrap();
+    assert_eq!(outcome.profiles_pushed, 0);
+    assert!(paths.icloud_vault_dir().is_dir());
+}

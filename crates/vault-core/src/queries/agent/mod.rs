@@ -29,6 +29,7 @@ use super::{
 };
 use crate::db::{Refusals, StreamsRule, open_agent};
 use crate::domain::AgentAccess;
+use crate::logging::{AgentLogsResponse, LogLevel, read_agent_logs};
 use crate::paths::VaultPaths;
 use crate::profiles::ProfileStore;
 use crate::{Error, Result};
@@ -59,6 +60,19 @@ impl AgentVault {
             profiles: ProfileStore::new(paths.clone()),
             paths,
         }
+    }
+
+    /// Privacy-safe diagnostic log entries for troubleshooting (no local paths or PII).
+    ///
+    /// # Errors
+    /// [`Error::Io`] when an existing log file cannot be read.
+    pub fn app_logs(
+        &self,
+        level: Option<LogLevel>,
+        target: Option<&str>,
+        limit: Option<usize>,
+    ) -> Result<AgentLogsResponse> {
+        read_agent_logs(&self.paths.log_file(), level, target, limit)
     }
 
     /// The profiles whose level is not `off`, in creation order.

@@ -337,7 +337,14 @@ fn a_rebuild_closes_the_profile_and_commit_opens_the_new_database() {
     );
     assert_eq!(inserted, "imported");
     let counts = h.ok("commit_rebuild", json!({ "sessionId": sid }));
-    let expected = json!({ "filesRead": 1, "activitiesStored": 1, "duplicatesSkipped": 0, "damaged": 0, "notActivity": 0 });
+    let expected = json!({
+        "filesRead": 1,
+        "activitiesStored": 1,
+        "monitoringStored": 0,
+        "duplicatesSkipped": 0,
+        "damaged": 0,
+        "notActivity": 0
+    });
     assert_eq!(counts, expected);
     assert_eq!(h.ok("list_sports", json!({})), json!(["running"]));
 }
@@ -404,4 +411,76 @@ fn install_update_asks_for_a_check_first_and_app_info_answers() {
     let info = h.ok("app_info", json!({}));
     assert!(!info["version"].as_str().unwrap().is_empty());
     assert!(!info["executablePath"].as_str().unwrap().is_empty());
+}
+
+#[test]
+fn monitoring_import_rebuild_and_health_and_record_queries_round_trip() {
+    let h = Harness::with_setup(|state, home| {
+        let source = home.join("mon_source");
+        fs::create_dir_all(&source).unwrap();
+        fs::write(source.join("MON.FIT"), b"monitoring-fit-bytes").unwrap();
+        state.picker = Box::new(move |kind| (kind == PickKind::Folder).then(|| source.clone()));
+    });
+    let id = h.create("Alex");
+    h.ok("open_profile", json!({ "id": id }));
+
+    let plan = h.ok(
+        "start_import",
+        json!({ "source": { "kind": "folder" }, "onProgress": CHANNEL }),
+    );
+    let sid = plan["sessionId"].as_str().unwrap().to_owned();
+    let monitoring = json!({
+        "deviceSerial": 7,
+        "deviceProduct": "fenix5s",
+        "days": [{
+            "localDate": "2026-12-07",
+            "steps": 9500,
+            "distanceM": 7100.0,
+            "restingHr": 51,
+            "minHr": 48,
+            "maxHr": 145
+        }],
+        "hrSamples": [{ "localDate": "2026-12-07", "minuteOfDay": 480, "heartRate": 62 }],
+        "stepBuckets": [{ "localDate": "2026-12-07", "hourOfDay": 8, "steps": 2500 }]
+    });
+    assert_eq!(
+        h.ok(
+            "save_import_monitoring",
+            json!({ "sessionId": sid, "index": 0, "parsed": monitoring }),
+        ),
+        "imported"
+    );
+    h.ok("end_import", json!({ "sessionId": sid }));
+
+    let hr = h.ok(
+        "get_heart_rate_summary",
+        json!({ "range": "day1", "endDate": "2026-12-07" }),
+    );
+    assert_eq!(hr["source"], "monitoring");
+    assert_eq!(hr["avgResting"], 51);
+
+    let steps = h.ok(
+        "get_steps_summary",
+        json!({ "range": "day1", "endDate": "2026-12-07", "grouping": "daily" }),
+    );
+    assert_eq!(steps["source"], "monitoring");
+    assert_eq!(steps["totalSteps"], 9500);
+
+    let records = h.ok(
+        "get_personal_records",
+        json!({ "sportGroup": "steps", "period": "all_time", "referenceDate": "2026-12-07" }),
+    );
+    assert_eq!(records["tabCounts"]["steps"], 4);
+
+    let started = h.ok("begin_rebuild", json!({ "id": id }));
+    let rsid = started["sessionId"].as_str().unwrap().to_owned();
+    assert_eq!(
+        h.ok(
+            "insert_rebuilt_monitoring",
+            json!({ "sessionId": rsid, "index": 0, "parsed": monitoring }),
+        ),
+        "imported"
+    );
+    let counts = h.ok("commit_rebuild", json!({ "sessionId": rsid }));
+    assert_eq!(counts["monitoringStored"], 1);
 }

@@ -30,7 +30,15 @@ use super::open_mcp;
 use crate::Result;
 
 /// Tables every MCP query may read.
-const READABLE_TABLES: [&str; 3] = ["activities", "laps", "devices"];
+const READABLE_TABLES: [&str; 7] = [
+    "activities",
+    "laps",
+    "devices",
+    "activity_efforts",
+    "monitoring_days",
+    "monitoring_hr_samples",
+    "monitoring_step_buckets",
+];
 
 /// The table whose blob and route bounds hold positions.
 const STREAMS_TABLE: &str = "streams";

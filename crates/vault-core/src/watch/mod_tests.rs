@@ -427,3 +427,18 @@ fn watch_error_turns_only_a_refused_read_into_the_removable_volumes_error() {
     let other = Error::InvalidInput("x".into());
     assert!(matches!(watch_error(other), Error::InvalidInput(_)));
 }
+
+#[test]
+fn watch_fit_files_includes_activity_and_monitor_folders_case_insensitively() {
+    let volumes = Volumes::new();
+    let volume = volumes.standard("GARMIN");
+    let activity = volume.join("GARMIN/ACTIVITY");
+    let monitor = volume.join("GARMIN/Monitor");
+    fs::create_dir_all(&monitor).unwrap();
+    fs::write(activity.join("A1.FIT"), b"activity").unwrap();
+    fs::write(monitor.join("M1.FIT"), b"wellness").unwrap();
+    fs::write(monitor.join("._M1.FIT"), b"appledouble").unwrap();
+
+    let found = watch_fit_files(&activity).unwrap();
+    assert_eq!(found, [activity.join("A1.FIT"), monitor.join("M1.FIT")]);
+}

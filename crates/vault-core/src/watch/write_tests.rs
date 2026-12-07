@@ -161,3 +161,97 @@ fn courses_workouts_and_activities_pick_unique_eight_char_fit_names() {
     let unique: std::collections::HashSet<&str> = all_names.iter().copied().collect();
     assert_eq!(unique.len(), 3);
 }
+
+#[test]
+fn schedule_batch_writes_paired_workouts_and_schedule_with_unique_eight_char_names() {
+    let (_dir, vol) = watch_volume();
+    fs::create_dir_all(vol.join("GARMIN/NEWFILES")).unwrap();
+    fs::write(vol.join("GARMIN/NEWFILES/SCHEDULE.FIT"), b"existing").unwrap();
+
+    let batch = WriteBatch {
+        kind: WriteKind::Schedule,
+        files: vec![
+            file("tempo.fit", b"workout-tempo"),
+            file("intervals.fit", b"workout-intervals"),
+            file("SCHEDULE.FIT", b"fit-type-7-schedule"),
+        ],
+    };
+    let outcome = write_to_newfiles_with_free_space(&vol, &batch, 10 * 1024 * 1024).unwrap();
+    assert_eq!(outcome.written.len(), 3);
+    assert_eq!(
+        serde_json::to_value(WriteKind::Schedule).unwrap(),
+        "schedule"
+    );
+
+    let mut seen = std::collections::HashSet::new();
+    for (written, input) in outcome.written.iter().zip(&batch.files) {
+        assert_eq!(written.original_name, input.name);
+        assert_eq!(written.bytes, input.bytes.len());
+        assert_eq!(written.watch_name.len(), 12);
+        assert!(written.watch_name.ends_with(".FIT"));
+        assert!(
+            written.watch_name[..8]
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        );
+        assert_ne!(written.watch_name, "SCHEDULE.FIT");
+        assert!(seen.insert(written.watch_name.clone()));
+        assert_eq!(
+            fs::read(vol.join("GARMIN/NEWFILES").join(&written.watch_name)).unwrap(),
+            input.bytes
+        );
+    }
+    // Pre-existing file in NEWFILES stays untouched.
+    assert_eq!(
+        fs::read(vol.join("GARMIN/NEWFILES/SCHEDULE.FIT")).unwrap(),
+        b"existing"
+    );
+}
+
+#[test]
+fn schedule_batch_enforces_free_space_empty_traversal_and_symlink_guards() {
+    let (_dir, vol) = watch_volume();
+
+    // Empty batch is refused.
+    let empty = WriteBatch {
+        kind: WriteKind::Schedule,
+        files: vec![],
+    };
+    assert!(matches!(
+        write_to_newfiles_with_free_space(&vol, &empty, 10 * 1024 * 1024),
+        Err(Error::InvalidInput(_))
+    ));
+
+    // Path traversal / subfolder name is refused.
+    let bad_name = WriteBatch {
+        kind: WriteKind::Schedule,
+        files: vec![file("SCHEDULE/SCHEDULE.FIT", b"x")],
+    };
+    assert!(matches!(
+        write_to_newfiles_with_free_space(&vol, &bad_name, 10 * 1024 * 1024),
+        Err(Error::InvalidInput(_))
+    ));
+
+    // Multi-file free-space check refuses before creating NEWFILES or writing any file.
+    let batch = WriteBatch {
+        kind: WriteKind::Schedule,
+        files: vec![
+            file("workout.fit", b"123456"),
+            file("schedule.fit", b"7890"),
+        ],
+    };
+    assert!(matches!(
+        write_to_newfiles_with_free_space(&vol, &batch, FREE_SPACE_BUFFER_BYTES + 9),
+        Err(Error::InvalidInput(_))
+    ));
+    assert!(!vol.join("GARMIN/NEWFILES").exists());
+
+    // Symlink NEWFILES is refused without writing to target.
+    let outside_dir = tempfile::tempdir().unwrap();
+    symlink(outside_dir.path(), vol.join("GARMIN/NEWFILES")).unwrap();
+    assert!(matches!(
+        write_to_newfiles_with_free_space(&vol, &batch, FREE_SPACE_BUFFER_BYTES + 10),
+        Err(Error::InvalidInput(_))
+    ));
+    assert!(fs::read_dir(outside_dir.path()).unwrap().next().is_none());
+}

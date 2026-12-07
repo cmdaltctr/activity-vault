@@ -1,6 +1,6 @@
 // One uPlot chart (task 8.4, design D9). A thin mount: the options are built in
 // lib/chart-options.ts. jsdom has no canvas, so this is checked by hand in the real app.
-import 'uplot/dist/uPlot.min.css';
+import { VStack } from '@astryxdesign/core/Layout';
 import { useEffect, useRef } from 'react';
 import uPlot from 'uplot';
 
@@ -12,7 +12,7 @@ interface UPlotChartProps {
 }
 
 export function UPlotChart({ data, makeOptions }: UPlotChartProps) {
-  const container = useRef<HTMLDivElement>(null);
+  const container = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const element = container.current;
@@ -31,6 +31,5 @@ export function UPlotChart({ data, makeOptions }: UPlotChartProps) {
     };
   }, [data, makeOptions]);
 
-  // The one plain element allowed here (AGENTS.md section 10): sized by its Astryx parent.
-  return <div ref={container} style={{ width: '100%' }} />;
+  return <VStack ref={container} width="100%" />;
 }

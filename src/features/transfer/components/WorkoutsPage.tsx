@@ -5,7 +5,6 @@ import { Card } from '@astryxdesign/core/Card';
 import { Grid } from '@astryxdesign/core/Grid';
 import { HStack, Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout';
 import { NumberInput } from '@astryxdesign/core/NumberInput';
-import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Switch } from '@astryxdesign/core/Switch';
 import { Heading, Text } from '@astryxdesign/core/Text';
@@ -24,8 +23,6 @@ import { countWorkoutSteps, encodeWorkout, MAX_WORKOUT_STEPS } from '../lib/work
 import {
   buildWorkoutBlocks,
   createDefaultRepeat,
-  type DurationDraft,
-  type DurationMode,
   INITIAL_WORKOUT_DRAFT,
   type RepeatDraft,
   type TargetMode,
@@ -33,64 +30,13 @@ import {
   type WorkoutFormDraft,
   type WorkoutSport,
 } from '../lib/workout-form';
+import { SaveAndScheduleCard } from './SaveAndScheduleCard';
+import { WorkoutDurationControls } from './WorkoutDurationControls';
 
 interface WorkoutsPageProps {
   profile: Profile;
   mountedWatches: WatchStatus[];
-}
-
-function DurationControls({
-  label,
-  draft,
-  onChange,
-}: {
-  label: string;
-  draft: DurationDraft;
-  onChange: (next: DurationDraft) => void;
-}) {
-  return (
-    <HStack gap={3} vAlign="end" wrap="wrap">
-      <SegmentedControl
-        label={`${label} unit`}
-        value={draft.mode}
-        onChange={(value) => {
-          onChange({ ...draft, mode: value as DurationMode });
-        }}
-      >
-        <SegmentedControlItem value="time" label="Time" />
-        <SegmentedControlItem value="distance" label="Distance" />
-      </SegmentedControl>
-      {draft.mode === 'time' ? (
-        <NumberInput
-          label={`${label} (minutes)`}
-          value={draft.minutes}
-          min={1}
-          max={600}
-          step={1}
-          isIntegerOnly
-          units="min"
-          width={150}
-          onChange={(minutes) => {
-            onChange({ ...draft, minutes });
-          }}
-        />
-      ) : (
-        <NumberInput
-          label={`${label} (metres)`}
-          value={draft.metres}
-          min={50}
-          max={100000}
-          step={50}
-          isIntegerOnly
-          units="m"
-          width={150}
-          onChange={(metres) => {
-            onChange({ ...draft, metres });
-          }}
-        />
-      )}
-    </HStack>
-  );
+  onOpenCalendar?: () => void;
 }
 
 function WorkTargetFields({
@@ -209,14 +155,14 @@ function RepeatBlockCard({
           />
         </HStack>
         <WorkTargetFields block={block} onUpdate={onUpdate} />
-        <DurationControls
+        <WorkoutDurationControls
           label="Work"
           draft={block.workDuration}
           onChange={(workDuration) => {
             onUpdate({ ...block, workDuration });
           }}
         />
-        <DurationControls
+        <WorkoutDurationControls
           label="Rest"
           draft={block.restDuration}
           onChange={(restDuration) => {
@@ -300,7 +246,7 @@ function WorkoutEditorCard({
           }}
         />
         {draft.hasWarmup && (
-          <DurationControls
+          <WorkoutDurationControls
             label="Warm-up"
             draft={draft.warmup}
             onChange={(warmup) => {
@@ -344,7 +290,7 @@ function WorkoutEditorCard({
           }}
         />
         {draft.hasCooldown && (
-          <DurationControls
+          <WorkoutDurationControls
             label="Cool-down"
             draft={draft.cooldown}
             onChange={(cooldown) => {
@@ -408,7 +354,7 @@ function WorkoutSendCard({
   );
 }
 
-export function WorkoutsPage({ profile, mountedWatches }: WorkoutsPageProps) {
+export function WorkoutsPage({ profile, mountedWatches, onOpenCalendar }: WorkoutsPageProps) {
   const nextId = useRef(2);
   const [draft, setDraft] = useState<WorkoutFormDraft>(INITIAL_WORKOUT_DRAFT);
   const transfer = useWatchTransfer(profile.watches, mountedWatches);
@@ -416,12 +362,9 @@ export function WorkoutsPage({ profile, mountedWatches }: WorkoutsPageProps) {
   const blocks = useMemo(() => buildWorkoutBlocks(draft), [draft]);
   const stepCount = countWorkoutSteps(blocks);
   const nameCheck = validateWatchName(draft.name);
-  const canSend =
-    transfer.target.isMounted &&
-    nameCheck.ok &&
-    stepCount > 0 &&
-    stepCount <= MAX_WORKOUT_STEPS &&
-    !transfer.sending;
+  const validWorkoutName =
+    nameCheck.ok && stepCount > 0 && stepCount <= MAX_WORKOUT_STEPS ? nameCheck.value : null;
+  const canSend = transfer.target.isMounted && validWorkoutName !== null && !transfer.sending;
 
   function addRepeatBlock() {
     const id = nextId.current;
@@ -430,16 +373,8 @@ export function WorkoutsPage({ profile, mountedWatches }: WorkoutsPageProps) {
   }
 
   async function handleSend() {
-    if (
-      !transfer.target.isMounted ||
-      !nameCheck.ok ||
-      stepCount <= 0 ||
-      stepCount > MAX_WORKOUT_STEPS ||
-      transfer.sending
-    ) {
-      return;
-    }
-    const workoutName = nameCheck.value;
+    if (!transfer.target.isMounted || validWorkoutName === null || transfer.sending) return;
+    const workoutName = validWorkoutName;
     await transfer.runSend((unitId) => {
       const bytes = encodeWorkout({ name: workoutName, sport: draft.sport, blocks });
       return sendWorkoutToWatch(unitId, workoutName, bytes);
@@ -469,6 +404,14 @@ export function WorkoutsPage({ profile, mountedWatches }: WorkoutsPageProps) {
               stepCount={stepCount}
               onDraftChange={setDraft}
               onAddRepeat={addRepeatBlock}
+            />
+            <SaveAndScheduleCard
+              profileId={profile.id}
+              workoutName={nameCheck.ok ? nameCheck.value : null}
+              sport={draft.sport}
+              blocks={blocks}
+              stepCount={stepCount}
+              onOpenCalendar={onOpenCalendar}
             />
             <WorkoutSendCard
               target={transfer.target}

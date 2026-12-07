@@ -96,7 +96,18 @@ fn check_year(year: i32) -> Result<()> {
 }
 
 /// Parses a local date `YYYY-MM-DD` into the local second at its midnight.
-fn parse_local_date(text: &str) -> Result<i64> {
+pub(crate) fn parse_local_date(text: &str) -> Result<i64> {
+    Ok(parse_local_days(text)? * SECONDS_PER_DAY)
+}
+
+/// Parses a local date `YYYY-MM-DD` into days since `1970-01-01`.
+pub(crate) fn parse_local_days(text: &str) -> Result<i64> {
+    let (year, month, day) = parse_local_date_parts(text)?;
+    Ok(days_from_civil(i64::from(year), u32::from(month), day))
+}
+
+/// Parses a local date `YYYY-MM-DD` into `(year, month, day)`.
+pub(crate) fn parse_local_date_parts(text: &str) -> Result<(i32, u8, u32)> {
     let invalid = || {
         Error::InvalidInput(format!(
             "\"{text}\" is not a date. Write dates as YYYY-MM-DD, for example 2026-11-30."
@@ -122,7 +133,33 @@ fn parse_local_date(text: &str) -> Result<i64> {
     if year < 1 || !(1..=12).contains(&month) || day < 1 || day > days_in_month(year, month) {
         return Err(invalid());
     }
-    Ok(day_start(year, month, day))
+    Ok((year, month, day))
+}
+
+/// Formats days since `1970-01-01` as `YYYY-MM-DD` (timezone-independent).
+pub(crate) fn format_local_date(days_since_epoch: i64) -> String {
+    let (year, month, day) = civil_from_days(days_since_epoch);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// Shifts a `YYYY-MM-DD` date by `delta_months` calendar months, clamping the day to the
+/// target month's length (for example `2026-08-31` minus 6 months gives `2026-02-28`).
+pub(crate) fn shift_months(text: &str, delta_months: i32) -> Result<String> {
+    let (year, month, day) = parse_local_date_parts(text)?;
+    let total = year * 12 + i32::from(month - 1) + delta_months;
+    let new_year = total.div_euclid(12);
+    check_year(new_year)?;
+    let new_month = u8::try_from(total.rem_euclid(12) + 1).map_err(|_| {
+        Error::InvalidInput(format!("Date \"{text}\" shifted out of calendar range."))
+    })?;
+    let new_day = day.min(days_in_month(new_year, new_month));
+    Ok(format!("{new_year:04}-{new_month:02}-{new_day:02}"))
+}
+
+/// Days since `1970-01-01` of the Monday on or before `days_since_epoch`.
+pub(crate) fn monday_of_week(days_since_epoch: i64) -> i64 {
+    let weekday = (days_since_epoch + 3).rem_euclid(7);
+    days_since_epoch - weekday
 }
 
 fn days_in_month(year: i32, month: u8) -> u32 {
@@ -152,6 +189,25 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let day_of_year = (153 * month_from_march + 2) / 5 + i64::from(day) - 1;
     let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
     era * 146_097 + day_of_era - 719_468
+}
+
+/// Civil `(year, month, day)` from days since `1970-01-01` (H. Hinnant's algorithm).
+pub(crate) fn civil_from_days(days_since_epoch: i64) -> (i64, u32, u32) {
+    let z = days_since_epoch + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+    (
+        year,
+        u32::try_from(m).unwrap_or(1),
+        u32::try_from(d).unwrap_or(1),
+    )
 }
 
 #[cfg(test)]

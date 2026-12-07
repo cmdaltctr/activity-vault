@@ -3,10 +3,11 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use vault_core::Uuid;
+use vault_core::logging::{LogLevel, append_log};
 use vault_core::watch::poll::{WatchStatus, count_unseen};
 use vault_core::watch::snapshot::{has_snapshot_for_date, take_snapshot, utc_date_today};
-use vault_core::watch::{activity_files, find_watches};
+use vault_core::watch::{find_watches, watch_fit_files};
+use vault_core::{Error, Uuid};
 
 use super::AppState;
 use crate::error::CommandError;
@@ -29,7 +30,7 @@ impl AppState {
             let mut listed = Vec::new();
             for watch in find_watches(&self.volumes_root)? {
                 mounted_ids.push(watch.unit_id);
-                let files = activity_files(&watch.activity_dir)?;
+                let files = watch_fit_files(&watch.activity_dir)?;
                 let hashes = cache.hashes(&files)?;
                 listed.extend(files);
                 found.push((watch, hashes));
@@ -131,6 +132,34 @@ impl AppState {
         Ok(true)
     }
 
+    /// Safely ejects a mounted Garmin watch volume via macOS `diskutil eject` after confirming
+    /// no backup, restore, import or sync job holds a lease on `unit_id`.
+    ///
+    /// # Errors
+    /// `invalid_input` when another watch job is running; `not_found` when the watch is not
+    /// mounted; `volume_access_denied` or `io` when ejecting fails.
+    pub fn eject_watch(&self, unit_id: u32) -> Result<(), CommandError> {
+        let Some(_lease) = self.watch_queue.try_acquire(unit_id)? else {
+            return Err(Error::InvalidInput(
+                "Wait for the current watch operation to finish before ejecting.".into(),
+            )
+            .into());
+        };
+        let watch = find_watches(&self.volumes_root)?
+            .into_iter()
+            .find(|w| w.unit_id == unit_id)
+            .ok_or_else(|| Error::NotFound("The watch is not connected.".into()))?;
+        eject_volume(&watch.volume)?;
+        append_log(
+            &self.paths.log_file(),
+            LogLevel::Info,
+            "watch",
+            "Watch volume ejected",
+            None,
+        );
+        Ok(())
+    }
+
     fn open_auto_backup_watches(&self) -> Result<Option<(Uuid, Vec<u32>)>, CommandError> {
         let open_id = {
             let sessions = self.lock_sessions()?;
@@ -147,5 +176,50 @@ impl AppState {
             .map(|w| w.unit_id)
             .collect();
         Ok(Some((open_id, units)))
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn eject_volume(volume: &std::path::Path) -> Result<(), CommandError> {
+    let status = std::process::Command::new("/usr/sbin/diskutil")
+        .arg("eject")
+        .arg(volume)
+        .status()
+        .map_err(|err| CommandError::from(Error::from(err)))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(CommandError::from(Error::Io(std::io::Error::other(
+            "Could not eject the watch. Close any Finder windows using it and try again.",
+        ))))
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn eject_volume(_volume: &std::path::Path) -> Result<(), CommandError> {
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use vault_core::Uuid;
+    use vault_core::paths::VaultPaths;
+
+    use crate::state::AppState;
+
+    #[test]
+    fn eject_watch_refuses_while_job_is_running_or_when_unmounted() {
+        let root = std::env::temp_dir().join(format!("av-eject-test-{}", Uuid::new_v4()));
+        let mut state = AppState::new(VaultPaths::new(root.join("vault")));
+        state.volumes_root = root.join("volumes");
+
+        // Disconnected watch returns not_found before touching diskutil.
+        let missing = state.eject_watch(99).unwrap_err();
+        assert_eq!(missing.kind(), "not_found");
+
+        // Active watch lease returns invalid_input before touching diskutil.
+        let _lease = state.watch_queue.acquire(99).unwrap();
+        let busy = state.eject_watch(99).unwrap_err();
+        assert_eq!(busy.kind(), "invalid_input");
     }
 }

@@ -27,6 +27,7 @@ vi.mock('./UPlotChart', () => ({
 }));
 
 beforeEach(() => {
+  window.localStorage.clear();
   resetMapDownloadStore();
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute('open', '');
@@ -43,6 +44,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  window.localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -57,13 +59,34 @@ const detail: ActivityDetail = {
   distance: 3000,
   elapsedTime: 1800,
   movingTime: 1700,
+  timerTime: 1720,
   ascent: 10,
   descent: 10,
+  minAltitude: 120,
+  maxAltitude: 185,
   avgHeartRate: 110,
   maxHeartRate: 130,
   calories: 150,
   avgSpeed: 1.7,
   maxSpeed: 2.2,
+  avgCadence: 92,
+  maxCadence: 115,
+  steps: 4200,
+  avgPower: null,
+  maxPower: null,
+  aerobicTrainingEffect: 2.4,
+  anaerobicTrainingEffect: 0.3,
+  hrZones: {
+    source: 'computed',
+    maxHeartRate: 180,
+    zones: [
+      { zone: 1, minBpm: 90, maxBpm: 108, seconds: 600 },
+      { zone: 2, minBpm: 109, maxBpm: 126, seconds: 900 },
+      { zone: 3, minBpm: 127, maxBpm: 144, seconds: 180 },
+      { zone: 4, minBpm: 145, maxBpm: 162, seconds: 20 },
+      { zone: 5, minBpm: 163, maxBpm: null, seconds: 0 },
+    ],
+  },
   poolLength: null,
   numLengths: null,
   deviceProduct: null,
@@ -133,6 +156,22 @@ async function open(onBack: () => void = () => undefined) {
 const charts = (root: HTMLElement) =>
   [...root.querySelectorAll('[data-testid="chart"]')].map((e) => e.textContent);
 
+function visibleText(node: Element): string {
+  const clone = node.cloneNode(true) as Element;
+  for (const hidden of clone.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+  return clone.textContent.trim();
+}
+
+function clickRoleOption(root: HTMLElement, role: string, label: string) {
+  const el = [...root.querySelectorAll(`[role="${role}"]`)].find(
+    (node) => visibleText(node) === label,
+  );
+  expect(el, `expected ${role} "${label}"`).toBeDefined();
+  act(() => {
+    (el as HTMLElement).click();
+  });
+}
+
 test('asks for the summary and the samples with positions, thinned', async () => {
   const sent = serve({});
   await open();
@@ -150,7 +189,7 @@ test('draws the route with every position (spec "Route shown")', async () => {
   expect(page.textContent).not.toContain('No GPS data for this activity');
 });
 
-test('replaces the map with "No GPS data for this activity" (spec "No GPS")', async () => {
+test('replaces the map with "No GPS data for this activity" and hides layout toggle (spec "No GPS")', async () => {
   const withoutPositions: Series = { ...series };
   delete withoutPositions.lat;
   delete withoutPositions.lon;
@@ -158,6 +197,101 @@ test('replaces the map with "No GPS data for this activity" (spec "No GPS")', as
   const page = await open();
   expect(page.textContent).toContain('No GPS data for this activity');
   expect(page.querySelector('[data-testid="map"]')).toBeNull();
+  expect(page.querySelector('[aria-label="Activity layout"]')).toBeNull();
+  expect(page.querySelector('[data-testid="activity-side-by-side"]')).toBeNull();
+});
+
+test('toggles between Stacked and Side by side layout and persists preference', async () => {
+  serve({});
+  const page = await open();
+  expect(page.querySelector('[data-testid="activity-side-by-side"]')).toBeNull();
+
+  clickRoleOption(page, 'radio', 'Side by side');
+  expect(page.querySelector('[data-testid="activity-side-by-side"]')).not.toBeNull();
+  expect(window.localStorage.getItem('av.activityLayout')).toBe('side-by-side');
+
+  clickRoleOption(page, 'radio', 'Stacked');
+  expect(page.querySelector('[data-testid="activity-side-by-side"]')).toBeNull();
+  expect(window.localStorage.getItem('av.activityLayout')).toBe('stacked');
+});
+
+test('shows Stats tab by default with HR unit switcher and Pace/Speed toggle', async () => {
+  serve({});
+  const page = await open();
+
+  expect(page.textContent).toContain('2.4 Maintaining');
+  expect(page.textContent).toContain('0.3 No Benefit');
+  expect(page.textContent).toContain('4,200');
+  expect(page.textContent).toContain('110 bpm');
+  expect(page.textContent).toContain('Avg Pace');
+
+  clickRoleOption(page, 'radio', '% of Max');
+  expect(page.textContent).toContain('61%');
+  expect(page.textContent).toContain('72%');
+
+  clickRoleOption(page, 'radio', 'Zones');
+  expect(page.textContent).toContain('Z2');
+  expect(page.textContent).toContain('Z3');
+
+  clickRoleOption(page, 'radio', 'Speed');
+  expect(page.textContent).toContain('Avg Speed');
+  expect(page.textContent).toContain('Max Speed');
+});
+
+test('switches to Time in Zones tab showing descending Zone 5 to Zone 1 and empty state', async () => {
+  serve({});
+  const page = await open();
+
+  clickRoleOption(page, 'tab', 'Time in Zones');
+  expect(page.textContent).toContain('Heart Rate Zones');
+  expect(page.textContent).toContain('> 163 bpm · Maximum');
+  expect(page.textContent).toContain('90 – 108 bpm · Warm Up');
+  expect(page.textContent).toContain('Estimated from recorded heart rate using max HR 180 bpm');
+
+  serve({ detail: { ...detail, hrZones: null } });
+  const emptyPage = await open();
+  clickRoleOption(emptyPage, 'tab', 'Time in Zones');
+  expect(emptyPage.textContent).toContain('No heart rate zone data for this activity.');
+});
+
+test('switches to Laps tab showing empty state, or sortable laps with pinned Summary row', async () => {
+  serve({});
+  const emptyPage = await open();
+  clickRoleOption(emptyPage, 'tab', 'Laps');
+  expect(emptyPage.textContent).toContain('No laps recorded for this activity.');
+
+  const laps = [1, 2].map((n) => ({
+    number: n,
+    startTimeUtc: 1_700_000_000 + n * 600,
+    elapsedTime: 600,
+    movingTime: 600,
+    timerTime: 600,
+    distance: 1000,
+    avgSpeed: 1.7,
+    maxSpeed: 2,
+    avgGap: 1.75,
+    avgHeartRate: 110 + n,
+    maxHeartRate: 120 + n,
+    ascent: 5,
+    descent: 5,
+    calories: 50,
+    avgPower: 200,
+    avgCadence: 92,
+  }));
+  serve({ detail: { ...detail, laps } });
+  const page = await open();
+  clickRoleOption(page, 'tab', 'Laps');
+
+  const firstCells = () =>
+    [...page.querySelectorAll('tbody tr')].map((tr) => tr.querySelector('td')?.textContent.trim());
+  expect(firstCells()).toEqual(['1', '2', 'Summary']);
+
+  const sortBtn = page.querySelector('th button');
+  expect(sortBtn).not.toBeNull();
+  act(() => {
+    (sortBtn as HTMLElement).click();
+  });
+  expect(firstCells()).toEqual(['2', '1', 'Summary']);
 });
 
 test('shows one chart per data type, against distance by default (spec "Charts present")', async () => {
@@ -169,11 +303,7 @@ test('shows one chart per data type, against distance by default (spec "Charts p
 test('switching the axis to time redraws every chart against time (spec "Switch to time")', async () => {
   serve({});
   const page = await open();
-  const time = [...page.querySelectorAll('[role="radio"]')].find((e) => e.textContent === 'Time');
-  expect(time).toBeDefined();
-  act(() => {
-    (time as HTMLElement).click();
-  });
+  clickRoleOption(page, 'radio', 'Time');
   expect(charts(page)).toEqual(['Heart rate by Time', 'Pace by Time']);
 });
 
@@ -182,32 +312,6 @@ test('without distance the charts use time and there is no axis switch (spec "In
   const page = await open();
   expect(charts(page)).toEqual(['Heart rate by Time']);
   expect(page.querySelector('[aria-label="Chart x-axis"]')).toBeNull();
-});
-
-test('hides the laps section when the activity has no laps (spec "Activity without laps")', async () => {
-  serve({});
-  const page = await open();
-  expect(page.textContent).not.toContain('Laps');
-});
-
-test('shows the laps section when the activity has laps', async () => {
-  const lap = {
-    number: 1,
-    startTimeUtc: 1_700_000_000,
-    elapsedTime: 600,
-    movingTime: 600,
-    distance: 1000,
-    avgSpeed: 1.7,
-    maxSpeed: 2,
-    avgHeartRate: 110,
-    maxHeartRate: 120,
-    ascent: 1,
-    descent: 1,
-    calories: 50,
-  };
-  serve({ detail: { ...detail, laps: [lap] } });
-  const page = await open();
-  expect(page.textContent).toContain('Laps');
 });
 
 test('shows the error message when the activity cannot be loaded', async () => {

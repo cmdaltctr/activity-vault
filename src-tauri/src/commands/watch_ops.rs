@@ -1,7 +1,7 @@
 //! Watch backup, restore, and course/workout transfer commands (`add-watch-backup-and-transfer`).
 
-use tauri::State;
 use tauri::ipc::Channel;
+use tauri::{AppHandle, Runtime, State};
 use vault_core::profiles::Profile;
 use vault_core::watch::WatchProgress;
 use vault_core::watch::export::SnapshotExportOutcome;
@@ -24,15 +24,18 @@ pub async fn list_watch_snapshots(
 }
 
 #[tauri::command]
-pub async fn take_watch_snapshot(
+pub async fn take_watch_snapshot<R: Runtime>(
+    app: AppHandle<R>,
     state: State<'_, SharedState>,
     unit_id: u32,
     on_progress: Channel<WatchProgress>,
 ) -> Result<SnapshotSummary, CommandError> {
-    blocking(&state, move |s| {
+    let summary = blocking(&state, move |s| {
         s.take_watch_snapshot(unit_id, |progress| drop(on_progress.send(progress)))
     })
-    .await
+    .await?;
+    super::icloud::spawn_auto_sync(&app, state.inner());
+    Ok(summary)
 }
 
 #[tauri::command]
@@ -55,6 +58,18 @@ pub async fn export_watch_snapshot(
 ) -> Result<Option<SnapshotExportOutcome>, CommandError> {
     blocking(&state, move |s| {
         s.export_watch_snapshot(unit_id, &snapshot_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn delete_watch_snapshot(
+    state: State<'_, SharedState>,
+    unit_id: u32,
+    snapshot_id: String,
+) -> Result<(), CommandError> {
+    blocking(&state, move |s| {
+        s.delete_watch_snapshot(unit_id, &snapshot_id)
     })
     .await
 }

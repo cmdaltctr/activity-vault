@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
+pub use super::snapshot_delete::{delete_snapshot, delete_snapshot_with};
 #[cfg(test)]
 use super::snapshot_verify::parse_manifest;
 pub use super::snapshot_verify::verify_snapshot;

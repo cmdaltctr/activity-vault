@@ -8,10 +8,11 @@ import { Grid } from '@astryxdesign/core/Grid';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Layout, LayoutContent, VStack } from '@astryxdesign/core/Layout';
 import { Heading, Text } from '@astryxdesign/core/Text';
-import { type SVGProps, useState } from 'react';
+import { useState } from 'react';
 
 import type { Profile } from '../../../ipc/bindings/Profile';
 import { createProfile } from '../../../ipc/profiles';
+import { AddIcon } from '../../../shared/lib/icons';
 import { useProfiles } from '../hooks/use-profiles';
 import { nextColour } from '../lib/profile-rules';
 import { ColourSwatch } from './ColourSwatch';
@@ -23,15 +24,6 @@ interface ProfilePickerProps {
   /** A problem to show above the tiles, for example why a profile did not open. */
   notice: string | null;
   onOpen: (profile: Profile) => void;
-}
-
-function AddIcon(props: SVGProps<SVGSVGElement>) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" {...props}>
-      <circle cx="12" cy="12" r="10" strokeOpacity="0.45" />
-      <path d="M12 8v8M8 12h8" strokeLinecap="round" />
-    </svg>
-  );
 }
 
 function watchLine(profile: Profile): string {
@@ -99,12 +91,7 @@ function ProfileGrid({
         ))}
         <ClickableCard label="Add profile" variant="muted" padding={6} onClick={onAdd}>
           <VStack gap={4} hAlign="center">
-            <Icon
-              icon={AddIcon}
-              size="lg"
-              color="secondary"
-              style={{ width: 'var(--size-element-lg)', height: 'var(--size-element-lg)' }}
-            />
+            <Icon icon={AddIcon} size="lg" color="secondary" />
             <VStack gap={1} hAlign="center">
               <Heading level={2} justify="center">
                 Add profile

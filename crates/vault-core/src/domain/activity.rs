@@ -57,10 +57,19 @@ pub struct ParsedActivity {
     pub elapsed_time: Option<f64>,
     /// Moving time in seconds (timer time when the file has no moving time).
     pub moving_time: Option<f64>,
+    /// Timer time in seconds (excluding pauses).
+    #[serde(default)]
+    pub timer_time: Option<f64>,
     /// Total ascent in metres.
     pub ascent: Option<f64>,
     /// Total descent in metres.
     pub descent: Option<f64>,
+    /// Minimum altitude in metres.
+    #[serde(default)]
+    pub min_altitude: Option<f64>,
+    /// Maximum altitude in metres.
+    #[serde(default)]
+    pub max_altitude: Option<f64>,
     /// Average heart rate in beats per minute.
     pub avg_heart_rate: Option<u8>,
     /// Maximum heart rate in beats per minute.
@@ -71,6 +80,33 @@ pub struct ParsedActivity {
     pub avg_speed: Option<f64>,
     /// Maximum speed in metres per second.
     pub max_speed: Option<f64>,
+    /// Average cadence (steps/min for foot sports, rpm otherwise).
+    #[serde(default)]
+    pub avg_cadence: Option<u16>,
+    /// Maximum cadence (steps/min for foot sports, rpm otherwise).
+    #[serde(default)]
+    pub max_cadence: Option<u16>,
+    /// Total steps for foot sports.
+    #[serde(default)]
+    pub steps: Option<u32>,
+    /// Average power in watts.
+    #[serde(default)]
+    pub avg_power: Option<u16>,
+    /// Maximum power in watts.
+    #[serde(default)]
+    pub max_power: Option<u16>,
+    /// Garmin aerobic training effect (0.0 to 5.0).
+    #[serde(default)]
+    pub aerobic_training_effect: Option<f64>,
+    /// Garmin anaerobic training effect (0.0 to 5.0).
+    #[serde(default)]
+    pub anaerobic_training_effect: Option<f64>,
+    /// Time spent in each heart-rate zone (1 to 5).
+    #[serde(default)]
+    pub hr_zones: Option<HrZones>,
+    /// Best efforts computed for personal-record categories.
+    #[serde(default)]
+    pub best_efforts: Vec<ActivityEffort>,
     /// Pool length in metres; pool swims only.
     pub pool_length: Option<f64>,
     /// Number of pool lengths swum; pool swims only.
@@ -94,12 +130,18 @@ pub struct Lap {
     pub elapsed_time: Option<f64>,
     /// Moving time in seconds (timer time when the file has no moving time).
     pub moving_time: Option<f64>,
+    /// Timer time in seconds (excluding pauses).
+    #[serde(default)]
+    pub timer_time: Option<f64>,
     /// Distance in metres. May be `Some(0.0)` (a rest lap).
     pub distance: Option<f64>,
     /// Average speed in metres per second.
     pub avg_speed: Option<f64>,
     /// Maximum speed in metres per second.
     pub max_speed: Option<f64>,
+    /// Average grade-adjusted speed in metres per second.
+    #[serde(default)]
+    pub avg_gap: Option<f64>,
     /// Average heart rate in beats per minute.
     pub avg_heart_rate: Option<u8>,
     /// Maximum heart rate in beats per minute.
@@ -110,6 +152,68 @@ pub struct Lap {
     pub descent: Option<f64>,
     /// Energy in kilocalories.
     pub calories: Option<u32>,
+    /// Average power in watts.
+    #[serde(default)]
+    pub avg_power: Option<u16>,
+    /// Average cadence (steps/min for foot sports, rpm otherwise).
+    #[serde(default)]
+    pub avg_cadence: Option<u16>,
+}
+
+/// How the heart-rate zone breakdown was obtained.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum HrZoneSource {
+    /// Read directly from FIT `time_in_zone` or `session.time_in_hr_zone` messages.
+    Fit,
+    /// Computed from heart-rate stream samples using standard max-HR zone boundaries.
+    Computed,
+}
+
+/// Time spent in one heart-rate zone (1 to 5).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct HrZone {
+    /// Zone number (1 to 5).
+    pub zone: u8,
+    /// Inclusive lower bound in beats per minute.
+    pub min_bpm: u8,
+    /// Upper bound in beats per minute, or `None` for the top zone when open-ended.
+    pub max_bpm: Option<u8>,
+    /// Seconds spent in this zone.
+    pub seconds: f64,
+}
+
+/// Five-zone heart-rate breakdown for one activity.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct HrZones {
+    /// Whether the zones came from FIT messages or were computed from HR samples.
+    pub source: HrZoneSource,
+    /// Maximum heart rate used for the zone boundaries, when known.
+    pub max_heart_rate: Option<u8>,
+    /// Zones in ascending order (1 to 5).
+    pub zones: Vec<HrZone>,
+}
+
+/// One candidate personal-record effort extracted from an activity.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ActivityEffort {
+    /// Record sport group: `running`, `cycling`, `pool_swimming` or `strength`.
+    pub sport_group: String,
+    /// Canonical category key, for example `5k`, `longest_run` or `biggest_climb`.
+    pub category: String,
+    /// Duration of the effort in seconds, when applicable.
+    pub duration_s: Option<f64>,
+    /// Distance of the effort in metres, when applicable.
+    pub distance_m: Option<f64>,
+    /// Primary comparison value (seconds for timed distances, metres for longest/climb).
+    pub value: f64,
 }
 
 #[cfg(test)]

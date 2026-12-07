@@ -6,7 +6,7 @@ use crate::{Error, Result};
 
 /// The schema version this app writes and reads, stored in `PRAGMA user_version`.
 /// Raise it on any change to `schema.sql` or to the stored stream format.
-pub const SCHEMA_VERSION: i32 = 1;
+pub const SCHEMA_VERSION: i32 = 2;
 
 const SCHEMA_SQL: &str = include_str!("schema.sql");
 

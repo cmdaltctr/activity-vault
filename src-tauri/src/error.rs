@@ -45,8 +45,7 @@ impl CommandError {
         })
     }
 
-    /// The `kind` the UI matches on.
-    #[cfg(test)]
+    /// The `kind` the UI and diagnostic logs match on.
     pub fn kind(&self) -> &str {
         &self.0.kind
     }

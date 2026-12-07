@@ -22,6 +22,7 @@ const SESSION = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const COUNTS: RebuildCounts = {
   filesRead: 2,
   activitiesStored: 1,
+  monitoringStored: 0,
   duplicatesSkipped: 0,
   damaged: 0,
   notActivity: 1,

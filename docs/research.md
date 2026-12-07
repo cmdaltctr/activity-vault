@@ -150,7 +150,19 @@ Verified against live endpoints on 2026-12-06 unless marked UNVERIFIED.
 - **MapLibre GL JS custom protocol:** MapLibre GL JS `6.21.0` supports `addProtocol(scheme, handler)` on the main thread and proxies worker tile, sprite and glyph requests through it with `AbortController` support (verified against package types; live offline `.app` tile rendering is UNVERIFIED until task 7.2).
 - **Rust HTTP dependency:** `reqwest` `0.13.5` is already present in `Cargo.lock` via `tauri-plugin-updater` (verified).
 
-## 10. Sources
+## 10. Training Calendar (FIT_TYPE_7) (researched 2026-12-06, updated 2026-12-07)
+
+Verified on 2026-12-06 and 2026-12-07 against the Fenix 3 HR and `@garmin/fitsdk` `21.223.0` unless marked UNVERIFIED. See [TDR-011](./tdr/011-fenix-training-calendar-fit-type-7.md).
+
+- **Watch XML capability declaration (verified 2026-12-06, Fenix 3 HR):** `GarminDevice.xml` declares `<DataType><Name>FIT_TYPE_7</Name>` with `OutputFromUnit` at `GARMIN/SCHEDULE/*.FIT` and `InputToUnit` at `GARMIN/NEWFILES/*.FIT`. The Fenix 3 HR already contains `GARMIN/SCHEDULE/SCHEDULE.FIT` (79 bytes when empty).
+- **Fenix 5S `FIT_TYPE_7` declaration (waived 2026-12-07, TDR-011):** Live Fenix 5S testing was waived by the project owner because it shares the same mass-storage layout as the Fenix 3 HR. At runtime, `vault-core` checks `GarminDevice.xml` for `FIT_TYPE_7` `InputToUnit` at `GARMIN/NEWFILES` before enabling calendar sync.
+- **FIT SDK schedule schema (verified 2026-12-06, `@garmin/fitsdk` 21.223.0):** `Profile.types.file['7']` is `'schedules'` and `Profile.MesgNum.SCHEDULE` (`28`) defines `manufacturer`, `product`, `serialNumber`, `timeCreated`, `completed` (must be encoded as `uint8` `0` or `1`, see TDR-011), `type` (`'workout'` or `'course'`), and `scheduledTime` (`localDateTime`, a raw `uint32` count of local seconds since the FIT epoch `1989-12-31 00:00:00`, per TDR-005).
+- **Workout file pairing (verified 2026-12-07, TDR-011):** Each `MesgNum.SCHEDULE` record references its paired `FIT_TYPE_5` workout file through the workout `file_id` fields `(manufacturer, product, serialNumber, timeCreated)`. Both files are written together in one `write_to_newfiles` batch (`WriteKind::Schedule`).
+- **Local-midnight `scheduledTime` encoding (verified 2026-12-07, TDR-011):** Calendar dates (`YYYY-MM-DD`) are encoded as FIT-epoch local midnight using pure UTC calendar arithmetic (`Date.UTC(year, month - 1, day, 0, 0, 0) / 1000 - 631065600`) so Mac time zones never shift dates.
+- **Schedule read-only merge (verified 2026-12-07, TDR-011):** Before writing a new `FIT_TYPE_7` batch to `GARMIN/NEWFILES`, Activity Vault reads any existing `GARMIN/SCHEDULE/SCHEDULE.FIT` read-only and merges non-conflicting external entries (deduplicated by `(serialNumber, timeCreated, scheduledTime)`).
+- **20-workout cap on older watches (conservative UI warning, exact firmware limit UNVERIFIED):** Older watches may enforce a firmware limit on stored workouts, so the UI warns when distinct synced workouts exceed 20.
+
+## 11. Sources
 
 - Garmin FIT JS SDK: https://github.com/garmin/fit-javascript-sdk
 - Fenix 5 USB mode: https://www8.garmin.com/manuals/webhelp/fenix5/EN-US/GUID-1500E73F-F386-49AF-A542-25D4B1655A08.html

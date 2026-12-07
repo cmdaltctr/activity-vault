@@ -1,6 +1,6 @@
-//! The one write path to a mounted watch: `GARMIN/NEWFILES` only (ADR-011, task 2.1).
+//! The one write path to a mounted watch: `GARMIN/NEWFILES` only (ADR-011, ADR-018, tasks 2.1, 2.4).
 //!
-//! Every watch write (restore, experimental activity restore, course, workout) enters here.
+//! Every watch write (restore, experimental activity restore, course, workout, schedule) enters here.
 //! This module never overwrites, deletes, or renames anything on the watch volume.
 
 use std::collections::HashSet;
@@ -35,6 +35,8 @@ pub enum WriteKind {
     Course,
     /// A structured workout `.fit` file built in the UI.
     Workout,
+    /// A `FIT_TYPE_7` training schedule `.fit` file and its paired workout `.fit` files.
+    Schedule,
 }
 
 /// One file in a watch write batch.
@@ -258,7 +260,10 @@ fn plan_targets(batch: &WriteBatch, existing: &HashSet<String>) -> Result<Vec<St
                 }
                 names.push(file.name.clone());
             }
-            WriteKind::ActivityRestore | WriteKind::Course | WriteKind::Workout => {
+            WriteKind::ActivityRestore
+            | WriteKind::Course
+            | WriteKind::Workout
+            | WriteKind::Schedule => {
                 let name = next_watch_safe_name(&taken);
                 taken.insert(name.to_ascii_lowercase());
                 names.push(name);
