@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 
 import { ActivitiesPage } from '../features/activities/components/ActivitiesPage';
 import { ActivityPage } from '../features/activity/components/ActivityPage';
+import { CalendarPage } from '../features/calendar/components/CalendarPage';
 import { HeartRatePage } from '../features/heart-rate/components/HeartRatePage';
 import { ImportButton } from '../features/import/components/ImportButton';
 import { type ImportRunner, useImportRunner } from '../features/import/hooks/use-import-runner';
@@ -92,7 +93,7 @@ function SettingsView({
 function Page(props: PageProps) {
   const { app, profile, mountedWatches, onImport } = props;
   const { view, navigate } = app;
-  const openActivity = (id: number, backTo: 'list' | 'records') => {
+  const openActivity = (id: number, backTo: 'list' | 'records' | 'calendar') => {
     navigate({ name: 'activity', id, backTo });
   };
   const simpleViews: Partial<Record<View['name'], ReactNode>> = {
@@ -105,9 +106,29 @@ function Page(props: PageProps) {
         }}
       />
     ),
+    calendar: (
+      <CalendarPage
+        profile={profile}
+        mountedWatches={mountedWatches}
+        onOpenActivity={(id) => {
+          openActivity(id, 'calendar');
+        }}
+        onOpenWorkouts={() => {
+          navigate({ name: 'workouts' });
+        }}
+      />
+    ),
     'heart-rate': <HeartRatePage profileId={profile.id} />,
     steps: <StepsPage profileId={profile.id} />,
-    workouts: <WorkoutsPage profile={profile} mountedWatches={mountedWatches} />,
+    workouts: (
+      <WorkoutsPage
+        profile={profile}
+        mountedWatches={mountedWatches}
+        onOpenCalendar={() => {
+          navigate({ name: 'calendar' });
+        }}
+      />
+    ),
     settings: <SettingsView {...props} />,
   };
   if (view.name === 'activity') {

@@ -33,10 +33,12 @@ import {
   type WorkoutFormDraft,
   type WorkoutSport,
 } from '../lib/workout-form';
+import { SaveAndScheduleCard } from './SaveAndScheduleCard';
 
 interface WorkoutsPageProps {
   profile: Profile;
   mountedWatches: WatchStatus[];
+  onOpenCalendar?: () => void;
 }
 
 function DurationControls({
@@ -408,7 +410,7 @@ function WorkoutSendCard({
   );
 }
 
-export function WorkoutsPage({ profile, mountedWatches }: WorkoutsPageProps) {
+export function WorkoutsPage({ profile, mountedWatches, onOpenCalendar }: WorkoutsPageProps) {
   const nextId = useRef(2);
   const [draft, setDraft] = useState<WorkoutFormDraft>(INITIAL_WORKOUT_DRAFT);
   const transfer = useWatchTransfer(profile.watches, mountedWatches);
@@ -416,12 +418,9 @@ export function WorkoutsPage({ profile, mountedWatches }: WorkoutsPageProps) {
   const blocks = useMemo(() => buildWorkoutBlocks(draft), [draft]);
   const stepCount = countWorkoutSteps(blocks);
   const nameCheck = validateWatchName(draft.name);
-  const canSend =
-    transfer.target.isMounted &&
-    nameCheck.ok &&
-    stepCount > 0 &&
-    stepCount <= MAX_WORKOUT_STEPS &&
-    !transfer.sending;
+  const validWorkoutName =
+    nameCheck.ok && stepCount > 0 && stepCount <= MAX_WORKOUT_STEPS ? nameCheck.value : null;
+  const canSend = transfer.target.isMounted && validWorkoutName !== null && !transfer.sending;
 
   function addRepeatBlock() {
     const id = nextId.current;
@@ -430,16 +429,8 @@ export function WorkoutsPage({ profile, mountedWatches }: WorkoutsPageProps) {
   }
 
   async function handleSend() {
-    if (
-      !transfer.target.isMounted ||
-      !nameCheck.ok ||
-      stepCount <= 0 ||
-      stepCount > MAX_WORKOUT_STEPS ||
-      transfer.sending
-    ) {
-      return;
-    }
-    const workoutName = nameCheck.value;
+    if (!transfer.target.isMounted || validWorkoutName === null || transfer.sending) return;
+    const workoutName = validWorkoutName;
     await transfer.runSend((unitId) => {
       const bytes = encodeWorkout({ name: workoutName, sport: draft.sport, blocks });
       return sendWorkoutToWatch(unitId, workoutName, bytes);
@@ -469,6 +460,14 @@ export function WorkoutsPage({ profile, mountedWatches }: WorkoutsPageProps) {
               stepCount={stepCount}
               onDraftChange={setDraft}
               onAddRepeat={addRepeatBlock}
+            />
+            <SaveAndScheduleCard
+              profileId={profile.id}
+              workoutName={nameCheck.ok ? nameCheck.value : null}
+              sport={draft.sport}
+              blocks={blocks}
+              stepCount={stepCount}
+              onOpenCalendar={onOpenCalendar}
             />
             <WorkoutSendCard
               target={transfer.target}

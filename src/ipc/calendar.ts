@@ -5,11 +5,6 @@
 import type { CalendarActivityRow } from './bindings/CalendarActivityRow';
 import type { CalendarEntry } from './bindings/CalendarEntry';
 import type { CalendarYearDay } from './bindings/CalendarYearDay';
-import type { SavedWorkoutBlock } from './bindings/SavedWorkoutBlock';
-import type { SavedWorkoutDuration } from './bindings/SavedWorkoutDuration';
-import type { SavedWorkoutIntensity } from './bindings/SavedWorkoutIntensity';
-import type { SavedWorkoutInterval } from './bindings/SavedWorkoutInterval';
-import type { SavedWorkoutTarget } from './bindings/SavedWorkoutTarget';
 import type { SavedWorkoutTemplate } from './bindings/SavedWorkoutTemplate';
 import type { SaveWorkoutTemplateInput } from './bindings/SaveWorkoutTemplateInput';
 import type { SetCalendarEntryInput } from './bindings/SetCalendarEntryInput';
@@ -17,23 +12,6 @@ import type { TrainingCalendar } from './bindings/TrainingCalendar';
 import type { WatchScheduleSupport } from './bindings/WatchScheduleSupport';
 import type { WriteOutcome } from './bindings/WriteOutcome';
 import { invokeTyped } from './invoke';
-
-export type {
-  CalendarActivityRow,
-  CalendarEntry,
-  CalendarYearDay,
-  SavedWorkoutBlock,
-  SavedWorkoutDuration,
-  SavedWorkoutIntensity,
-  SavedWorkoutInterval,
-  SavedWorkoutTarget,
-  SavedWorkoutTemplate,
-  SaveWorkoutTemplateInput,
-  SetCalendarEntryInput,
-  TrainingCalendar,
-  WatchScheduleSupport,
-  WriteOutcome,
-};
 
 /** One encoded `.FIT` file passed to `syncTrainingCalendarToWatch`. */
 export interface ScheduleSyncFileInput {

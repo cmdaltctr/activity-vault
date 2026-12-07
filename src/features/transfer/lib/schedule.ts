@@ -16,7 +16,7 @@ const MAX_UINT16 = 0xffff;
 const MAX_UINT32 = 0xffff_ffff;
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-export type ScheduleEntryType = 'workout' | 'course';
+type ScheduleEntryType = 'workout' | 'course';
 
 export interface ScheduleFitEntry {
   manufacturer: string | number;
@@ -28,7 +28,7 @@ export interface ScheduleFitEntry {
   scheduledTime: number;
 }
 
-export type DecodedScheduleResult =
+type DecodedScheduleResult =
   { ok: true; entries: ScheduleFitEntry[] } | { ok: false; reason: string };
 
 export interface SchedulableWorkoutTemplate extends WorkoutInput {
@@ -180,28 +180,33 @@ function normaliseCompleted(value: unknown): boolean | null {
   return null;
 }
 
-function parseScheduleEntry(raw: Record<string, unknown>): ScheduleFitEntry | null {
+function parseScheduleIdentity(
+  raw: Record<string, unknown>,
+): Pick<ScheduleFitEntry, 'manufacturer' | 'product' | 'serialNumber' | 'timeCreated'> | null {
   const manufacturer = raw.manufacturer;
-  const product = raw.product === undefined ? 0 : raw.product;
-  const serialNumber = raw.serialNumber === undefined ? 0 : raw.serialNumber;
+  const product = raw.product ?? 0;
+  const serialNumber = raw.serialNumber ?? 0;
   const timeCreated = raw.timeCreated;
-  const scheduledTime = raw.scheduledTime;
-  const completed = normaliseCompleted(raw.completed);
-  const type = normaliseScheduleType(raw.type);
-
   if (
     !isValidManufacturer(manufacturer) ||
     !isUint16(product) ||
     !isUint32(serialNumber) ||
-    !isUint32(timeCreated) ||
-    !isUint32(scheduledTime) ||
-    completed === null ||
-    type === null
+    !isUint32(timeCreated)
   ) {
     return null;
   }
+  return { manufacturer, product, serialNumber, timeCreated };
+}
 
-  return { manufacturer, product, serialNumber, timeCreated, completed, type, scheduledTime };
+function parseScheduleEntry(raw: Record<string, unknown>): ScheduleFitEntry | null {
+  const identity = parseScheduleIdentity(raw);
+  const scheduledTime = raw.scheduledTime;
+  const completed = normaliseCompleted(raw.completed);
+  const type = normaliseScheduleType(raw.type);
+  if (identity === null || !isUint32(scheduledTime) || completed === null || type === null) {
+    return null;
+  }
+  return { ...identity, completed, type, scheduledTime };
 }
 
 /**

@@ -1,0 +1,348 @@
+import { mockIPC } from '@tauri-apps/api/mocks';
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+
+import type { CalendarActivityRow } from '../../../ipc/bindings/CalendarActivityRow';
+import type { CalendarEntry } from '../../../ipc/bindings/CalendarEntry';
+import type { CalendarYearDay } from '../../../ipc/bindings/CalendarYearDay';
+import type { Profile } from '../../../ipc/bindings/Profile';
+import type { SavedWorkoutTemplate } from '../../../ipc/bindings/SavedWorkoutTemplate';
+import type { SetCalendarEntryInput } from '../../../ipc/bindings/SetCalendarEntryInput';
+import type { TrainingCalendar } from '../../../ipc/bindings/TrainingCalendar';
+import { throwValue } from '../../../ipc/test-helpers';
+import { render, settle } from '../../../test/render';
+import { CalendarPage } from './CalendarPage';
+
+const PROFILE: Profile = {
+  id: '11111111-1111-4111-8111-111111111111',
+  name: 'Runner',
+  colour: 'blue',
+  timeZone: 'Europe/London',
+  agentAccess: 'off',
+  watches: [{ unitId: 3_900_000_001, model: 'fenix 3 HR', autoBackup: false }],
+};
+
+const TEMPLATE: SavedWorkoutTemplate = {
+  id: 'tpl-1',
+  name: '5x1km',
+  sport: 'running',
+  blocks: [
+    {
+      kind: 'step',
+      label: 'Warmup',
+      intensity: 'warmup',
+      duration: { kind: 'time', seconds: 600 },
+      target: { kind: 'open' },
+    },
+  ],
+  serialNumber: 12345,
+  timeCreated: 1_165_000_000,
+  updatedAt: 1_796_000_000,
+};
+
+const DEC_ACTIVITIES: CalendarActivityRow[] = [
+  {
+    id: 42,
+    localDate: '2026-12-07',
+    startTimeUtc: Date.UTC(2026, 11, 7, 7, 30) / 1000,
+    utcOffsetS: 0,
+    sport: 'running',
+    subSport: null,
+    distance: 10_000,
+    movingTime: 3_000,
+    elapsedTime: 3_060,
+    calories: 620,
+  },
+  {
+    id: 43,
+    localDate: '2026-12-09',
+    startTimeUtc: Date.UTC(2026, 11, 9, 17, 15) / 1000,
+    utcOffsetS: 0,
+    sport: 'cycling',
+    subSport: null,
+    distance: 25_000,
+    movingTime: 3_600,
+    elapsedTime: 3_700,
+    calories: 780,
+  },
+];
+
+const YEAR_DAYS_2026: CalendarYearDay[] = [
+  { localDate: '2026-08-14', activityCount: 2, sports: ['running', 'cycling'] },
+  { localDate: '2026-12-07', activityCount: 1, sports: ['running'] },
+];
+
+let store: TrainingCalendar;
+let activitiesByRange: (startDate: string, endDate: string) => CalendarActivityRow[];
+let ipcCalls: Array<[string, unknown]>;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 7, 9, 0)); // Mon 7 Dec 2026
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.open = false;
+  };
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    media: query,
+    matches: false,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+
+  store = {
+    version: 1,
+    templates: [TEMPLATE],
+    entries: [{ id: 'ent-1', templateId: TEMPLATE.id, date: '2026-12-07' }],
+  };
+  activitiesByRange = (startDate, endDate) =>
+    DEC_ACTIVITIES.filter((row) => row.localDate >= startDate && row.localDate <= endDate);
+  ipcCalls = [];
+
+  mockIPC((cmd, args) => {
+    ipcCalls.push([cmd, args]);
+    if (cmd === 'get_training_calendar') {
+      return {
+        version: store.version,
+        templates: [...store.templates],
+        entries: [...store.entries],
+      };
+    }
+    if (cmd === 'list_calendar_activities') {
+      const { startDate, endDate } = args as { startDate: string; endDate: string };
+      return activitiesByRange(startDate, endDate);
+    }
+    if (cmd === 'get_calendar_year_days') {
+      return YEAR_DAYS_2026;
+    }
+    if (cmd === 'set_calendar_entry') {
+      const { input } = args as { input: SetCalendarEntryInput };
+      const id = input.id ?? `ent-${String(store.entries.length + 1)}`;
+      const entry: CalendarEntry = { id, templateId: input.templateId, date: input.date };
+      store = {
+        ...store,
+        entries: [...store.entries.filter((e) => e.id !== id), entry],
+      };
+      return entry;
+    }
+    if (cmd === 'delete_calendar_entry') {
+      const { entryId } = args as { entryId: string };
+      store = { ...store, entries: store.entries.filter((e) => e.id !== entryId) };
+      return null;
+    }
+    if (cmd === 'delete_workout_template') {
+      const { templateId } = args as { templateId: string };
+      store = {
+        ...store,
+        templates: store.templates.filter((t) => t.id !== templateId),
+        entries: store.entries.filter((e) => e.templateId !== templateId),
+      };
+      return null;
+    }
+    return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+function findControl(root: ParentNode, label: string): HTMLElement {
+  const found = [
+    ...root.querySelectorAll<HTMLElement>('button, [role="radio"], [role="button"]'),
+  ].find((el) => el.getAttribute('aria-label') === label || el.textContent.trim() === label);
+  if (found === undefined) throw new Error(`No control found for "${label}"`);
+  return found;
+}
+
+async function clickEl(el: HTMLElement): Promise<void> {
+  act(() => {
+    el.click();
+  });
+  await settle();
+}
+
+async function openCalendar(onOpenActivity = vi.fn(), onOpenWorkouts = vi.fn()) {
+  const rendered = await render(
+    <CalendarPage
+      profile={PROFILE}
+      mountedWatches={[]}
+      onOpenActivity={onOpenActivity}
+      onOpenWorkouts={onOpenWorkouts}
+    />,
+  );
+  await settle();
+  return { ...rendered, onOpenActivity, onOpenWorkouts };
+}
+
+describe('Month view grid, chips, totals, and filters', () => {
+  test('renders completed activity with sport accent and distinct scheduled workout on the same day, opening activity on click', async () => {
+    const { container, onOpenActivity } = await openCalendar();
+
+    expect(container.textContent).toContain('December 2026');
+    for (const day of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) {
+      expect(container.textContent).toContain(day);
+    }
+
+    const accent = container.querySelector('[data-sport-accent="running"]');
+    expect(accent?.getAttribute('data-colour-var')).toBe('--color-data-categorical-orange');
+    expect(container.textContent).toContain('10.0 km');
+    expect(container.textContent).toContain('0:50');
+    expect(container.textContent).toContain('620 kcal');
+
+    expect(container.querySelector('[data-scheduled-glyph="true"]')).not.toBeNull();
+    expect(container.textContent).toContain('5x1km');
+    expect(container.textContent).toContain('Scheduled');
+
+    const activityButton = container.querySelector<HTMLElement>(
+      '[aria-label^="Running on 2026-12-07"]',
+    );
+    expect(activityButton).not.toBeNull();
+    if (activityButton !== null) await clickEl(activityButton);
+    expect(onOpenActivity).toHaveBeenCalledWith(42);
+  });
+
+  test('toggles the Weekly Totals column on and off from the Month footer switch', async () => {
+    const { container } = await openCalendar();
+
+    expect(container.textContent).toContain('35.0 km');
+    const toggle = container.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    expect(toggle).not.toBeNull();
+    expect(toggle?.checked).toBe(true);
+
+    if (toggle !== null) await clickEl(toggle);
+    expect(toggle?.checked).toBe(false);
+    // Weekly Totals column heading disappears (only the Switch label remains).
+    const weeklyTotalsCount = (container.textContent.match(/Weekly Totals/g) ?? []).length;
+    expect(weeklyTotalsCount).toBe(1);
+
+    if (toggle !== null) await clickEl(toggle);
+    expect(toggle?.checked).toBe(true);
+    expect((container.textContent.match(/Weekly Totals/g) ?? []).length).toBeGreaterThan(1);
+  });
+
+  test('filters Month Totals by sport and updates Activities, Distance, Time, and Calories', async () => {
+    const { container } = await openCalendar();
+
+    expect(container.textContent).toContain('Month Totals');
+    expect(container.textContent).toContain('35.0 km');
+    expect(container.textContent).toContain('1,400 kcal');
+
+    const selectorTrigger = container.querySelector<HTMLButtonElement>('button[role="combobox"]');
+    expect(selectorTrigger).not.toBeNull();
+    if (selectorTrigger !== null) await clickEl(selectorTrigger);
+
+    const cyclingOption = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (opt) => opt.textContent.trim() === 'Cycling',
+    );
+    expect(cyclingOption).toBeDefined();
+    if (cyclingOption !== undefined) await clickEl(cyclingOption);
+
+    const monthTotalsCard = [...container.querySelectorAll<HTMLElement>('h2')]
+      .find((h) => h.textContent === 'Month Totals')
+      ?.closest('.astryx-card');
+    expect(monthTotalsCard).not.toBeNull();
+    const summaryText = monthTotalsCard?.textContent ?? '';
+    expect(summaryText).toContain('Activities1');
+    expect(summaryText).toContain('25.0 km');
+    expect(summaryText).toContain('1:00');
+    expect(summaryText).toContain('780 kcal');
+    expect(summaryText).not.toContain('35.0 km');
+  });
+});
+
+describe('Navigation and Week / Year views', () => {
+  test('navigates periods with previous/next arrows and returns with Today', async () => {
+    const { container } = await openCalendar();
+
+    await clickEl(findControl(container, 'Previous period'));
+    expect(container.textContent).toContain('November 2026');
+
+    await clickEl(findControl(container, 'Today'));
+    expect(container.textContent).toContain('December 2026');
+
+    await clickEl(findControl(container, 'Next period'));
+    expect(container.textContent).toContain('January 2027');
+  });
+
+  test('switches to Week view with 7 columns and weekly totals matching activities', async () => {
+    const { container } = await openCalendar();
+
+    await clickEl(findControl(container, 'Week'));
+    expect(container.textContent).toContain('7–13 Dec 2026');
+    expect(container.textContent).toContain('Weekly Totals');
+    expect(container.textContent).toContain('07:30');
+    expect(container.textContent).toContain('35.0 km');
+    expect(container.textContent).toContain('1,400 kcal');
+    expect(container.textContent).toContain('5x1km');
+  });
+
+  test('renders 12 mini-months in Year view with indicators and jumps to Month view on day or month click', async () => {
+    const { container } = await openCalendar();
+
+    await clickEl(findControl(container, 'Year'));
+    expect(container.textContent).toContain('2026');
+    for (const monthName of ['January', 'March', 'August', 'December']) {
+      expect(container.textContent).toContain(monthName);
+    }
+    expect(container.querySelector('[data-year-activity-bars="2"]')).not.toBeNull();
+    expect(container.querySelector('[data-year-scheduled="true"]')).not.toBeNull();
+
+    const aug14 = container.querySelector<HTMLElement>('[aria-label^="2026-08-14"]');
+    expect(aug14).not.toBeNull();
+    if (aug14 !== null) await clickEl(aug14);
+    expect(container.textContent).toContain('August 2026');
+
+    await clickEl(findControl(container, 'Year'));
+    await clickEl(findControl(container, 'March'));
+    expect(container.textContent).toContain('March 2026');
+  });
+});
+
+describe('Local scheduling, rescheduling, and deletion', () => {
+  test('schedules a workout onto a day, reschedules it, removes it, and deletes templates', async () => {
+    const { container, onOpenWorkouts } = await openCalendar();
+
+    // Schedule onto 2026-12-10 using the day cell quick action.
+    await clickEl(findControl(container, 'Schedule workout on 2026-12-10'));
+    const dialog = document.body.querySelector('dialog');
+    expect(dialog).not.toBeNull();
+    if (dialog !== null) {
+      await clickEl(findControl(dialog, 'Schedule'));
+    }
+    expect(ipcCalls).toContainEqual([
+      'set_calendar_entry',
+      { input: { templateId: 'tpl-1', date: '2026-12-10' } },
+    ]);
+    expect(container.textContent).toContain('2026-12-10');
+
+    // Reschedule existing entry via its Reschedule button.
+    await clickEl(findControl(container, 'Reschedule'));
+    const editDialog = document.body.querySelector('dialog');
+    expect(editDialog?.textContent).toContain('Reschedule workout');
+    if (editDialog !== null) {
+      await clickEl(findControl(editDialog, 'Save date'));
+    }
+    expect(
+      ipcCalls.some(
+        ([cmd, args]) =>
+          cmd === 'set_calendar_entry' &&
+          (args as { input: SetCalendarEntryInput }).input.id === 'ent-1',
+      ),
+    ).toBe(true);
+
+    // Remove scheduled entry.
+    await clickEl(findControl(container, 'Remove'));
+    expect(ipcCalls).toContainEqual(['delete_calendar_entry', { entryId: 'ent-1' }]);
+
+    // Build new workout shortcut + template delete.
+    await clickEl(findControl(container, 'Build new workout'));
+    expect(onOpenWorkouts).toHaveBeenCalledOnce();
+
+    await clickEl(findControl(container, 'Delete template 5x1km'));
+    expect(ipcCalls).toContainEqual(['delete_workout_template', { templateId: 'tpl-1' }]);
+  });
+});

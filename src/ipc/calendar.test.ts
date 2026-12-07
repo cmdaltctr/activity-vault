@@ -1,6 +1,8 @@
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { describe, expect, it } from 'vitest';
 
+import type { SaveWorkoutTemplateInput } from './bindings/SaveWorkoutTemplateInput';
+import type { SetCalendarEntryInput } from './bindings/SetCalendarEntryInput';
 import {
   deleteCalendarEntry,
   deleteWorkoutTemplate,
@@ -12,8 +14,6 @@ import {
   setCalendarEntry,
   syncTrainingCalendarToWatch,
   watchScheduleSupport,
-  type SaveWorkoutTemplateInput,
-  type SetCalendarEntryInput,
 } from './calendar';
 import { expectIpcError, expectSends, type WrapperCase } from './test-helpers';
 

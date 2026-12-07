@@ -39,6 +39,12 @@ export const ActivitiesIcon = makeStrokeIcon({
   paths: ['M3 10h3l2.2-5 3.6 10 2.2-5H17'],
 });
 
+export const CalendarIcon = makeStrokeIcon({
+  paths: [
+    'M4 6.5A1.5 1.5 0 0 1 5.5 5h9A1.5 1.5 0 0 1 16 6.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 4 15.5v-9ZM7 3.5V6M13 3.5V6M4 9h12',
+  ],
+});
+
 export const PulseIcon = makeStrokeIcon({
   viewBox: '0 0 24 24',
   paths: ['M3 12h4l2.5-6 5 12 2.5-6H21'],

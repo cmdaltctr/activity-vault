@@ -18,6 +18,7 @@ import { ProfileMenu } from '../features/profiles/components/ProfileMenu';
 import type { Profile } from '../ipc/bindings/Profile';
 import {
   ActivitiesIcon,
+  CalendarIcon,
   HeartRateIcon,
   RecordsIcon,
   StepsNavIcon,
@@ -41,7 +42,7 @@ interface AppHeaderProps extends AppHeaderSlots {
   onDeleted: (problem: string | null) => void;
 }
 
-// The activity page sits under Activities, so Activities stays selected there.
+// When viewing an activity, keep the originating destination selected in the sidebar.
 const NAV = [
   {
     label: 'Overview',
@@ -58,8 +59,14 @@ const NAV = [
   {
     label: 'Activities',
     view: { name: 'list' } as View,
-    selectedFor: ['list', 'activity'] as View['name'][],
+    selectedFor: ['list'] as View['name'][],
     icon: ActivitiesIcon,
+  },
+  {
+    label: 'Calendar',
+    view: { name: 'calendar' } as View,
+    selectedFor: ['calendar'] as View['name'][],
+    icon: CalendarIcon,
   },
   {
     label: 'Heart Rate',
@@ -86,6 +93,11 @@ const NAV = [
     icon: 'wrench' as const,
   },
 ];
+
+function effectiveViewName(view: View): View['name'] {
+  if (view.name === 'activity') return view.backTo ?? 'list';
+  return view.name;
+}
 
 export function AppHeader(props: AppHeaderProps) {
   const { profile, view } = props;
@@ -151,7 +163,7 @@ export function AppHeader(props: AppHeaderProps) {
             key={item.label}
             label={item.label}
             icon={item.icon}
-            isSelected={item.selectedFor.includes(view.name)}
+            isSelected={item.selectedFor.includes(effectiveViewName(view))}
             onClick={() => {
               props.onNavigate(item.view);
             }}
