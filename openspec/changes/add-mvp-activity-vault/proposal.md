@@ -23,6 +23,7 @@ Research is done and the stack is approved. A real-data test read all 72 files o
 - Read-only MCP server mode (`--mcp`), so an AI agent can explain a profile's data. It is off by default for each profile. GPS positions are shared only with explicit permission.
 
 **Out of scope for this change:**
+
 - Covered by the follow-up change `add-watch-backup-and-transfer`: full watch backup and restore, sending courses or workouts to the watch.
 - Deleting files from the watch.
 - MTP-only watches.
@@ -51,13 +52,13 @@ None. This is the first change in the project.
 
 - **New code:** a Cargo workspace (`crates/vault-core/` for core logic, `src-tauri/` for the Tauri shell and MCP mode) and `src/` in React and TypeScript.
 - **Front-end dependencies:**
-  - `@tauri-apps/api` and `@tauri-apps/cli` 2.x, `@tauri-apps/plugin-dialog`, `@tauri-apps/plugin-updater` and `@tauri-apps/plugin-process`
+  - `@tauri-apps/api` and `@tauri-apps/cli` 2.x (the dialog and updater plugins are Rust only: the UI calls app commands, never a plugin)
   - `react` 19, `@astryxdesign/core` and `@astryxdesign/theme-neutral` 0.7.19, `@stylexjs/stylex` 0.19
   - `@garmin/fitsdk` 21.x, `maplibre-gl` 6.x, `uplot` 1.6, `@tanstack/react-query`
 - **Rust dependencies:**
   - `rusqlite` 0.43 (features `bundled` and `hooks`), `sha2`, `zip`, `roxmltree`, `flate2`, `serde`, `thiserror`, `trash`, `uuid`, `ts-rs`
   - `rmcp` 3.x (official MCP Rust SDK, Apache-2.0) with `tokio`
-  - the Tauri plugins `dialog`, `updater` and `process`
+  - the Tauri plugins `dialog` and `updater` (the restart after an update uses Tauri core, ADR-010)
 - **Dev tools:** ESLint 10 with typescript-eslint, `eslint-plugin-react-hooks` and `eslint-plugin-react-refresh`; Prettier 3; lefthook 2; commitlint 21; fallow 3; Vitest, StrykerJS, `cargo-mutants`. Rust uses the built-in `rustfmt` and `clippy`.
 - **Data on disk:** `~/Library/Application Support/dev.activityvault.desktop/` holds `profiles.json` and one folder per profile.
 - **Network:** map tiles and styles from `tiles.openfreemap.org`, and the update feed and downloads from GitHub Releases. No other network calls.

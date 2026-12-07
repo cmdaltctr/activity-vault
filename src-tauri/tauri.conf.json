@@ -1,0 +1,51 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Activity Vault",
+  "version": "0.0.0",
+  "identifier": "dev.activityvault.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Activity Vault",
+        "width": 1200,
+        "height": 800,
+        "minWidth": 900,
+        "minHeight": 600
+      }
+    ],
+    "security": {
+      "csp": {
+        "default-src": "'self'",
+        "connect-src": "ipc: http://ipc.localhost https://tiles.openfreemap.org",
+        "img-src": "'self' blob: data: https://tiles.openfreemap.org",
+        "style-src": "'self' 'unsafe-inline'",
+        "worker-src": "blob:",
+        "child-src": "blob:"
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns"],
+    "macOS": {
+      "signingIdentity": "-"
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZGOTJDRUY3RjBEQUVEQTkKUldTcDdkcnc5ODZTL3h0YUNzS1BoWENpVS9TRmtxNmsyZ216RkJFWnlyY000bmdwS2U1S25IaWkK",
+      "endpoints": [
+        "https://github.com/cmdaltctr/activity-vault/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}

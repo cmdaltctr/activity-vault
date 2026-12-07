@@ -1,23 +1,29 @@
+<p align="center">
+  <img src="src-tauri/icons/128x128@2x.png" width="88" height="88" alt="Activity Vault icon" />
+</p>
+
 # Activity Vault
 
 A small macOS app that keeps every activity from your Garmin watch safe on your own Mac, and shows it clearly.
 
 Garmin watches have little storage and overwrite old activities when they are full. Activity Vault copies each activity off the watch, keeps the original file forever, and shows your routes, heart rate, elevation and monthly totals. Nothing goes to the cloud.
 
-> Status: in development. The first version is planned in `openspec/changes/add-mvp-activity-vault/`.
+> Status: active development on Apple Silicon macOS. Completed specs live in `openspec/specs/` and `openspec/changes/archive/`.
 
-## Features (first version)
+## Features
 
 - **Profiles**: one per person, each with its own separate data. A profile can hold several watches.
-- **Import**: plug in the watch and the app finds new activities. You can also import a folder or a Garmin Connect export `.zip`. Duplicates are skipped.
-- **Safe archive**: original `.FIT` files are kept unchanged and checked with SHA-256. The database can always be rebuilt from them.
-- **Activity page**: route on a map, heart-rate, elevation and speed charts with a linked cursor, and laps.
-- **Totals**: distance, time and count per sport for each month and year.
-- **Light and dark mode**, following macOS.
-- **Auto-update**: the app offers new versions on launch.
-- **AI agent access (optional)**: a read-only MCP server, so an agent such as Claude can answer questions about your data. Off by default for each profile.
-
-Planned next: full watch backup and restore, and sending courses and workouts to the watch.
+- **Import**: plug in the watch and the app finds new activity (`GARMIN/ACTIVITY`) and 24/7 monitoring (`GARMIN/MONITOR`) `.FIT` files. You can also import a folder or a Garmin Connect export `.zip`. Duplicates are skipped.
+- **Safe archive**: original `.FIT` files are kept unchanged and checked with SHA-256. The SQLite database can always be rebuilt from them.
+- **Overview & Personal Records**: monthly, yearly and all-time totals per sport, plus a read-only Personal Records view with wrapping tabs that automatically includes every recorded sport (`Steps`, `Running`, `Cycling`, `Pool Swimming`, `Strength`, `Yoga`, plus Hiking, Walking, Alpine skiing, Cardio training and any other imported sport) across `12 Weeks`, `6 Months`, `1 Year` and `All Time`.
+- **Training Calendar**: `Week`, `Month` (with toggleable Weekly Totals column and sport-filtered Month Totals bar) and `Year` (12 mini-months with day activity bars) views showing completed activities alongside saved workout templates. Create new workouts inline from the schedule modal or from the Workouts page, and sync schedules safely to a watch via `FIT_TYPE_7` in `GARMIN/NEWFILES`.
+- **Activity page**: sticky route map (stacked or side-by-side with charts), linked heart-rate, elevation and speed/pace charts, plus tabbed **Stats**, **Laps** (sortable with summary row) and **Time in Zones** (5-zone heart-rate breakdown).
+- **Heart Rate & Steps**: dedicated 24/7 monitoring pages (`1 Day`, `7 Days`, `4 Weeks`, `1 Year`, `All`, plus `Year` and custom `Dates` pickers) merging monitoring files and recorded activities per day so watch and Garmin Connect imports combine seamlessly without hiding recent or historical data.
+- **Offline maps**: optional bounded regional PMTiles map packs (OpenFreeMap) so route maps render with Wi-Fi turned off.
+- **Watch backups, transfers, safe eject & iCloud sync**: verified full watch snapshots (`SHA256SUMS`) with download, verify, restore and delete-to-Bin actions, safe course/workout/calendar transfer into `GARMIN/NEWFILES`, one-click safe watch eject and dark/light theme switching in the sidebar footer, and automatic-by-default iCloud Drive backup sync (with per-Mac toggles to disable auto-sync or disable iCloud sync completely).
+- **Tabbed Settings & Diagnostic Logs**: organised into wrapping tabs including **Garmin Connect** export import (with progress bar), a live filterable **Logs** viewer (`All`, `Warning`, `Error`, pause, copy, clear) and a collapsible sidebar.
+- **Auto-update**: the app checks GitHub Releases on launch and offers **Update and restart**.
+- **AI agent access (optional)**: a read-only stdio MCP server (`--mcp`) with per-profile privacy levels (`off`, `stats`, `stats_routes`) plus `get_app_logs` for privacy-safe troubleshooting.
 
 ## Requirements
 
@@ -26,7 +32,7 @@ Planned next: full watch backup and restore, and sending courses and workouts to
 
 ## Install
 
-1. Download the latest `.dmg` from [Releases](../../releases).
+1. Download the latest `.dmg` from [Releases](https://github.com/cmdaltctr/activity-vault/releases).
 2. Open it and drag **Activity Vault** to **Applications**.
 3. Open the app. macOS blocks it the first time, because the app is not signed with a paid Apple Developer ID.
 4. Go to **System Settings > Privacy & Security** and click **Open Anyway**. You do this once.

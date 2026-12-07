@@ -53,19 +53,19 @@ Rust  choose + scan source -> candidate .fit paths (zip: safe extract to a temp 
 Rust  read + SHA-256       -> skip if hash is already in `files` (any status) ("duplicate file")
 UI    decode bytes          -> src/shared/lib/fit; not an activity -> record hash as not_activity
 UI    normalise             -> ParsedActivity (SI units, degrees, Unix seconds, offset)
-Rust  save_activity         -> (serial, time_created) exists -> record hash as duplicate_activity
-                            -> re-read source, check hash matches
+Rust  save_activity         -> check the source bytes still hash to the scanned hash (else refuse)
+                            -> (serial, time_created) exists -> record hash as duplicate_activity
                             -> write archive/<sha[0..2]>/<sha>.fit.tmp, fsync, re-hash, rename
                             -> one transaction: activity, laps, streams, files row (imported)
 ```
 
 - Parsing runs in the UI because Garmin's official SDK is JavaScript (ADR-003). Only parsed, normalised data goes back to Rust, never the bytes. The decoder and normaliser live in `src/shared/lib/fit/`, so import and rebuild (D13) share them.
-- **Archive before insert.** The archive copy is written and verified before any parsed data is stored, as the spec requires. If the insert fails after the copy, the archived file stays. It is valid, and a re-import or rebuild picks it up. The archive path depends only on the hash, so a repeat copy is harmless and needs nothing from the parsed data.
+- **Archive before insert.** The archive copy is written and verified before any parsed data is stored, as the spec requires. If the insert fails after the copy, the archived file stays. It is valid, and a re-import or rebuild picks it up. The archive path depends only on the hash, so a repeat copy is harmless and needs nothing from the parsed data. The hash check comes before the duplicate-activity check, so a file that changed after the scan is never recorded under a hash it does not match. If a file already at the archive path fails its own hash (disk damage), it is replaced with the verified copy. A copy that matches its hash is never rewritten.
 - **Seen files.** Files skipped as `not_activity`, `duplicate_activity` or `damaged` are recorded in `files` with that status and no archive copy. Without this, the watch check would count them as new forever and never say "Up to date". Only `imported` files are archived.
 - **Zip safety:**
   - Zips, including nested zips, are extracted to `~/Library/Caches/dev.activityvault.desktop/import-<uuid>/` and then treated as a folder.
   - Every entry goes through `ZipFile::enclosed_name()`. Entries that point outside the folder are skipped.
-  - Limits: nesting depth 3, 50,000 entries, 4 GB uncompressed in total. Past a limit, the import stops with a clear error.
+  - Limits: nesting depth 3 (the chosen zip is level 1, so a zip inside a zip inside it is level 3), 50,000 entries, 4 GB uncompressed in total. Past a limit, the import stops with a clear error.
   - The temp folder is deleted at the end. Leftover `import-*` folders are deleted at launch.
 - Files on the watch are only opened for reading.
 
@@ -116,7 +116,7 @@ Rust  save_activity         -> (serial, time_created) exists -> record hash as d
 
 ### D6. Profiles
 
-- `profiles.json` lists `{id, name, colour, time_zone, agent_access, watches: [{unit_id, model}]}`. `time_zone` defaults to the Mac's zone when the profile is created.
+- `profiles.json` lists `{id, name, colour, timeZone, agentAccess, watches: [{unitId, model}]}` (camelCase, like the IPC types). `timeZone` defaults to the Mac's zone when the profile is created.
 - The watch-to-profile link lives in `profiles.json`, so the picker can suggest a profile without opening a database.
 - Names are trimmed. They must be unique ignoring case, for both create and rename.
 - **Delete:** close the profile's connection first if it is open, then move the profile folder to the Bin with the `trash` crate.
@@ -138,7 +138,7 @@ Rust  save_activity         -> (serial, time_created) exists -> record hash as d
 - The route is a GeoJSON LineString with start, finish and cursor markers. It is drawn with a casing (a darker outline) so it stays visible on both styles. The cursor marker hides where a sample has no position.
 - If the style fails to load, switch to a blank style that has only a background layer, so the route still draws.
 - Keep the OSM attribution.
-- **CSP:** `connect-src` and `img-src` allow `https://tiles.openfreemap.org`. `worker-src` and `child-src` allow `blob:`. `img-src` also allows `blob:` and `data:`. Record the tested CSP in `docs/api/integrations.md`. ADR-005.
+- **CSP:** `connect-src` allows Tauri IPC (`ipc:` and `http://ipc.localhost`). `connect-src` and `img-src` allow `https://tiles.openfreemap.org`. `worker-src` and `child-src` allow `blob:`. `img-src` also allows `blob:` and `data:`. Record the tested CSP in `docs/api/integrations.md`. ADR-005.
 
 ### D9. Charts
 
@@ -182,13 +182,15 @@ Rust  save_activity         -> (serial, time_created) exists -> record hash as d
 - **Connections.** The MCP process opens a new connection for each tool call:
   - `SQLITE_OPEN_READ_WRITE` without `SQLITE_OPEN_CREATE`. A plain read-only open fails on a WAL database when the `-shm` file does not exist, for example after the app closed cleanly (sqlite.org/wal.html).
   - Then `PRAGMA query_only = ON` and `PRAGMA busy_timeout = 5000`.
+  - Then a `PRAGMA user_version` check, before the authorizer goes in (the authorizer denies `PRAGMA`).
   - WAL mode lets it read while the app imports.
-- **Access level.** It lives in `profiles.json` (`agent_access: off | stats | stats_routes`). It is read on every tool call, so a change in the app applies at once.
+- **Access level.** It lives in `profiles.json` (`agentAccess: off | stats | stats_routes`). It is read on every tool call, so a change in the app applies at once.
 - **Authorizer.** Every MCP connection installs an allowlist authorizer (rusqlite feature `hooks`):
-  - It allows `SELECT`, reads of `activities`, `laps`, `devices` and `files`, and plain SQL functions.
-  - It allows reads of `streams` only at `stats_routes`.
+  - It allows `SELECT`, reads of `activities`, `laps` and `devices`, and plain SQL functions. `files` is not allowed: source file names from a Garmin Connect export can hold account names, and agents gain nothing from them (AGENTS.md section 7).
+  - For the SQL tool, it allows reads of `streams` only at `stats_routes`: the stored blob holds positions, and arbitrary SQL could return it.
+  - The series and activity tools may read `streams` at `stats`. They run fixed queries, and Rust drops the positions and route bounds before it replies (spec "Stats only").
   - It denies everything else, including `ATTACH`, `PRAGMA` and writes.
-  - A denied read of `streams` returns "Positions are not shared for this profile."
+  - A denied read of `streams` in the SQL tool returns "Positions are not shared for this profile."
 - **The SQL tool:**
   - It prepares exactly one statement.
   - A progress handler stops it after 2 seconds.
@@ -220,7 +222,7 @@ release.yml  (workflow_dispatch until task 11.2, then push to main)
 - **No commits from CI.** semantic-release only pushes a tag, so branch protection on `main` is not in the way. The version in the repo files stays `0.0.0`, and the released version lives in tags and releases.
 - **One release creator.** Only tauri-action creates the release. It creates it with all assets in one job, so `latest.json` never points at a release with missing files.
 - **Release gate.** `release.yml` is manual until the MVP works end to end. Merging an unfinished bootstrap PR then publishes nothing.
-- **Updater.** The app uses `tauri-plugin-updater` and `tauri-plugin-process`.
+- **Updater.** The app uses `tauri-plugin-updater` through Rust commands and restarts with Tauri core `request_restart` (ADR-010).
   - Endpoint: `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`, set when the repo exists (task 3.1).
   - The public key is in `tauri.conf.json`.
 - **Signing.** There are two kinds; never mix them up:
@@ -230,7 +232,7 @@ release.yml  (workflow_dispatch until task 11.2, then push to main)
   - When the user chooses "Update and restart", a Rust guard is set. From then on, new imports, rebuilds and (in change 2) watch writes are refused with "An update is being installed".
   - Running work finishes first. Then the update installs and the app restarts.
 - **Update failures:**
-  - A failed download or signature check shows "Update failed" with a retry and leaves the installed app unchanged.
+  - A failed download shows "Update failed" with a retry. A failed signature check shows "Update could not be verified" and installs nothing. Both leave the installed app unchanged.
   - If the app runs from the disk image or a read-only location (App Translocation), the notice asks the user to move it to Applications first.
 - Updates are ad-hoc signed, like the first install. The updater does not set the quarantine flag, so no new "Open Anyway" step should be needed. This is UNVERIFIED: test it with the second release, task 12.5. macOS may ask again for removable-volume access after an update (D5).
 - **Manual release.** When Actions cannot run, `scripts/release-local.sh <version>` builds on this Mac and uploads with `gh release create`. A project skill, `.agents/skills/release/SKILL.md`, documents both paths and the known failure symptoms.

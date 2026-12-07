@@ -1,0 +1,46 @@
+# Technical Decision Records (TDRs)
+
+TDRs record findings: workarounds, bugs, watch or FIT quirks, and build or signing problems.
+They answer "why is X broken, and how do we handle it?".
+For decisions about direction (stack, storage, data model, privacy, distribution), see the [ADR index](../adr/README.md).
+
+## TDR or ADR?
+
+| TDR                                             | ADR                                   |
+| ----------------------------------------------- | ------------------------------------- |
+| How to make one tool or device behave correctly | Which stack or structure to use       |
+| Watch, FIT, macOS or WebKit quirks              | Framework and language choices        |
+| Debugging findings with a root cause            | Data model, storage and privacy rules |
+| Build, signing and release problems             | Distribution and update model         |
+
+## Index
+
+| ID                                                                | Title                                                                               | Status   | Date       |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------- | -------- | ---------- |
+| [001](./001-fat-chflags-warning-on-copy.md)                       | `cp -p` from the FAT watch volume prints harmless `chflags` warnings                | Accepted | 2026-12-05 |
+| [002](./002-astryx-needs-inline-style-csp.md)                     | Astryx needs `style-src 'unsafe-inline'` in the CSP                                 | Accepted | 2026-12-05 |
+| [003](./003-typescript-6-and-tauri-mocks-in-tests.md)             | TypeScript held at 6.0, and tests may import Tauri mocks                            | Accepted | 2026-12-05 |
+| [004](./004-local-build-needs-updater-key.md)                     | A local `tauri build` needs the updater key                                         | Accepted | 2026-12-05 |
+| [005](./005-fitsdk-encoder-and-decoder-quirks.md)                 | `@garmin/fitsdk` encoder and decoder quirks                                         | Accepted | 2026-12-05 |
+| [006](./006-query-only-does-not-stop-vacuum-into.md)              | `query_only` does not stop `VACUUM INTO`                                            | Accepted | 2026-12-06 |
+| [007](./007-fenix-3-hr-newfiles-and-backup-verification.md)       | Fenix 3 HR backup timing and `NEWFILES` transfer rules                              | Accepted | 2026-12-06 |
+| [008](./008-watch-poll-connecting-and-tcc-restart.md)             | Watch poll Connecting state and macOS TCC restart fallback                          | Accepted | 2026-12-06 |
+| [009](./009-fenix-5s-verification.md)                             | Fenix 5S hardware import, snapshot, restore and transfer verification               | Accepted | 2026-12-06 |
+| [010](./010-steps-chart-y-axis-and-sidenav-collapse-placement.md) | Steps chart Y-axis ceiling, top SideNav collapse button and TanStack Query settling | Accepted | 2026-12-07 |
+| [011](./011-fenix-training-calendar-fit-type-7.md)                | Training Calendar (`FIT_TYPE_7`), Fenix 3 HR verification, and UI quirks            | Accepted | 2026-12-07 |
+
+## How to add a TDR
+
+1. Copy [`TEMPLATE.md`](./TEMPLATE.md) to `NNN-short-title.md`. Use the next free three-digit number. Check other branches for the same number.
+2. Fill in every section. Use only synthetic values: no serials, names, positions or home paths.
+3. Add one row to the index above. Do not rewrite other rows.
+4. Write the TDR in the same PR as the code (`AGENTS.md` section 9).
+
+## Status values
+
+- **Proposed:** written, not yet agreed.
+- **Accepted:** agreed and in force.
+- **Superseded:** replaced by a later TDR. Link it.
+- **Deprecated:** no longer relevant.
+
+Never rewrite an accepted TDR. Write a new one that supersedes it.

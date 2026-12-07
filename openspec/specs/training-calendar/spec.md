@@ -1,0 +1,152 @@
+# training-calendar Specification
+
+## Purpose
+
+Lets the owner browse completed profile activities alongside scheduled workouts in Garmin Connect-style Week, Month, and Year calendar views, save reusable structured workouts per profile, schedule them onto calendar dates, and sync `FIT_TYPE_7` schedules plus paired workouts safely to a Garmin watch offline.
+
+## Requirements
+
+### Requirement: Calendar sidebar destination
+
+The app SHALL provide `Calendar` as a primary destination in the left sidebar (`SideNav`). Every calendar view SHALL show completed activities from the open profile's SQLite database grouped by local date (`start_time_utc + utc_offset_s`) alongside scheduled workouts from `training-calendar.json`.
+
+#### Scenario: Database rebuild keeps scheduled workouts and reloads completed activities
+
+- **WHEN** the owner rebuilds the open profile's SQLite database from `archive/`
+- **THEN** completed activities reload from the rebuilt `activities.db` and scheduled workouts from `training-calendar.json` remain unchanged
+
+### Requirement: Completed activity chips and distinct scheduled workouts
+
+Each completed activity chip SHALL show a sport-coloured left accent indicator from `src/shared/lib/sports.ts`, the sport name, and key metrics (distance for distance sports, duration, and calories where recorded), and clicking it SHALL open `ActivityPage`. Scheduled workouts SHALL be visually distinct from completed activities (for example with a dashed outline or badge) and SHALL support local creation, rescheduling, and deletion.
+
+#### Scenario: Completed activity and scheduled workout appear on the same day
+
+- **WHEN** a calendar date has both a completed activity in `activities.db` and a scheduled workout in `training-calendar.json`
+- **THEN** both items appear on that day with distinct visual styles, the completed activity shows its sport-coloured left accent and key metrics, and clicking the completed activity opens `ActivityPage`
+
+### Requirement: Calendar view switcher and period navigation
+
+The Calendar header SHALL provide a `Today` button, `<` and `>` period navigation arrows, the active period label (week range, month and year, or year), and a `Week | Month | Year` segmented control.
+
+#### Scenario: Navigate periods and jump back to today
+
+- **WHEN** the owner moves to another period with `<` or `>`, switches between `Week`, `Month`, and `Year`, and clicks `Today`
+- **THEN** the period label updates to match each active view and `Today` returns to the period containing the current local date
+
+### Requirement: Month calendar grid and weekly totals column
+
+Month view SHALL render a Monday to Sunday calendar grid with one cell per day and muted styling for leading and trailing adjacent-month days. Month view SHALL include a toggleable rightmost `Weekly Totals` column showing per-week `Distance`, `Time`, and `Calories` for each displayed row, controlled by a `Weekly Totals` toggle in the footer.
+
+#### Scenario: Toggle weekly totals column
+
+- **WHEN** the owner clicks the `Weekly Totals` toggle in the Month view footer
+- **THEN** the rightmost `Weekly Totals` column hides or appears with each row's `Distance`, `Time`, and `Calories`
+
+### Requirement: Month totals summary bar with sport filter
+
+Month view SHALL include a bottom `Month Totals` summary bar with a sport filter dropdown (`All Activities` plus individual sports present) displaying filtered `Activities` count, `Distance`, `Time`, and `Calories`.
+
+#### Scenario: Filter month totals by sport
+
+- **WHEN** the owner selects a single sport in the `Month Totals` sport filter dropdown
+- **THEN** the `Month Totals` bar updates `Activities`, `Distance`, `Time`, and `Calories` to include only completed activities of that sport in the displayed month
+
+### Requirement: Week calendar view
+
+Week view SHALL render a 7-day Monday to Sunday column layout showing full daily completed activity cards and scheduled workout entries for each day, together with a weekly totals summary (`Activities`, `Distance`, `Time`, and `Calories`).
+
+#### Scenario: Inspect a week of completed activities and scheduled workouts
+
+- **WHEN** the owner selects `Week` view
+- **THEN** seven Monday to Sunday columns display that week's completed activity cards and scheduled workouts, and the weekly totals summary equals the sum of that week's completed activities
+
+### Requirement: Year calendar view with day indicators and jump navigation
+
+Year view SHALL render 12 mini-month calendars (January to December, Monday to Sunday columns) arranged in a 4-column by 3-row grid. Each day with one or more recorded activities SHALL display a coloured horizontal indicator bar under the day number using the shared sport colour palette, and days with scheduled workouts SHALL display a distinct scheduled indicator. Clicking a month heading or a day in Year view SHALL jump directly to that month and day in Month view.
+
+#### Scenario: Jump from Year view to Month view
+
+- **WHEN** the owner clicks a month heading or a highlighted day in Year view
+- **THEN** the calendar switches to Month view showing that month and day
+
+### Requirement: Local-date privacy-safe calendar queries
+
+`vault-core` SHALL provide `list_calendar_activities(conn, start_date, end_date)` and `get_calendar_year_days(conn, year)` over `activities.db` grouped by local date (`start_time_utc + utc_offset_s`) independently of the Mac's time zone (`TZ`), returning activity summaries with no GPS coordinates or `streams` data.
+
+#### Scenario: Calendar queries match across time zones without GPS data
+
+- **WHEN** `list_calendar_activities` and `get_calendar_year_days` run against the same profile database under two different `TZ` values
+- **THEN** both runs return identical local dates, activity counts, sport keys, and metric totals, and include no latitude, longitude, or route bounds
+
+### Requirement: Save and reuse workouts per profile
+
+The owner SHALL be able to save, edit, list and delete reusable workouts inside the open profile. Saved workouts and calendar entries SHALL stay isolated per profile and SHALL survive rebuilding the profile SQLite database from `archive/`.
+
+#### Scenario: Saved workout survives rebuild and stays isolated
+
+- **WHEN** the owner saves a workout in Profile A and rebuilds Profile A's database from the archive
+- **THEN** the saved workout remains available in Profile A and does not appear in Profile B
+
+### Requirement: Schedule workouts on calendar dates
+
+The owner SHALL be able to assign any saved workout to one or more calendar dates (`YYYY-MM-DD`), move an entry to another date, or remove a scheduled entry locally. Scheduled entries SHALL appear across the calendar views and in an upcoming scheduled list.
+
+#### Scenario: Pin workout to multiple dates
+
+- **WHEN** the owner schedules a saved workout on two dates and moves one of them to the next day
+- **THEN** the calendar views and upcoming list show the workout on the updated dates only
+
+### Requirement: Encode valid schedule and workout FIT files
+
+Each scheduled entry SHALL encode a `MesgNum.SCHEDULE` record with `type: 'workout'`, `completed: false`, `scheduledTime` set to FIT-epoch local midnight regardless of the Mac's time zone, and `(manufacturer, product, serialNumber, timeCreated)` matching its paired workout `file_id`.
+
+#### Scenario: Schedule round-trip and time zone stability
+
+- **WHEN** generated schedule and workout FIT files are decoded under two different Mac `TZ` values
+- **THEN** decoding succeeds without errors, each schedule entry points to its workout identity, and the local calendar date matches in both zones
+
+### Requirement: Preserve existing watch schedule entries on sync
+
+Before syncing a new schedule file, the app SHALL read any existing `GARMIN/SCHEDULE/SCHEDULE.FIT` from the mounted watch read-only and keep non-conflicting external entries alongside the profile's upcoming workouts.
+
+#### Scenario: Watch already holds external schedule entries
+
+- **WHEN** the mounted watch has an existing readable `SCHEDULE.FIT` with an unrelated entry and the owner syncs the profile calendar
+- **THEN** the generated schedule batch retains the external entry alongside the profile entries
+
+#### Scenario: Watch has no schedule file or an empty file
+
+- **WHEN** `GARMIN/SCHEDULE/SCHEDULE.FIT` is missing or holds zero schedule messages
+- **THEN** calendar sync proceeds using the profile's scheduled workouts only
+
+### Requirement: Check watch support before syncing
+
+Before enabling calendar sync, the app SHALL inspect the mounted watch's `GarminDevice.xml` and allow syncing only when `FIT_TYPE_7` is declared with `InputToUnit` targeting `GARMIN/NEWFILES`. Unsupported watches or unmounted watches SHALL be refused cleanly with a clear reason.
+
+#### Scenario: Unsupported watch or no watch plugged in
+
+- **WHEN** no owned watch is mounted or the mounted watch's `GarminDevice.xml` does not declare `FIT_TYPE_7` input support
+- **THEN** calendar sync is disabled or refused with a clear plain-English message and writes nothing
+
+### Requirement: Sync calendar safely through NEWFILES
+
+Calendar sync SHALL copy the combined `schedules` `.FIT` file and needed workout `.FIT` files through `write_to_newfiles` in one batch using flat `GARMIN/NEWFILES`, unique 8-character `.FIT` names, `create_new`, `sync_all`, a 2 MB free-space buffer, and the update guard. Sync SHALL show eject instructions afterwards.
+
+#### Scenario: Successful calendar sync batch
+
+- **WHEN** the owner confirms calendar sync with enough free watch space and no queued app update
+- **THEN** the schedule and workout files are created in flat `GARMIN/NEWFILES` without overwriting or deleting existing files, and eject instructions appear
+
+#### Scenario: Update queued or low watch space
+
+- **WHEN** an app update is waiting to restart or free space falls below the batch size plus 2 MB
+- **THEN** calendar sync refuses before writing any byte and shows the reason
+
+### Requirement: Quick schedule from workout builder
+
+The Workouts builder SHALL allow saving a workout template and optionally scheduling it onto a chosen date before syncing, while keeping the one-off "Send to watch" workout action unchanged.
+
+#### Scenario: Save and schedule from builder
+
+- **WHEN** the owner builds a workout, picks a calendar date, and chooses "Save and schedule"
+- **THEN** the template is saved in the profile, pinned on that date in Calendar, and ready for watch sync

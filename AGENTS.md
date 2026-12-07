@@ -7,13 +7,13 @@ macOS only (Apple Silicon). Ships as an ad-hoc-signed `.app` for two Macs. No ac
 
 ## 1. Read first
 
-| File | What it holds |
-|---|---|
-| `docs/research.md` | Research, verified versions, real-watch test results |
-| `openspec/changes/*/` | Active plans: proposal, specs, design, tasks |
-| `docs/adr/`, `docs/tdr/` | Decision records (section 9) |
-| `docs/api/` | Every IPC command, MCP tool and external integration (section 6) |
-| `README.md`, `LICENSE` | Public overview and install steps; MIT |
+| File                     | What it holds                                                    |
+| ------------------------ | ---------------------------------------------------------------- |
+| `docs/research.md`       | Research, verified versions, real-watch test results             |
+| `openspec/changes/*/`    | Active plans: proposal, specs, design, tasks                     |
+| `docs/adr/`, `docs/tdr/` | Decision records (section 9)                                     |
+| `docs/api/`              | Every IPC command, MCP tool and external integration (section 6) |
+| `README.md`, `LICENSE`   | Public overview and install steps; MIT                           |
 
 Status (2026-12-05): planning done. Changes `add-mvp-activity-vault` (build first) and `add-watch-backup-and-transfer` (after).
 
@@ -21,8 +21,8 @@ Status (2026-12-05): planning done. Changes `add-mvp-activity-vault` (build firs
 
 1. **Original files are the source of truth.** Archive and verify the original `.FIT` before storing any parsed data. Never change it. Every database can be rebuilt from the archive.
 2. **Idempotent import.** The same file or activity imported twice adds nothing.
-3. **Local first.** Network calls: map tiles (OpenFreeMap) and update checks (GitHub Releases). Data leaves the Mac only through MCP agent access, opt-in per profile (section 7).
-4. **Watch is read-only by default.** The app writes to a watch only through an explicit user action, and only into `GARMIN/NEWFILES` (change 2).
+3. **Local first.** Network calls: map tiles (OpenFreeMap), opt-in offline map place searches (Photon) and region pack downloads (OpenFreeMap weekly PMTiles, ADR-013), and update checks (GitHub Releases). Data leaves the Mac only through opt-in MCP agent access per profile (section 7) or automatic-by-default iCloud Drive backup sync of profiles, archives and watch snapshots, with per-Mac toggles to disable auto-sync or disable iCloud sync completely (ADR-016).
+4. **Watch is read-only by default.** The app writes to a watch only through explicit user actions, and only via `vault-core`'s single `write_to_newfiles` function into flat `GARMIN/NEWFILES` (ADR-011).
 5. **Free.** No paid key, API or account.
 6. **Simple.** Boring tools, few dependencies, small files.
 7. **No shortcuts, no over-engineering.** Implement each task fully and correctly: no stubs, skipped checks or "fix later" hacks. Do not over-engineer a simple task: build only what the task needs.
@@ -30,7 +30,7 @@ Status (2026-12-05): planning done. Changes `add-mvp-activity-vault` (build firs
 ## 3. Stack (approved, versions verified 2026-12-05)
 
 - **Front end:** React 19, TypeScript, Vite, Astryx 0.7.19 (with `@stylexjs/stylex`), `@garmin/fitsdk` 21.223, MapLibre GL 6.21 with OpenFreeMap, uPlot 1.6.32, TanStack Query, Vitest.
-- **Rust:** Tauri 2.13 with the plugins `dialog`, `updater` and `process`; `rusqlite` 0.43 (features `bundled` and `hooks`); `rmcp` 3.12 with `tokio`; `thiserror`; `ts-rs`; `cargo test`.
+- **Rust:** Tauri 2.13 with the plugins `dialog` and `updater` (restart through core `request_restart`, ADR-010); `rusqlite` 0.43 (features `bundled` and `hooks`); `rmcp` 3.12 with `tokio`; `thiserror`; `ts-rs`; `cargo test`.
 - **Lint, format and hooks:**
   - TypeScript: ESLint 10 (flat config) with typescript-eslint 8 strict type-checked, `eslint-plugin-react-hooks` 7 and `eslint-plugin-react-refresh`.
   - Formatting: Prettier 3.10 for TS, CSS, JSON, Markdown and YAML. Rust: `rustfmt` and `clippy`.
@@ -79,7 +79,7 @@ src-tauri/
 src/
   main.tsx  app/              # App, providers, view state, navigation
   ipc/                        # the ONLY place that imports @tauri-apps/*; bindings/ is generated
-  features/<feature>/         # profiles, import, activities, activity, totals, settings, updates
+  features/<feature>/         # profiles, import, activities, activity, totals, settings, updates, watch, transfer
     components/  hooks/  lib/   # tests sit next to the file: *.test.ts(x)
   shared/{ui,lib}/            # lib/fit (decode + normalise), units, dates, sports, tokens
   test/setup.ts               # mockIPC
@@ -101,18 +101,20 @@ docs/{research.md,api/,adr/,tdr/}
 ## 5. Dos and don'ts
 
 **Do**
+
 - Archive and verify the original file before storing parsed data. One transaction per file.
 - Open MCP connections as section 4 says: `query_only`, allowlist authorizer, and a new connection for each call.
 - Keep capabilities and the CSP minimal: OpenFreeMap tiles and styles, `blob:` workers and images, and IPC. Record the tested CSP in `docs/api/integrations.md`.
 - Use typed wrappers in `src/ipc/`.
-- Write atomically: `.tmp`, fsync, rename. A watch write is the one exception (change 2).
+- Write atomically: `.tmp`, fsync, rename. Watch writes to `GARMIN/NEWFILES` are the one exception: `write_to_newfiles` creates new files with `create_new(true)` + `sync_all()` without `.tmp` renames on FAT and checks batch size + 2 MB free space first (ADR-011).
 - Use only synthetic fixtures in tests and docs.
 
 **Don't**
+
 - `unwrap`/`expect` outside tests (clippy denies it).
 - Log GPS positions, file paths, names or serial numbers.
 - Telemetry, crash reporting, remote scripts or fonts.
-- Import `@tauri-apps/*` outside `src/ipc/` (ESLint `no-restricted-imports`).
+- Import `@tauri-apps/*` outside `src/ipc/` (ESLint `no-restricted-imports`). Tests may import `@tauri-apps/api/mocks` only (TDR-003).
 - Hold a lock across `.await`.
 - Send bulk data through events. Use `ipc::Response` or a Channel.
 - Write to stdout in `--mcp` mode (it carries the protocol). Log to stderr.
@@ -124,10 +126,10 @@ docs/{research.md,api/,adr/,tdr/}
 
 Every boundary is listed in one place. Change the doc in the same PR as the code.
 
-| Doc | Lists |
-|---|---|
-| `docs/api/ipc.md` | Each Tauri command: name, input, output, errors, which feature calls it |
-| `docs/api/mcp.md` | Each MCP tool: name, input, output, access level needed |
+| Doc                        | Lists                                                                                                                                                                   |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `docs/api/ipc.md`          | Each Tauri command: name, input, output, errors, which feature calls it                                                                                                 |
+| `docs/api/mcp.md`          | Each MCP tool: name, input, output, access level needed                                                                                                                 |
 | `docs/api/integrations.md` | Each outside system: watch USB layout, FIT SDK, OpenFreeMap, Garmin Connect export, GitHub Releases (updater), MCP clients. For each: version, terms, failure behaviour |
 
 ## 7. Privacy
@@ -146,6 +148,7 @@ Every boundary is listed in one place. Change the doc in the same PR as the code
 Write the test first and see it fail for the right reason. Then implement. (The optional `s-test` skill has the method.)
 
 **Must test** (test-first):
+
 - archive and checksum
 - duplicate rules
 - rebuild from the archive, including duplicate skipping and a failed rebuild keeping the old database
@@ -175,10 +178,10 @@ Write the test first and see it fail for the right reason. Then implement. (The 
 
 Record decisions when they are made, major or minor. Use the template in the folder. If the `s-adr` or `s-tdr` skill is available, load it.
 
-| Record | Folder | For |
-|---|---|---|
-| ADR | `docs/adr/` | Direction: stack, storage, data model, privacy, distribution ("why X over Y") |
-| TDR | `docs/tdr/` | Findings: workarounds, bugs, watch or FIT quirks, build or signing problems |
+| Record | Folder      | For                                                                           |
+| ------ | ----------- | ----------------------------------------------------------------------------- |
+| ADR    | `docs/adr/` | Direction: stack, storage, data model, privacy, distribution ("why X over Y") |
+| TDR    | `docs/tdr/` | Findings: workarounds, bugs, watch or FIT quirks, build or signing problems   |
 
 Write the record in the same PR as the code. Link it from the OpenSpec design or task. Never rewrite an accepted record; supersede it.
 
@@ -189,13 +192,24 @@ Write the record in the same PR as the code. Link it from the OpenSpec design or
 - Use components and tokens only (`var(--color-*|--spacing-*|--radius-*)`). No raw `<div>`, hex or px. Theme changes go through the theme.
 - **Exception:** the MapLibre and uPlot mount elements may be plain elements sized by their Astryx parent. Map and chart colours come from tokens, read at runtime by `src/shared/lib/tokens.ts`.
 - One sport-to-colour map (Astryx categorical palette) in `src/shared/lib/sports.ts`, used by list, map, charts and totals.
-- Tabular numbers in tables. Units: km, m, km/h, min/km. Durations: h:mm (activities), m:ss (laps).
+  - Every sport family colour is also an Astryx Badge variant, so list badges match the map and charts. Only the `other` family is neutral. Profile colours (`PALETTE`) are separate and may use any data colour.
+  - Canvas code (map, charts) reads plain colours through `tokens.ts` and redraws when `useAppearance()` (`src/shared/lib/use-appearance.ts`) changes.
+- Tabular numbers in tables. Units: km, m, km/h, min/km. Durations: h:mm (activities), m:ss (laps). A missing value is `DASH` from `src/shared/lib/units.ts`.
+- **Map** (`src/features/activity/`):
+  - OpenFreeMap `positron` in light mode and `dark` in dark mode. If the style fails, a blank style with only a background keeps the route visible.
+  - The route is the sport colour over a dark casing (`--color-on-light`, dark in both modes), with green start and red finish markers, fitted to the route bounds. Keep the OSM attribution.
+  - The MapLibre worker is bundled and loaded from a `blob:` URL, because the CSP allows workers only from `blob:` (`docs/api/integrations.md`).
+- **Charts** (uPlot):
+  - One instance per data type with one shared `cursor.sync` key. The cursor index moves the map marker; the marker hides on samples with no position.
+  - X axis: distance, or elapsed time when the activity has no distance (the toggle is then hidden).
+  - Pace (walking, running, hiking) is a gap below 0.5 m/s (`MIN_PACE_SPEED`). Pool swims and other sports show speed.
+  - The activity page asks for at most 2,000 points. The totals chart stacks monthly distance per sport, with each sport's own value on hover.
 
 ## 11. Watches
 
-| Watch | USB | Notes |
-|---|---|---|
-| Fenix 3 HR | Mass storage, `/Volumes/GARMIN`, 25 MB | Verified 2026-12-05: 72 activities, serial in FIT = `<Id>` in `GarminDevice.xml` |
+| Watch               | USB                                                                                       | Notes                                                                                                                                    |
+| ------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Fenix 3 HR          | Mass storage, `/Volumes/GARMIN`, 25 MB                                                    | Verified 2026-12-05: 72 activities, serial in FIT = `<Id>` in `GarminDevice.xml`                                                         |
 | Fenix 5S (Sapphire) | USB Mode must be Mass Storage (Garmin mode is MTP, unsupported). `/Volumes/GARMIN`, 54 MB | Verified 2026-12-05: 197 activities, same layout as the 3 HR, serial in FIT = `<Id>`. Has pool swims, yoga (0 m) and a lap-less activity |
 
 - The volume is FAT. Copying with `cp -p` prints harmless `chflags` warnings (and exits non-zero).
@@ -206,8 +220,8 @@ Write the record in the same PR as the code. Link it from the OpenSpec design or
 
 - **Public repo, MIT licence.** Anything committed is public. `npm run check` runs `scripts/check-privacy.mjs` on every tracked file. It looks for home paths, emails, tracked `.fit` or `.db` files, and the private values listed in the git-ignored `.privacy-deny` file (watch serials, names). CI runs the same check without that file.
 - **Release flow:**
-  - `release.yml` is manual (`workflow_dispatch`) until the MVP is done (task 11.2). After that it runs on each push to `main`.
-  - Job 1 runs semantic-release. `feat` gives a minor release. `fix`, `perf`, `refactor` and `revert` give a patch (custom `releaseRules`). Other types give no release.
+  - `release.yml` runs on each push to `main` (task 11.2), and by hand (`workflow_dispatch`) for a retry.
+  - Job 1 runs semantic-release. A breaking change (`!` or a `BREAKING CHANGE` footer) gives a major release. `feat` gives a minor release. `fix`, `perf`, `refactor` and `revert` give a patch (custom `releaseRules`). Other types give no release.
   - semantic-release only pushes the tag. It makes no commit, so branch protection is not in the way.
   - Job 2 checks out the tag and runs `scripts/bump-version.mjs` (`package.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json`).
   - Then `tauri-action@v1` builds on `macos-latest`, creates the GitHub release and uploads `.dmg`, `.app.tar.gz`, `.sig` and `latest.json`.
@@ -225,7 +239,7 @@ Write the record in the same PR as the code. Link it from the OpenSpec design or
 - OpenSpec for non-trivial changes: propose, approve, apply, verify, archive. Prefer `openspec-update-change` over hand edits.
 - Branch `feat/<change-id>` (or `chore/<topic>` for the bootstrap) in this checkout. PR to `main`. CI (`ci.yml`) must pass. Conventional Commits.
 - **Git hooks (lefthook, installed by `npm install`):**
-  - `pre-commit`: Prettier and ESLint `--fix` on staged files, `cargo fmt` on staged `.rs` files, and the privacy check. Fixed files are re-staged.
+  - `pre-commit`: Prettier and ESLint `--fix` on staged files (fixed files are re-staged), a `rustfmt --check` on staged `.rs` files (run `cargo fmt` if it fails), and the privacy check.
   - `commit-msg`: commitlint. A wrong type means a wrong or missing release (section 12).
   - `pre-push`: `npm run check`. Nothing is pushed unless local CI passes.
   - Never bypass a hook (`--no-verify`, `LEFTHOOK=0`). Fix the cause instead.
@@ -234,5 +248,10 @@ Write the record in the same PR as the code. Link it from the OpenSpec design or
   - Do not lint, format or patch dependencies or generated files (`node_modules/`, `target/`, `src/ipc/bindings/`). Keep them in the tools' ignore lists.
   - Do not silence a check to pass it. An `eslint-disable` or `#[allow(...)]` needs a one-line reason, on a single line, never for a whole file.
   - A warning that comes from a dependency is not ours to fix. Note it in the PR, and upgrade the dependency only if the task needs it.
+- Recurring project guards:
+  - Workspace `unsafe_code = "forbid"` prohibits raw `libc` calls; use safe wrappers already in `Cargo.lock` (such as `rustix::fs::statvfs`).
+  - Canvas colour reads (`resolveColour` in `src/shared/lib/tokens.ts`) must re-run whenever `Theme` mode or map style changes. Astryx `<Theme mode>` updates `data-theme` in a layout effect before child `useEffect` hooks run.
+  - Local `npm run tauri build` checks without `TAURI_SIGNING_PRIVATE_KEY` must pass `--config '{"bundle":{"createUpdaterArtifacts":false}}'` (TDR-004); never read updater secrets in agent turns.
+  - CI `release.yml` installs `semantic-release` outside `package.json` under `RUNNER_TEMP`; keep `NODE_PATH` set on that step so plugin resolution stays deterministic.
 - British English in docs, comments and commits. Plain words, short sentences.
 - Before you say a task is done: `npm run check` passes, `docs/api/` is updated, and an ADR or TDR is written where a decision was made.

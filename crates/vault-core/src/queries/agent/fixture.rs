@@ -1,0 +1,57 @@
+//! Test fixture: a temporary home folder with profiles and seeded databases.
+
+use rusqlite::Connection;
+use tempfile::TempDir;
+use uuid::Uuid;
+
+use super::AgentVault;
+use crate::db::open_app;
+use crate::domain::AgentAccess;
+use crate::paths::VaultPaths;
+use crate::profiles::ProfileStore;
+use crate::queries::test_support::{Seed, insert, insert_laps, insert_streams, streams, utc};
+
+/// A home folder, the app's profile store and the agent view over the same files.
+pub(crate) struct Vault {
+    pub home: TempDir,
+    pub store: ProfileStore,
+    pub agent: AgentVault,
+}
+
+impl Vault {
+    pub(crate) fn new() -> Self {
+        let home = tempfile::tempdir().unwrap();
+        let paths = VaultPaths::new(home.path());
+        Self {
+            store: ProfileStore::with_zone_source(paths.clone(), || "Europe/London".to_owned()),
+            agent: AgentVault::new(paths),
+            home,
+        }
+    }
+
+    pub(crate) fn paths(&self) -> VaultPaths {
+        VaultPaths::new(self.home.path())
+    }
+
+    /// Creates a profile at `level` with an empty database. Returns its ID.
+    pub(crate) fn profile(&self, name: &str, level: AgentAccess) -> Uuid {
+        let id = self.store.create(name, "blue").unwrap().id;
+        self.store.set_agent_access(id, level).unwrap();
+        drop(open_app(&self.paths().database(id)).unwrap());
+        id
+    }
+
+    /// The app's connection to a profile database, for seeding and comparing.
+    pub(crate) fn app_db(&self, id: Uuid) -> Connection {
+        open_app(&self.paths().database(id)).unwrap()
+    }
+
+    /// Adds a 2019 cycling activity with two laps and `samples` GPS samples. Returns its id.
+    pub(crate) fn seed_ride(&self, id: Uuid, samples: usize) -> i64 {
+        let conn = self.app_db(id);
+        let activity = insert(&conn, &Seed::new("cycling", utc("2019-06-01 08:00"), 3600));
+        insert_laps(&conn, activity, 2);
+        insert_streams(&conn, activity, &streams(samples, true));
+        activity
+    }
+}
