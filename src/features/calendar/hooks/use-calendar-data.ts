@@ -5,6 +5,8 @@ import { useState } from 'react';
 import type { CalendarActivityRow } from '../../../ipc/bindings/CalendarActivityRow';
 import type { CalendarEntry } from '../../../ipc/bindings/CalendarEntry';
 import type { CalendarYearDay } from '../../../ipc/bindings/CalendarYearDay';
+import type { SavedWorkoutTemplate } from '../../../ipc/bindings/SavedWorkoutTemplate';
+import type { SaveWorkoutTemplateInput } from '../../../ipc/bindings/SaveWorkoutTemplateInput';
 import type { SetCalendarEntryInput } from '../../../ipc/bindings/SetCalendarEntryInput';
 import type { TrainingCalendar } from '../../../ipc/bindings/TrainingCalendar';
 import {
@@ -13,6 +15,7 @@ import {
   getCalendarYearDays,
   getTrainingCalendar,
   listCalendarActivities,
+  saveWorkoutTemplate,
   setCalendarEntry,
 } from '../../../ipc/calendar';
 import { IpcError } from '../../../ipc/invoke';
@@ -40,18 +43,69 @@ export function calendarErrorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
-interface CalendarDataState {
+interface CalendarMutations {
+  mutationError: string | null;
+  clearMutationError: () => void;
+  isMutating: boolean;
+  saveEntry: (input: SetCalendarEntryInput) => Promise<CalendarEntry | null>;
+  saveTemplate: (input: SaveWorkoutTemplateInput) => Promise<SavedWorkoutTemplate | null>;
+  removeEntry: (entryId: string) => Promise<boolean>;
+  removeTemplate: (templateId: string) => Promise<boolean>;
+}
+
+function useCalendarMutations(profileId: string): CalendarMutations {
+  const client = useQueryClient();
+  const [mutationError, setMutationError] = useState<string | null>(null);
+  const onSuccess = () => client.invalidateQueries({ queryKey: calendarStoreKey(profileId) });
+
+  const saveEntryMutation = useMutation({ mutationFn: setCalendarEntry, onSuccess });
+  const saveTemplateMutation = useMutation({ mutationFn: saveWorkoutTemplate, onSuccess });
+  const removeEntryMutation = useMutation({ mutationFn: deleteCalendarEntry, onSuccess });
+  const removeTemplateMutation = useMutation({ mutationFn: deleteWorkoutTemplate, onSuccess });
+
+  async function run<T>(action: () => Promise<T>, fallback: string): Promise<T | null> {
+    setMutationError(null);
+    try {
+      return await action();
+    } catch (err: unknown) {
+      setMutationError(calendarErrorMessage(err, fallback));
+      return null;
+    }
+  }
+
+  return {
+    mutationError,
+    clearMutationError: () => {
+      setMutationError(null);
+    },
+    isMutating:
+      saveEntryMutation.isPending ||
+      saveTemplateMutation.isPending ||
+      removeEntryMutation.isPending ||
+      removeTemplateMutation.isPending,
+    saveEntry: (input) =>
+      run(() => saveEntryMutation.mutateAsync(input), 'Could not save scheduled workout.'),
+    saveTemplate: (input) =>
+      run(() => saveTemplateMutation.mutateAsync(input), 'Could not save workout template.'),
+    removeEntry: async (entryId) =>
+      (await run(async () => {
+        await removeEntryMutation.mutateAsync(entryId);
+        return true;
+      }, 'Could not remove scheduled workout.')) === true,
+    removeTemplate: async (templateId) =>
+      (await run(async () => {
+        await removeTemplateMutation.mutateAsync(templateId);
+        return true;
+      }, 'Could not delete workout template.')) === true,
+  };
+}
+
+interface CalendarDataState extends CalendarMutations {
   calendar: TrainingCalendar;
   activities: CalendarActivityRow[];
   yearDays: CalendarYearDay[];
   isLoading: boolean;
   error: Error | null;
-  mutationError: string | null;
-  clearMutationError: () => void;
-  isMutating: boolean;
-  saveEntry: (input: SetCalendarEntryInput) => Promise<CalendarEntry | null>;
-  removeEntry: (entryId: string) => Promise<boolean>;
-  removeTemplate: (templateId: string) => Promise<boolean>;
 }
 
 /**
@@ -63,8 +117,6 @@ export function useCalendarData(
   view: CalendarViewMode,
   anchor: string,
 ): CalendarDataState {
-  const client = useQueryClient();
-  const [mutationError, setMutationError] = useState<string | null>(null);
   const { year } = parseIsoDate(anchor);
   const range = periodRange(anchor, view);
 
@@ -85,76 +137,15 @@ export function useCalendarData(
     enabled: view === 'year',
   });
 
-  const invalidateStore = () => client.invalidateQueries({ queryKey: calendarStoreKey(profileId) });
-
-  const saveEntryMutation = useMutation({
-    mutationFn: setCalendarEntry,
-    onSuccess: invalidateStore,
-  });
-
-  const removeEntryMutation = useMutation({
-    mutationFn: deleteCalendarEntry,
-    onSuccess: invalidateStore,
-  });
-
-  const removeTemplateMutation = useMutation({
-    mutationFn: deleteWorkoutTemplate,
-    onSuccess: invalidateStore,
-  });
-
-  async function saveEntry(input: SetCalendarEntryInput): Promise<CalendarEntry | null> {
-    setMutationError(null);
-    try {
-      return await saveEntryMutation.mutateAsync(input);
-    } catch (err: unknown) {
-      setMutationError(calendarErrorMessage(err, 'Could not save scheduled workout.'));
-      return null;
-    }
-  }
-
-  async function removeEntry(entryId: string): Promise<boolean> {
-    setMutationError(null);
-    try {
-      await removeEntryMutation.mutateAsync(entryId);
-      return true;
-    } catch (err: unknown) {
-      setMutationError(calendarErrorMessage(err, 'Could not remove scheduled workout.'));
-      return false;
-    }
-  }
-
-  async function removeTemplate(templateId: string): Promise<boolean> {
-    setMutationError(null);
-    try {
-      await removeTemplateMutation.mutateAsync(templateId);
-      return true;
-    } catch (err: unknown) {
-      setMutationError(calendarErrorMessage(err, 'Could not delete workout template.'));
-      return false;
-    }
-  }
-
+  const mutations = useCalendarMutations(profileId);
   const periodQuery = view === 'year' ? yearQuery : activitiesQuery;
-  const error = storeQuery.error ?? periodQuery.error;
-  const isLoading = storeQuery.isPending || periodQuery.isPending;
-  const isMutating =
-    saveEntryMutation.isPending ||
-    removeEntryMutation.isPending ||
-    removeTemplateMutation.isPending;
 
   return {
     calendar: storeQuery.data ?? EMPTY_CALENDAR,
     activities: activitiesQuery.data ?? [],
     yearDays: yearQuery.data ?? [],
-    isLoading,
-    error,
-    mutationError,
-    clearMutationError: () => {
-      setMutationError(null);
-    },
-    isMutating,
-    saveEntry,
-    removeEntry,
-    removeTemplate,
+    isLoading: storeQuery.isPending || periodQuery.isPending,
+    error: storeQuery.error ?? periodQuery.error,
+    ...mutations,
   };
 }

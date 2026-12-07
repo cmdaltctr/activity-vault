@@ -7,6 +7,7 @@ import type { CalendarEntry } from '../../../ipc/bindings/CalendarEntry';
 import type { CalendarYearDay } from '../../../ipc/bindings/CalendarYearDay';
 import type { Profile } from '../../../ipc/bindings/Profile';
 import type { SavedWorkoutTemplate } from '../../../ipc/bindings/SavedWorkoutTemplate';
+import type { SaveWorkoutTemplateInput } from '../../../ipc/bindings/SaveWorkoutTemplateInput';
 import type { SetCalendarEntryInput } from '../../../ipc/bindings/SetCalendarEntryInput';
 import type { TrainingCalendar } from '../../../ipc/bindings/TrainingCalendar';
 import { throwValue } from '../../../ipc/test-helpers';
@@ -116,6 +117,24 @@ beforeEach(() => {
     }
     if (cmd === 'get_calendar_year_days') {
       return YEAR_DAYS_2026;
+    }
+    if (cmd === 'save_workout_template') {
+      const { input } = args as { input: SaveWorkoutTemplateInput };
+      const id = input.id ?? `tpl-${String(store.templates.length + 1)}`;
+      const template: SavedWorkoutTemplate = {
+        id,
+        name: input.name,
+        sport: input.sport,
+        blocks: input.blocks,
+        serialNumber: 2000 + store.templates.length,
+        timeCreated: 1_165_500_000,
+        updatedAt: 1_796_600_000,
+      };
+      store = {
+        ...store,
+        templates: [...store.templates.filter((t) => t.id !== id), template],
+      };
+      return template;
     }
     if (cmd === 'set_calendar_entry') {
       const { input } = args as { input: SetCalendarEntryInput };
@@ -344,5 +363,34 @@ describe('Local scheduling, rescheduling, and deletion', () => {
 
     await clickEl(findControl(container, 'Delete template 5x1km'));
     expect(ipcCalls).toContainEqual(['delete_workout_template', { templateId: 'tpl-1' }]);
+  });
+
+  test('creates a new workout inline from Schedule modal, clicks Next, and schedules it', async () => {
+    const { container } = await openCalendar();
+
+    await clickEl(findControl(container, 'Schedule workout on 2026-12-11'));
+    let dialog = document.body.querySelector('dialog');
+    expect(dialog).not.toBeNull();
+    if (dialog !== null) {
+      await clickEl(findControl(dialog, 'Create new workout'));
+    }
+
+    dialog = document.body.querySelector('dialog');
+    expect(dialog?.textContent).toContain('Create new workout');
+    if (dialog !== null) {
+      await clickEl(findControl(dialog, 'Next'));
+    }
+
+    expect(ipcCalls.some(([cmd]) => cmd === 'save_workout_template')).toBe(true);
+    dialog = document.body.querySelector('dialog');
+    expect(dialog?.textContent).toContain('Schedule workout');
+    if (dialog !== null) {
+      await clickEl(findControl(dialog, 'Schedule'));
+    }
+
+    expect(ipcCalls).toContainEqual([
+      'set_calendar_entry',
+      { input: { templateId: 'tpl-2', date: '2026-12-11' } },
+    ]);
   });
 });

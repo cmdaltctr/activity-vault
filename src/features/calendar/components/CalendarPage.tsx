@@ -7,6 +7,8 @@ import { useMemo, useState } from 'react';
 import type { CalendarActivityRow } from '../../../ipc/bindings/CalendarActivityRow';
 import type { CalendarYearDay } from '../../../ipc/bindings/CalendarYearDay';
 import type { Profile } from '../../../ipc/bindings/Profile';
+import type { SavedWorkoutTemplate } from '../../../ipc/bindings/SavedWorkoutTemplate';
+import type { SaveWorkoutTemplateInput } from '../../../ipc/bindings/SaveWorkoutTemplateInput';
 import type { SetCalendarEntryInput } from '../../../ipc/bindings/SetCalendarEntryInput';
 import type { TrainingCalendar } from '../../../ipc/bindings/TrainingCalendar';
 import type { WatchStatus } from '../../../ipc/bindings/WatchStatus';
@@ -140,7 +142,7 @@ function CalendarModals({
   isMutating,
   mutationError,
   onSaveEntry,
-  onOpenWorkouts,
+  onCreateTemplate,
   onCloseSchedule,
   onCloseSync,
 }: {
@@ -153,7 +155,7 @@ function CalendarModals({
   isMutating: boolean;
   mutationError: string | null;
   onSaveEntry: (input: SetCalendarEntryInput) => Promise<void>;
-  onOpenWorkouts: () => void;
+  onCreateTemplate: (input: SaveWorkoutTemplateInput) => Promise<SavedWorkoutTemplate | null>;
   onCloseSchedule: () => void;
   onCloseSync: () => void;
 }) {
@@ -172,7 +174,7 @@ function CalendarModals({
           isSaving={isMutating}
           error={mutationError}
           onSave={onSaveEntry}
-          onOpenWorkouts={onOpenWorkouts}
+          onCreateTemplate={onCreateTemplate}
           onClose={onCloseSchedule}
         />
       )}
@@ -323,7 +325,7 @@ export function CalendarPage({
             isMutating={data.isMutating}
             mutationError={data.mutationError}
             onSaveEntry={handleSaveEntry}
-            onOpenWorkouts={onOpenWorkouts}
+            onCreateTemplate={data.saveTemplate}
             onCloseSchedule={() => {
               setScheduleModal(null);
             }}

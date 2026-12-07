@@ -6,12 +6,14 @@ import { DateInput } from '@astryxdesign/core/DateInput';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { HStack, Layout, LayoutContent, LayoutFooter, VStack } from '@astryxdesign/core/Layout';
 import { Selector } from '@astryxdesign/core/Selector';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import type { SavedWorkoutTemplate } from '../../../ipc/bindings/SavedWorkoutTemplate';
+import type { SaveWorkoutTemplateInput } from '../../../ipc/bindings/SaveWorkoutTemplateInput';
 import type { SetCalendarEntryInput } from '../../../ipc/bindings/SetCalendarEntryInput';
 import { sportName } from '../../../shared/lib/sports';
 import type { ScheduledCalendarItem } from '../lib/grid';
+import { QuickWorkoutDialog } from './QuickWorkoutDialog';
 
 interface ScheduleEntryDialogProps {
   templates: SavedWorkoutTemplate[];
@@ -21,7 +23,7 @@ interface ScheduleEntryDialogProps {
   isSaving: boolean;
   error: string | null;
   onSave: (input: SetCalendarEntryInput) => Promise<void>;
-  onOpenWorkouts: () => void;
+  onCreateTemplate: (input: SaveWorkoutTemplateInput) => Promise<SavedWorkoutTemplate | null>;
   onClose: () => void;
 }
 
@@ -31,16 +33,16 @@ function toIsoDate(value: string): ISODateString | undefined {
   return ISO_DATE_RE.test(value) ? (value as ISODateString) : undefined;
 }
 
-function EmptyTemplatesNotice({ onOpenWorkouts }: { onOpenWorkouts: () => void }) {
+function EmptyTemplatesNotice({ onCreateWorkout }: { onCreateWorkout: () => void }) {
   return (
     <VStack gap={3} hAlign="start">
       <Banner
         status="info"
         collapsible={false}
         title="No saved workouts yet"
-        description="Save a structured workout in the Workouts builder before scheduling it on the calendar."
+        description="Create a structured workout now, then pick its calendar date."
       />
-      <Button label="Build new workout" variant="primary" onClick={onOpenWorkouts} />
+      <Button label="Create new workout" variant="primary" onClick={onCreateWorkout} />
     </VStack>
   );
 }
@@ -51,12 +53,14 @@ function ScheduleFormFields({
   date,
   onTemplateChange,
   onDateChange,
+  onCreateWorkout,
 }: {
   templates: SavedWorkoutTemplate[];
   templateId: string;
   date: ISODateString | undefined;
   onTemplateChange: (value: string) => void;
   onDateChange: (value: ISODateString | undefined) => void;
+  onCreateWorkout: () => void;
 }) {
   const options = templates.map((template) => ({
     value: template.id,
@@ -65,13 +69,21 @@ function ScheduleFormFields({
 
   return (
     <>
-      <Selector
-        label="Workout"
-        value={templateId}
-        options={options}
-        width="100%"
-        onChange={onTemplateChange}
-      />
+      <VStack gap={2} hAlign="start">
+        <Selector
+          label="Workout"
+          value={templateId}
+          options={options}
+          width="100%"
+          onChange={onTemplateChange}
+        />
+        <Button
+          label="Create new workout"
+          size="sm"
+          variant="secondary"
+          onClick={onCreateWorkout}
+        />
+      </VStack>
       <DateInput
         label="Date"
         description="Local calendar date (YYYY-MM-DD)."
@@ -89,6 +101,42 @@ function submitLabel(isSaving: boolean, isEditing: boolean): string {
   return isEditing ? 'Save date' : 'Schedule';
 }
 
+function ScheduleDialogBody({
+  templates,
+  templateId,
+  date,
+  error,
+  onTemplateChange,
+  onDateChange,
+  onCreateWorkout,
+}: {
+  templates: SavedWorkoutTemplate[];
+  templateId: string;
+  date: ISODateString | undefined;
+  error: string | null;
+  onTemplateChange: (value: string) => void;
+  onDateChange: (value: ISODateString | undefined) => void;
+  onCreateWorkout: () => void;
+}) {
+  return (
+    <VStack gap={4}>
+      {templates.length > 0 ? (
+        <ScheduleFormFields
+          templates={templates}
+          templateId={templateId}
+          date={date}
+          onTemplateChange={onTemplateChange}
+          onDateChange={onDateChange}
+          onCreateWorkout={onCreateWorkout}
+        />
+      ) : (
+        <EmptyTemplatesNotice onCreateWorkout={onCreateWorkout} />
+      )}
+      {error !== null && <Banner status="error" collapsible={false} title={error} />}
+    </VStack>
+  );
+}
+
 export function ScheduleEntryDialog({
   templates,
   initialDate,
@@ -97,19 +145,45 @@ export function ScheduleEntryDialog({
   isSaving,
   error,
   onSave,
-  onOpenWorkouts,
+  onCreateTemplate,
   onClose,
 }: ScheduleEntryDialogProps) {
-  const defaultTemplateId = editingItem?.template.id ?? initialTemplateId ?? templates[0]?.id ?? '';
-  const [templateId, setTemplateId] = useState(defaultTemplateId);
+  const [templateId, setTemplateId] = useState(
+    editingItem?.template.id ?? initialTemplateId ?? templates[0]?.id ?? '',
+  );
+  const [createdTemplates, setCreatedTemplates] = useState<SavedWorkoutTemplate[]>([]);
+  const [isCreatingWorkout, setCreatingWorkout] = useState(false);
   const [date, setDate] = useState<ISODateString | undefined>(() =>
     toIsoDate(editingItem?.entry.date ?? initialDate),
   );
 
+  const allTemplates = useMemo(() => {
+    const knownIds = new Set(templates.map((t) => t.id));
+    return [...templates, ...createdTemplates.filter((t) => !knownIds.has(t.id))];
+  }, [templates, createdTemplates]);
+
+  if (isCreatingWorkout) {
+    return (
+      <QuickWorkoutDialog
+        isSaving={isSaving}
+        error={error}
+        onCreate={onCreateTemplate}
+        onCreated={(saved) => {
+          setCreatedTemplates((prev) => [...prev, saved]);
+          setTemplateId(saved.id);
+          setCreatingWorkout(false);
+        }}
+        onBack={() => {
+          setCreatingWorkout(false);
+        }}
+        onClose={onClose}
+      />
+    );
+  }
+
   const isEditing = editingItem !== undefined;
-  const hasTemplates = templates.length > 0;
-  const hasValidDate = date !== undefined && ISO_DATE_RE.test(date);
-  const canSave = hasTemplates && templateId.length > 0 && hasValidDate && !isSaving;
+  const hasTemplates = allTemplates.length > 0;
+  const canSave = hasTemplates && templateId.length > 0 && date !== undefined && !isSaving;
 
   async function handleSave() {
     if (date === undefined || !canSave) return;
@@ -138,25 +212,17 @@ export function ScheduleEntryDialog({
         }
         content={
           <LayoutContent>
-            <VStack gap={4}>
-              {hasTemplates ? (
-                <ScheduleFormFields
-                  templates={templates}
-                  templateId={templateId}
-                  date={date}
-                  onTemplateChange={setTemplateId}
-                  onDateChange={setDate}
-                />
-              ) : (
-                <EmptyTemplatesNotice
-                  onOpenWorkouts={() => {
-                    onClose();
-                    onOpenWorkouts();
-                  }}
-                />
-              )}
-              {error !== null && <Banner status="error" collapsible={false} title={error} />}
-            </VStack>
+            <ScheduleDialogBody
+              templates={allTemplates}
+              templateId={templateId}
+              date={date}
+              error={error}
+              onTemplateChange={setTemplateId}
+              onDateChange={setDate}
+              onCreateWorkout={() => {
+                setCreatingWorkout(true);
+              }}
+            />
           </LayoutContent>
         }
         footer={
