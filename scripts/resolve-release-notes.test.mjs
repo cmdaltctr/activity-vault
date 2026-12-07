@@ -71,6 +71,51 @@ describe('resolveReleaseNotes', () => {
     expect(result).toContain('### Changed\n- Ui: tidy update banner layout');
   });
 
+  test('ignores commented-out headings and skips unchanged Unreleased when only older sections changed', () => {
+    const commented = [
+      '<!--',
+      '## Unreleased',
+      '### Added',
+      '- Fake commented item',
+      '-->',
+      '',
+      '## Unreleased',
+      '### Fixed',
+      '- Real fix.',
+      '',
+      '## 0.1.0',
+      '### Highlights',
+      '- Updated wording for 0.1.0.',
+    ].join('\n');
+    const previous = [
+      '## Unreleased',
+      '### Fixed',
+      '- Real fix.',
+      '',
+      '## 0.1.0',
+      '### Highlights',
+      '- Old wording for 0.1.0.',
+    ].join('\n');
+
+    expect(
+      resolveReleaseNotes({
+        version: '0.2.0',
+        releaseNotesFile: commented,
+        previousReleaseNotesFile: null,
+        fallbackNotes: SAMPLE_FALLBACK,
+      }),
+    ).toBe('### Fixed\n- Real fix.');
+
+    expect(
+      resolveReleaseNotes({
+        version: '0.2.1',
+        releaseNotesFile: commented,
+        previousReleaseNotesFile: previous,
+        fallbackNotes: SAMPLE_FALLBACK,
+      }),
+    ).toContain('### Added\n- Updates: add plain-English release notes dialog');
+  });
+
   test('falls back cleanly when RELEASE_NOTES.md is missing or Unreleased has only comments', () => {
     const commentOnly = '## Unreleased\n<!-- nothing written yet -->\n';
     expect(

@@ -3,7 +3,8 @@
 // Priority: exact ## <version> in RELEASE_NOTES.md -> ## Unreleased (when changed since
 // the last tag) -> cleaned semantic-release fallback -> "Activity Vault v<version>".
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const COMMENT_BLOCK = /<!--[\s\S]*?-->/g;
@@ -25,13 +26,14 @@ function stripComments(text) {
 
 function parseTopSections(markdown) {
   const sections = new Map();
-  const matches = [...markdown.matchAll(SECTION_SPLIT)];
+  const clean = stripComments(markdown);
+  const matches = [...clean.matchAll(SECTION_SPLIT)];
   for (let i = 0; i < matches.length; i += 1) {
     const match = matches[i];
     const title = match[1].trim().replace(/^v/i, '').toLowerCase();
     const start = match.index + match[0].length;
-    const end = i + 1 < matches.length ? matches[i + 1].index : markdown.length;
-    const body = stripComments(markdown.slice(start, end));
+    const end = i + 1 < matches.length ? matches[i + 1].index : clean.length;
+    const body = clean.slice(start, end).trim();
     if (body.length > 0 && !sections.has(title)) {
       sections.set(title, body);
     }
@@ -98,8 +100,9 @@ export function cleanFallbackNotes(rawNotes) {
 export function resolveReleaseNotes({
   version,
   releaseNotesFile,
+  previousReleaseNotesFile = null,
   fallbackNotes = '',
-  releaseNotesChangedSinceLastTag = false,
+  releaseNotesChangedSinceLastTag,
 }) {
   const sections = releaseNotesFile ? parseTopSections(releaseNotesFile) : new Map();
   const normalizedVersion = version.replace(/^v/i, '').toLowerCase();
@@ -107,29 +110,31 @@ export function resolveReleaseNotes({
   const exact = sections.get(normalizedVersion);
   if (exact) return exact;
 
-  if (releaseNotesChangedSinceLastTag) {
-    const unreleased = sections.get('unreleased');
-    if (unreleased) return unreleased;
+  const unreleased = sections.get('unreleased');
+  const previousUnreleased = previousReleaseNotesFile
+    ? parseTopSections(previousReleaseNotesFile).get('unreleased')
+    : undefined;
+  const unreleasedChanged =
+    releaseNotesChangedSinceLastTag ??
+    (unreleased !== undefined && unreleased !== previousUnreleased);
+
+  if (unreleased && unreleasedChanged) {
+    return unreleased;
   }
 
   const cleanedFallback = cleanFallbackNotes(fallbackNotes);
   return cleanedFallback.length > 0 ? cleanedFallback : `Activity Vault v${normalizedVersion}`;
 }
 
-function didNotesChangeSince(lastTag, notesPath) {
-  if (!existsSync(notesPath)) return false;
-  if (!lastTag) return true;
+function readPreviousNotesFile(lastTag, notesPath) {
+  if (!lastTag) return null;
   try {
-    const output = execFileSync(
-      'git',
-      ['log', `${lastTag}..HEAD`, '--format=%H', '--', notesPath],
-      {
-        encoding: 'utf8',
-      },
-    ).trim();
-    return output.length > 0;
+    return execFileSync('git', ['show', `${lastTag}:${notesPath}`], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -152,20 +157,29 @@ function runCli() {
   const fallbackFile = readArg(args, '--fallback-file');
 
   const releaseNotesFile = existsSync(notesPath) ? readFileSync(notesPath, 'utf8') : null;
+  const previousReleaseNotesFile = readPreviousNotesFile(lastTag, notesPath);
   const fallbackNotes =
     fallbackFile && existsSync(fallbackFile) ? readFileSync(fallbackFile, 'utf8') : '';
-  const changed = didNotesChangeSince(lastTag, notesPath);
 
   process.stdout.write(
     resolveReleaseNotes({
       version,
       releaseNotesFile,
+      previousReleaseNotesFile,
       fallbackNotes,
-      releaseNotesChangedSinceLastTag: changed,
     }),
   );
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+function isMainModule() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(resolve(process.argv[1]));
+  } catch {
+    return false;
+  }
+}
+
+if (isMainModule()) {
   runCli();
 }

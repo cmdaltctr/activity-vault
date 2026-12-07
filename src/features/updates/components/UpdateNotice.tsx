@@ -65,6 +65,14 @@ export function UpdateNotice() {
 
   const hasNotes = sections.length > 0;
   const summary = bannerSummary(phase.info.notes, phase.info.currentVersion);
+  const handleLater = () => {
+    setNotesOpen(false);
+    later();
+  };
+  const handleInstall = () => {
+    setNotesOpen(false);
+    install();
+  };
 
   return (
     <>
@@ -88,8 +96,13 @@ export function UpdateNotice() {
                 }}
               />
             )}
-            <Button label="Later" size="sm" onClick={later} />
-            <Button label="Update and restart" size="sm" variant="primary" onClick={install} />
+            <Button label="Later" size="sm" onClick={handleLater} />
+            <Button
+              label="Update and restart"
+              size="sm"
+              variant="primary"
+              onClick={handleInstall}
+            />
           </HStack>
         }
       />
@@ -100,14 +113,8 @@ export function UpdateNotice() {
           onClose={() => {
             setNotesOpen(false);
           }}
-          onLater={() => {
-            setNotesOpen(false);
-            later();
-          }}
-          onInstall={() => {
-            setNotesOpen(false);
-            install();
-          }}
+          onLater={handleLater}
+          onInstall={handleInstall}
         />
       )}
     </>
