@@ -25,8 +25,9 @@ The app makes network calls only for map viewing and opt-in offline map download
   - Fenix 5S: 54 MB volume, 197 activity files. Settings > System > USB Mode must be **Mass Storage**. "Garmin" mode is MTP, which is not supported.
 - **Layout used by the app:**
   - `GARMIN/ACTIVITY/*.FIT`: activity files. Folder and file-name case can vary by model, so names are matched ignoring case.
-  - `GARMIN/GarminDevice.xml`: `<Description>` is the model, `<Id>` is the unit ID. On both watches, `<Id>` equals `file_id.serial_number` in every FIT file.
-  - Fenix 5S also has `WORKOUTS/` with sub-folders. `GARMIN/NEWFILES` is the only write target, and only in change 2.
+  - `GARMIN/GarminDevice.xml`: `<Description>` is the model, `<Id>` is the unit ID. On both watches, `<Id>` equals `file_id.serial_number` in every FIT file. `<DataType>` entries are also parsed to verify `FIT_TYPE_7` `InputToUnit` (`GARMIN/NEWFILES`) support before calendar sync (verified 2026-12-06 on Fenix 3 HR backup; Fenix 5S UNVERIFIED pending TDR-011).
+  - `GARMIN/SCHEDULE/SCHEDULE.FIT`: existing watch training schedule file, read-only and matched ignoring case (verified 2026-12-06 as 79 bytes when empty on Fenix 3 HR backup).
+  - Fenix 5S also has `WORKOUTS/` with sub-folders. `GARMIN/NEWFILES` is the only write target.
 - **Detection:** on profile open and every 3 seconds, list `/Volumes` and look for `GARMIN/ACTIVITY` and `GARMIN/GarminDevice.xml` (design D5).
 - **Terms:** none apply. The app reads the owner's own files from the owner's watch.
 - **Failure behaviour:**
@@ -34,17 +35,21 @@ The app makes network calls only for map viewing and opt-in offline map download
   - Just after mounting, the watch can still rewrite system files (seen: `EDM/HASH.BIN` on the Fenix 5S). Activity files do not change.
   - `cp -p` from the volume prints harmless `chflags` warnings. The app copies bytes itself. See [TDR-001](../tdr/001-fat-chflags-warning-on-copy.md).
   - Watch removed during import: UNVERIFIED. Each file is its own transaction and the archive copy is verified, so a partial import keeps what was saved.
-- **Rules and explicit writes ([ADR-011](../adr/011-watch-writes-only-through-newfiles.md)):**
+- **Rules and explicit writes ([ADR-011](../adr/011-watch-writes-only-through-newfiles.md), [ADR-018](../adr/018-fit-type-7-schedule-writes-via-newfiles.md)):**
   - Detection and imports never create, modify, rename, or delete any watch file.
   - Full watch snapshots wait 10 seconds after mount before copying `GARMIN/`, verify checksums against a `SHA256SUMS` manifest, and re-copy a changed file once (without modifying the watch).
-  - Explicit user actions (system restore from a verified same-model snapshot, experimental activity restore, course transfer, workout transfer) write only into flat `GARMIN/NEWFILES` (created if missing, matched ignoring case) via `vault-core`'s single `write_to_newfiles` function.
-  - Writes never overwrite, rename, delete, follow symlinks, or create sub-folders, and require free space for the whole batch plus 2 MB before writing any byte. System restore stops if a file of the same name is already waiting in `NEWFILES`; courses, workouts, and restored activities receive fresh 8-character `[A-Z0-9]{8}.FIT` names.
+  - Explicit user actions (system restore from a verified same-model snapshot, experimental activity restore, course transfer, workout transfer, training calendar schedule sync) write only into flat `GARMIN/NEWFILES` (created if missing, matched ignoring case) via `vault-core`'s single `write_to_newfiles` function.
+  - Writes never overwrite, rename, delete, follow symlinks, or create sub-folders, and require free space for the whole batch plus 2 MB before writing any byte. System restore stops if a file of the same name is already waiting in `NEWFILES`; courses, workouts, schedules (`WriteKind::Schedule`), and restored activities receive fresh 8-character `[A-Z0-9]{8}.FIT` names.
+  - **Training calendar (`FIT_TYPE_7`) capability check and read-only merge ([ADR-018](../adr/018-fit-type-7-schedule-writes-via-newfiles.md)):**
+    - Before enabling calendar sync, `vault-core` parses `GARMIN/GarminDevice.xml` `<DataType>` blocks and allows sync only when `FIT_TYPE_7` declares an `<InputToUnit>` targeting `GARMIN/NEWFILES` (matched ignoring case; verified 2026-12-06 on Fenix 3 HR backup; Fenix 5S UNVERIFIED pending TDR-011). Watches without this declaration are refused cleanly before writing any byte.
+    - Before writing, `vault-core` reads any existing `GARMIN/SCHEDULE/SCHEDULE.FIT` read-only (matched ignoring case, bytes passed to the UI via `ipc::Response`) without modifying the watch. TypeScript decodes existing `scheduleMesgs` (`@garmin/fitsdk` `21.223.0`, verified 2026-12-06) and merges non-conflicting external entries with upcoming local entries, deduplicated by `(serialNumber, timeCreated, scheduledTime)`. If `SCHEDULE.FIT` is missing or holds zero schedule messages, sync uses profile entries only. If an existing file fails to decode, the UI warns the owner before writing rather than silently dropping external entries.
+    - The combined `FIT_TYPE_7` schedule file and distinct paired `FIT_TYPE_5` workout files are written together in one `write_to_newfiles` batch (`WriteKind::Schedule`) under `UpdateGuard` and the watch job queue. Live firmware ingestion of local-midnight `scheduledTime` values, schedule table replacement on ingest, and the 20 distinct-workout warning cap are UNVERIFIED pending hardware verification (TDR-011).
 
 ## FIT SDK
 
 - **Version:** `@garmin/fitsdk` 21.223.0 (verified). Runs in the UI, in `src/shared/lib/fit/`. Decision: [ADR-003](../adr/003-garmin-fitsdk-over-fitparser.md).
 - **Licence:** Garmin "Flexible and Interoperable Data Transfer (FIT) Protocol License Agreement" (`LICENSE.txt` in the package). It is not an OSI licence. Read it before any change to how the SDK is shipped.
-- **Data quirks:** positions are semicircles (degrees = value × 180 / 2^31). `date_time` fields are JS `Date` objects. `localTimestamp` is seconds since the FIT epoch (1989-12-31 00:00:00 UTC, Unix 631065600).
+- **Data quirks:** positions are semicircles (degrees = value × 180 / 2^31). `date_time` fields are JS `Date` objects. `localTimestamp` and `MesgNum.SCHEDULE` `scheduledTime` (`FIT_TYPE_7`, verified 2026-12-06 against `@garmin/fitsdk` `21.223.0`) are `local_date_time` raw `uint32` counts of local seconds since the FIT epoch (1989-12-31 00:00:00 UTC, Unix 631065600; see [TDR-005](../tdr/005-fitsdk-encoder-and-decoder-quirks.md)).
 - **Failure behaviour:** a file that fails to decode is recorded in `files` with status `damaged` and is not archived. A file that is not an activity is recorded as `not_activity`. The import goes on with the next file.
 
 ## OpenFreeMap

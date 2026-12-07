@@ -9,6 +9,7 @@
 //! - [`error`] is the one error type. Its [`Error::kind`] gives the UI a stable code.
 
 pub mod archive;
+pub mod calendar;
 pub mod db;
 pub mod domain;
 pub mod error;

@@ -4,20 +4,20 @@ Starts after approval of this proposal, `add-watch-backup-and-transfer`, and reb
 
 ## 1. Records and docs
 
-- [ ] 1.1 Write ADR-018 extending ADR-011's explicit `GARMIN/NEWFILES` allowlist to `FIT_TYPE_7` schedules (`WriteKind::Schedule`); verify `docs/adr/README.md` lists ADR-018
-- [ ] 1.2 Add a "Training Calendar (FIT_TYPE_7)" section to `docs/research.md` and update `docs/api/integrations.md` with `GARMIN/SCHEDULE/SCHEDULE.FIT` read-only merge rules; verify every claim is marked verified or unverified
+- [x] 1.1 Write ADR-018 extending ADR-011's explicit `GARMIN/NEWFILES` allowlist to `FIT_TYPE_7` schedules (`WriteKind::Schedule`); verify `docs/adr/README.md` lists ADR-018
+- [x] 1.2 Add a "Training Calendar (FIT_TYPE_7)" section to `docs/research.md` and update `docs/api/integrations.md` with `GARMIN/SCHEDULE/SCHEDULE.FIT` read-only merge rules; verify every claim is marked verified or unverified
 
 ## 2. Profile storage, calendar queries and watch support (vault-core)
 
-- [ ] 2.1 Add `VaultPaths::training_calendar_file(profile_id)` (`profiles/<uuid>/training-calendar.json`) and atomic JSON store (`crates/vault-core/src/calendar/`); verify `cargo test -p vault-core` checks profile isolation and survival across `rebuild`
-- [ ] 2.2 Test-first: add `list_calendar_activities(conn, start_date, end_date)` and `get_calendar_year_days(conn, year)` in `crates/vault-core/src/queries/calendar.rs` using `LocalRange` and `start_time_utc + utc_offset_s` with no GPS coordinates; verify `cargo test -p vault-core` (including two different `TZ` values and totals consistency) and `cargo mutants`
+- [x] 2.1 Add `VaultPaths::training_calendar_file(profile_id)` (`profiles/<uuid>/training-calendar.json`) and atomic JSON store (`crates/vault-core/src/calendar/`); verify `cargo test -p vault-core` checks profile isolation and survival across `rebuild`
+- [x] 2.2 Test-first: add `list_calendar_activities(conn, start_date, end_date)` and `get_calendar_year_days(conn, year)` in `crates/vault-core/src/queries/calendar.rs` using `LocalRange` and `start_time_utc + utc_offset_s` with no GPS coordinates; verify `cargo test -p vault-core` (including two different `TZ` values and totals consistency) and `cargo mutants`
 - [ ] 2.3 Test-first: parse `GarminDevice.xml` `<DataType>` blocks for `FIT_TYPE_7` `InputToUnit` targeting `GARMIN/NEWFILES` and add read-only `read_watch_schedule` (`crates/vault-core/src/watch/`); verify `cargo test -p vault-core` and `cargo mutants`
 - [ ] 2.4 Add `WriteKind::Schedule` to `write_to_newfiles` (`crates/vault-core/src/watch/write.rs`) using unique 8-character `.FIT` names and keeping all ADR-011 and `watch_write_safety.rs` checks passing; verify `cargo test -p vault-core` and `cargo mutants`
 
 ## 3. Schedule FIT codec and merge logic (TypeScript)
 
-- [ ] 3.1 Extend `encodeWorkout` (`src/features/transfer/lib/workout.ts`) with optional `{ serialNumber, timeCreated }` FIT identity while preserving existing behaviour and tests; verify `vitest run` and StrykerJS pass
-- [ ] 3.2 Test-first: implement `encodeSchedule`, `decodeSchedule`, `mergeSchedules` and `localDateToFitTimestamp` (`src/features/transfer/lib/schedule.ts`); verify round-trip decode matches paired workout identities and passes under two different `TZ` values plus StrykerJS
+- [x] 3.1 Extend `encodeWorkout` (`src/features/transfer/lib/workout.ts`) with optional `{ serialNumber, timeCreated }` FIT identity while preserving existing behaviour and tests; verify `vitest run` and StrykerJS pass
+- [x] 3.2 Test-first: implement `encodeSchedule`, `decodeSchedule`, `mergeSchedules` and `localDateToFitTimestamp` (`src/features/transfer/lib/schedule.ts`); verify round-trip decode matches paired workout identities and passes under two different `TZ` values plus StrykerJS
 
 ## 4. Tauri commands, bindings and IPC
 

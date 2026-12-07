@@ -150,7 +150,19 @@ Verified against live endpoints on 2026-12-06 unless marked UNVERIFIED.
 - **MapLibre GL JS custom protocol:** MapLibre GL JS `6.21.0` supports `addProtocol(scheme, handler)` on the main thread and proxies worker tile, sprite and glyph requests through it with `AbortController` support (verified against package types; live offline `.app` tile rendering is UNVERIFIED until task 7.2).
 - **Rust HTTP dependency:** `reqwest` `0.13.5` is already present in `Cargo.lock` via `tauri-plugin-updater` (verified).
 
-## 10. Sources
+## 10. Training Calendar (FIT_TYPE_7) (researched 2026-12-06)
+
+Verified on 2026-12-06 against the Fenix 3 HR backup `GarminDevice.xml` and `@garmin/fitsdk` `21.223.0` unless marked UNVERIFIED.
+
+- **Watch XML capability declaration (verified 2026-12-06, Fenix 3 HR backup):** `GarminDevice.xml` declares `<DataType><Name>FIT_TYPE_7</Name>` with `OutputFromUnit` at `GARMIN/SCHEDULE/*.FIT` and `InputToUnit` at `GARMIN/NEWFILES/*.FIT`. The Fenix 3 HR backup already contains `GARMIN/SCHEDULE/SCHEDULE.FIT` (79 bytes when empty).
+- **Fenix 5S `FIT_TYPE_7` declaration (UNVERIFIED, pending TDR-011):** Whether the Fenix 5S `GarminDevice.xml` declares `FIT_TYPE_7` with `InputToUnit` at `GARMIN/NEWFILES` will be confirmed during hardware verification (task 6.3). At runtime, `vault-core` checks `GarminDevice.xml` for that declaration before enabling calendar sync.
+- **FIT SDK schedule schema (verified 2026-12-06, `@garmin/fitsdk` 21.223.0):** `Profile.types.file['7']` is `'schedules'` and `Profile.MesgNum.SCHEDULE` (`28`) defines `manufacturer`, `product`, `serialNumber`, `timeCreated`, `completed`, `type` (`'workout'` or `'course'`), and `scheduledTime` (`localDateTime`, a raw `uint32` count of local seconds since the FIT epoch `1989-12-31 00:00:00`, per TDR-005).
+- **Workout file pairing (schema verified 2026-12-06, `@garmin/fitsdk` 21.223.0; live watch matching UNVERIFIED, pending TDR-011):** Each `MesgNum.SCHEDULE` record references its paired `FIT_TYPE_5` workout file through the workout `file_id` fields `(manufacturer, product, serialNumber, timeCreated)`. Live firmware matching of shared identities and updated `timeCreated` revisions is UNVERIFIED pending TDR-011.
+- **Local-midnight `scheduledTime` ingestion (UNVERIFIED, pending TDR-011):** Calendar dates (`YYYY-MM-DD`) are encoded as FIT-epoch local midnight using pure UTC calendar arithmetic (`Date.UTC(year, month - 1, day, 0, 0, 0) / 1000 - 631065600`) so Mac time zones never shift dates. Whether watch firmware displays local-midnight timestamps on the expected calendar day (rather than requiring noon or another time) is UNVERIFIED pending live Fenix 3 HR and Fenix 5S testing in TDR-011.
+- **Schedule replacement and read-only merge (UNVERIFIED, pending TDR-011):** Watch firmware is expected to replace the active schedule table in `GARMIN/SCHEDULE/SCHEDULE.FIT` when ingesting a new `FIT_TYPE_7` file from `GARMIN/NEWFILES`. Activity Vault reads any existing `GARMIN/SCHEDULE/SCHEDULE.FIT` read-only and merges non-conflicting external entries (deduplicated by `(serialNumber, timeCreated, scheduledTime)`) before writing the new batch. Live firmware replacement and merge behaviour is UNVERIFIED pending TDR-011.
+- **20-workout cap on older watches (UNVERIFIED, pending TDR-011):** Older watches may enforce a firmware limit on stored workouts, so the UI warns when distinct synced workouts exceed 20. Exact capacity limits and full-folder behaviour on the Fenix 3 HR and Fenix 5S are UNVERIFIED pending TDR-011.
+
+## 11. Sources
 
 - Garmin FIT JS SDK: https://github.com/garmin/fit-javascript-sdk
 - Fenix 5 USB mode: https://www8.garmin.com/manuals/webhelp/fenix5/EN-US/GUID-1500E73F-F386-49AF-A542-25D4B1655A08.html

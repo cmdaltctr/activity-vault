@@ -117,6 +117,12 @@ impl VaultPaths {
         self.profile_dir(id).join("archive")
     }
 
+    /// `<data>/profiles/<uuid>/training-calendar.json`: saved workouts and scheduled dates.
+    #[must_use]
+    pub fn training_calendar_file(&self, id: Uuid) -> PathBuf {
+        self.profile_dir(id).join("training-calendar.json")
+    }
+
     /// `<data>/profiles/<uuid>/watch-backups/`: full watch snapshots per unit ID.
     #[must_use]
     pub fn watch_backups_dir(&self, id: Uuid) -> PathBuf {
@@ -228,6 +234,10 @@ mod tests {
         assert_eq!(
             paths().archive_dir(id),
             PathBuf::from(format!("{data}/profiles/{ID}/archive"))
+        );
+        assert_eq!(
+            paths().training_calendar_file(id),
+            PathBuf::from(format!("{data}/profiles/{ID}/training-calendar.json"))
         );
         assert_eq!(
             paths().icloud_drive_dir(),

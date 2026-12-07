@@ -16,6 +16,7 @@
 //! must pass `include_positions: false` for an agent at the `stats` access level.
 
 pub mod agent;
+mod calendar;
 mod detail;
 mod health;
 mod health_steps;
@@ -33,6 +34,9 @@ pub(crate) mod test_support;
 #[cfg(test)]
 mod consistency_tests;
 
+pub use calendar::{
+    CalendarActivityRow, CalendarYearDay, get_calendar_year_days, list_calendar_activities,
+};
 pub use detail::{ActivityDetail, ActivityLap, get_activity};
 pub use health::{
     HealthDataSource, HealthRange, HeartRatePoint, HeartRateSummary, StepsBucket, StepsGrouping,
