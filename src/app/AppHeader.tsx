@@ -1,9 +1,9 @@
-// The app sidebar while a profile is open (task 7.3, design D7): the profile, navigation
-// (List, Totals, Settings), the profile menu, "Import folder or zip" and "Switch profile".
-import { Button } from '@astryxdesign/core/Button';
+// The app sidebar while a profile is open (task 7.3, design D7): the profile, navigation,
+// the profile menu, "Import folder or zip" and the quick-action footer bar.
+import { ButtonGroup } from '@astryxdesign/core/ButtonGroup';
 import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
-import { HStack } from '@astryxdesign/core/Layout';
+import { HStack, VStack } from '@astryxdesign/core/Layout';
 import {
   SideNav,
   SideNavCollapseButton,
@@ -11,20 +11,29 @@ import {
   SideNavItem,
   SideNavSection,
 } from '@astryxdesign/core/SideNav';
-import type { ReactNode } from 'react';
+import { Text } from '@astryxdesign/core/Text';
+import { type ReactNode, useState } from 'react';
 
 import { ColourSwatch } from '../features/profiles/components/ColourSwatch';
 import { ProfileMenu } from '../features/profiles/components/ProfileMenu';
 import type { Profile } from '../ipc/bindings/Profile';
+import type { WatchStatus } from '../ipc/bindings/WatchStatus';
+import { IpcError } from '../ipc/invoke';
+import { ejectWatch, openRepositoryUrl } from '../ipc/watch';
 import {
   ActivitiesIcon,
   CalendarIcon,
+  EjectIcon,
+  GitHubIcon,
   HeartRateIcon,
+  MoonIcon,
   RecordsIcon,
   StepsNavIcon,
+  SunIcon,
   TotalsIcon,
   WorkoutsIcon,
 } from '../shared/lib/icons';
+import { setThemeMode, useAppearance } from '../shared/lib/use-appearance';
 import { useSidebarCollapsed } from '../shared/lib/use-layout-prefs';
 import type { View } from './views';
 
@@ -36,6 +45,7 @@ interface AppHeaderSlots {
 interface AppHeaderProps extends AppHeaderSlots {
   profile: Profile;
   view: View;
+  mountedWatches: WatchStatus[];
   onNavigate: (view: View) => void;
   onSwitchProfile: () => void;
   onRenamed: (profile: Profile) => void;
@@ -99,8 +109,90 @@ function effectiveViewName(view: View): View['name'] {
   return view.name;
 }
 
+function SidebarFooterActions({
+  mountedWatches,
+  orientation,
+  onSwitchProfile,
+}: {
+  mountedWatches: WatchStatus[];
+  orientation: 'horizontal' | 'vertical';
+  onSwitchProfile: () => void;
+}) {
+  const appearance = useAppearance();
+  const [isEjecting, setEjecting] = useState(false);
+  const [ejectError, setEjectError] = useState<string | null>(null);
+  const watch = mountedWatches[0] ?? null;
+  const isDark = appearance === 'dark';
+  const themeLabel = isDark ? 'Switch to light mode' : 'Switch to dark mode';
+  const ejectLabel =
+    watch === null
+      ? 'No watch connected'
+      : isEjecting
+        ? `Ejecting ${watch.model}...`
+        : `${watch.model} connected. Click to eject.`;
+
+  async function handleEject() {
+    if (watch === null || isEjecting) return;
+    setEjectError(null);
+    setEjecting(true);
+    try {
+      await ejectWatch(watch.unitId);
+    } catch (error: unknown) {
+      setEjectError(error instanceof IpcError ? error.message : 'Could not eject the watch.');
+    } finally {
+      setEjecting(false);
+    }
+  }
+
+  return (
+    <VStack gap={1.5} hAlign="center">
+      <ButtonGroup label="Quick actions" orientation={orientation} size="sm">
+        <IconButton
+          label="Switch profile"
+          tooltip="Switch profile"
+          icon={<Icon icon="arrowsUpDown" size="sm" />}
+          onClick={onSwitchProfile}
+        />
+        <IconButton
+          label={themeLabel}
+          tooltip={themeLabel}
+          icon={<Icon icon={isDark ? SunIcon : MoonIcon} size="sm" />}
+          onClick={() => {
+            setThemeMode(isDark ? 'light' : 'dark');
+          }}
+        />
+        <IconButton
+          label={ejectLabel}
+          tooltip={ejectLabel}
+          icon={<Icon icon={EjectIcon} size="sm" color={watch === null ? 'inherit' : 'success'} />}
+          isDisabled={watch === null || isEjecting}
+          onClick={() => {
+            void handleEject();
+          }}
+        />
+        <IconButton
+          label="Open GitHub repository"
+          tooltip="GitHub repository"
+          icon={<Icon icon={GitHubIcon} size="sm" />}
+          onClick={() => {
+            void openRepositoryUrl();
+          }}
+        />
+      </ButtonGroup>
+      {orientation === 'horizontal' && ejectError !== null && (
+        <HStack gap={1} vAlign="center">
+          <Icon icon="error" color="error" size="sm" />
+          <Text type="supporting" size="2xs" role="alert">
+            {ejectError}
+          </Text>
+        </HStack>
+      )}
+    </VStack>
+  );
+}
+
 export function AppHeader(props: AppHeaderProps) {
-  const { profile, view } = props;
+  const { profile, view, mountedWatches } = props;
   const [isCollapsed, setCollapsed] = useSidebarCollapsed();
   return (
     <SideNav
@@ -137,22 +229,19 @@ export function AppHeader(props: AppHeaderProps) {
       {...(isCollapsed
         ? {
             footerIcons: (
-              <IconButton
-                label="Switch profile"
-                icon={<Icon icon="arrowsUpDown" />}
-                variant="ghost"
-                tooltip="Switch profile"
-                onClick={props.onSwitchProfile}
+              <SidebarFooterActions
+                mountedWatches={mountedWatches}
+                orientation="vertical"
+                onSwitchProfile={props.onSwitchProfile}
               />
             ),
           }
         : {
             footer: (
-              <Button
-                label="Switch profile"
-                variant="ghost"
-                width="100%"
-                onClick={props.onSwitchProfile}
+              <SidebarFooterActions
+                mountedWatches={mountedWatches}
+                orientation="horizontal"
+                onSwitchProfile={props.onSwitchProfile}
               />
             ),
           })}

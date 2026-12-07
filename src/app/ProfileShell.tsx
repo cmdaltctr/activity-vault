@@ -179,6 +179,7 @@ export function ProfileShell({ app, profile }: ProfileShellProps) {
           importAction={<ImportButton runner={runner} isSidebar />}
           profile={profile}
           view={app.view}
+          mountedWatches={watch.watches}
           onNavigate={app.navigate}
           onSwitchProfile={() => void app.switchProfile()}
           onRenamed={app.updateProfile}

@@ -6,6 +6,7 @@ import { Icon } from '@astryxdesign/core/Icon';
 import { HStack, Layout, LayoutContent, LayoutFooter } from '@astryxdesign/core/Layout';
 import { Text } from '@astryxdesign/core/Text';
 
+import { ImportIcon } from '../../../shared/lib/icons';
 import type { ImportRunner } from '../hooks/use-import-runner';
 
 interface ImportButtonProps {
@@ -67,7 +68,7 @@ export function ImportButton({ runner, isSidebar = false }: ImportButtonProps) {
       <Button
         label="Import folder or zip"
         variant={isSidebar ? 'primary' : 'secondary'}
-        icon={<Icon icon="upload" size="sm" />}
+        icon={<Icon icon={ImportIcon} size="sm" />}
         {...(isSidebar ? { width: '100%' } : {})}
         isDisabled={runner.isBusy}
         onClick={runner.openChooser}

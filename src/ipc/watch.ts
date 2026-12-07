@@ -21,3 +21,16 @@ export function detectWatches(): Promise<WatchStatus[]> {
 export async function openWatchAccessSettings(): Promise<void> {
   await invokeTyped<null>('open_watch_access_settings');
 }
+
+/**
+ * Safely ejects the mounted Garmin watch volume with `unitId` via macOS `diskutil eject`.
+ * Rejects with `invalid_input` if a watch job is running, `not_found` if unplugged, or `io`.
+ */
+export async function ejectWatch(unitId: number): Promise<void> {
+  await invokeTyped<null>('eject_watch', { unitId });
+}
+
+/** Opens the public Activity Vault GitHub repository in the default browser. */
+export async function openRepositoryUrl(): Promise<void> {
+  await invokeTyped<null>('open_repository_url');
+}

@@ -124,6 +124,39 @@ export const AddIcon = makeStrokeIcon({
   paths: ['M12 8v8M8 12h8'],
 });
 
+export const ImportIcon = makeStrokeIcon({
+  paths: [
+    'M10 3.5v8.5M6.5 8.5 10 12l3.5-3.5M4 13.5v1.5a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5v-1.5',
+  ],
+});
+
+export const MoonIcon = makeStrokeIcon({
+  paths: ['M15.5 12.2A5.8 5.8 0 0 1 7.8 4.5a6.2 6.2 0 1 0 7.7 7.7Z'],
+});
+
+export const SunIcon = makeStrokeIcon({
+  circles: [{ cx: '10', cy: '10', r: '3.2' }],
+  paths: [
+    'M10 3v1.5M10 15.5V17M3 10h1.5M15.5 10H17M5.1 5.1l1.1 1.1M13.8 13.8l1.1 1.1M14.9 5.1l-1.1 1.1M6.2 13.8l-1.1 1.1',
+  ],
+});
+
+export const EjectIcon = makeStrokeIcon({
+  paths: ['M10 4.5 15.5 11.5h-11L10 4.5ZM4.5 15h11'],
+});
+
+export const GitHubIcon: AppIconComponent = function GitHubGlyph(props: IconSvgProps) {
+  return createElement(
+    'svg',
+    { viewBox: '0 0 20 20', fill: 'currentColor', ...props },
+    createElement('path', {
+      fillRule: 'evenodd',
+      clipRule: 'evenodd',
+      d: 'M10 2a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8 8 0 0 0 10 2Z',
+    }),
+  );
+};
+
 /** Round swatch icon (disc, selected ring, or initial monogram) tinted with an Astryx CSS token. */
 export function makeSwatchIcon(
   tokenVar: string,
