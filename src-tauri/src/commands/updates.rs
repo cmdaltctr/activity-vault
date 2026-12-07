@@ -8,8 +8,8 @@
 //!    read-only folder): `app_not_in_applications`;
 //! 2. queues the update, so new imports and rebuilds are refused;
 //! 3. downloads and verifies the update, sending progress;
-//! 4. waits until no import or rebuild runs, installs, then restarts through Tauri core
-//!    (`AppHandle::request_restart`; `tauri-plugin-process` is not needed).
+//! 4. waits until no import or rebuild runs, installs, then relaunches cleanly through
+//!    `crate::restart::relaunch` (TDR-012; `tauri-plugin-process` is not needed).
 //!
 //! A failure in steps 3 or 4 clears the queued update and keeps the checked update, so
 //! "Try again" works. The installed app is unchanged.
@@ -49,7 +49,7 @@ pub fn restart_app<R: Runtime>(
         )
         .into());
     }
-    app.request_restart();
+    crate::restart::relaunch(&app);
     Ok(())
 }
 
@@ -99,7 +99,7 @@ pub async fn install_update<R: Runtime>(
     }
     match download_and_install(&state, &update, &on_progress).await {
         Ok(()) => {
-            app.request_restart();
+            crate::restart::relaunch(&app);
             Ok(())
         }
         Err(error) => {
