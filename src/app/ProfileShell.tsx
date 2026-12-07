@@ -18,6 +18,7 @@ import { PersonalRecordsPage } from '../features/records/components/PersonalReco
 import { AgentAccessSection } from '../features/settings/components/AgentAccessSection';
 import { AppearanceSection } from '../features/settings/components/AppearanceSection';
 import { IcloudSyncSection } from '../features/settings/components/IcloudSyncSection';
+import { LogsSection } from '../features/settings/components/LogsSection';
 import { OfflineMapsSection } from '../features/settings/components/OfflineMapsSection';
 import { RebuildSection } from '../features/settings/components/RebuildSection';
 import { SettingsPage } from '../features/settings/components/SettingsPage';
@@ -79,6 +80,7 @@ function SettingsView({
         />
       }
       agentAccess={<AgentAccessSection profile={profile} onChanged={app.updateProfile} />}
+      logs={<LogsSection />}
     />
   );
 }

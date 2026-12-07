@@ -13,6 +13,7 @@ import {
   summaryMetrics,
   xAxisLabel,
   xAxisSplits,
+  yAxisTicks,
   type StepsChartColours,
 } from './chart';
 import { addDays } from './range';
@@ -194,8 +195,15 @@ describe('chartData and chartOptions', () => {
     const yRange = opts.scales?.y?.range;
     if (typeof yRange !== 'function') throw new Error('y range function required');
     expect(yRange(chart, 10, 100_000, 'y')).toEqual([0, 100_000]);
+    expect(yRange(chart, 0, 13_200, 'y')).toEqual([0, 15_000]);
     expect(yRange(chart, 0, 0, 'y')).toEqual([0, 4]);
     expect(opts.scales?.x).toEqual({ time: false, range: [-0.5, 2.5] });
+
+    // Top axis tick must always sit at or above the highest bar (e.g. 13,200 -> 15,000).
+    const ticks13200 = yAxisTicks(13_200);
+    expect(ticks13200.max).toBe(15_000);
+    expect(ticks13200.splits.at(-1)).toBe(15_000);
+    expect(ticks13200.splits).toEqual([0, 2_500, 5_000, 7_500, 10_000, 12_500, 15_000]);
   });
 
   test('configures bar series, hover value readout, and setCursor callback', () => {

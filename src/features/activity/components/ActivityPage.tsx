@@ -33,8 +33,8 @@ import { DownloadAreaDialog } from './DownloadAreaDialog';
 import { RouteMap } from './RouteMap';
 import { SummaryPanel } from './SummaryPanel';
 
-/** Height of the map card in stacked mode, in CSS pixels. */
-const STACKED_MAP_HEIGHT = 420;
+/** Height of the map card in stacked mode, in CSS pixels (leaves room for charts below). */
+const STACKED_MAP_HEIGHT = 340;
 /** Taller map height in side-by-side mode so the map balances alongside the charts. */
 const SIDE_BY_SIDE_MAP_HEIGHT = 560;
 const STACKED_CONTENT_WIDTH = 1040;
@@ -198,6 +198,13 @@ function MapAndChartsSection({
     />
   );
 
+  const stickyRouteStyle = {
+    position: 'sticky' as const,
+    top: 0,
+    zIndex: 2,
+    backgroundColor: 'var(--color-background-surface)',
+  };
+
   if (isSideBySide && coords.length > 0) {
     return (
       <Grid
@@ -206,7 +213,7 @@ function MapAndChartsSection({
         gap={5}
         align="start"
       >
-        {routeBlock}
+        <VStack style={stickyRouteStyle}>{routeBlock}</VStack>
         {chartsBlock}
       </Grid>
     );
@@ -214,7 +221,13 @@ function MapAndChartsSection({
 
   return (
     <VStack gap={5}>
-      {routeBlock}
+      {coords.length > 0 ? (
+        <VStack data-testid="activity-sticky-route" paddingBlockEnd={3} style={stickyRouteStyle}>
+          {routeBlock}
+        </VStack>
+      ) : (
+        routeBlock
+      )}
       {chartsBlock}
     </VStack>
   );

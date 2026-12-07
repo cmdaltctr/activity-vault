@@ -1,10 +1,11 @@
-// Settings section for opt-in iCloud Drive archive and watch-backup sync (ADR-012).
+// Settings section for automatic-by-default iCloud Drive backup sync (ADR-016).
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
+import { Switch } from '@astryxdesign/core/Switch';
 import { Heading, Text } from '@astryxdesign/core/Text';
 
 import type { IcloudSyncOutcome } from '../../../ipc/bindings/IcloudSyncOutcome';
@@ -39,15 +40,22 @@ function outcomeSummary(outcome: IcloudSyncOutcome): string {
   return `${bits.join('. ')}.`;
 }
 
-function IcloudStatusHeader({ available }: { available: boolean }) {
-  const label = available ? 'Available' : 'Not available';
+function statusBadge(data: IcloudSyncStatus): { label: string; variant: 'success' | 'neutral' } {
+  if (!data.available) return { label: 'Not available', variant: 'neutral' };
+  if (!data.enabled) return { label: 'Disabled', variant: 'neutral' };
+  if (data.autoSync) return { label: 'Auto-sync on', variant: 'success' };
+  return { label: 'Manual sync', variant: 'success' };
+}
+
+function IcloudStatusHeader({ data }: { data: IcloudSyncStatus }) {
+  const badge = statusBadge(data);
   return (
     <HStack hAlign="between" vAlign="center" gap={3} wrap="wrap">
       <Heading level={3}>iCloud Drive / Activity Vault</Heading>
       <HStack gap={2} vAlign="center">
-        <StatusDot variant={available ? 'success' : 'neutral'} label={label} />
+        <StatusDot variant={badge.variant} label={badge.label} />
         <Text type="supporting" color="secondary">
-          {label}
+          {badge.label}
         </Text>
       </HStack>
     </HStack>
@@ -82,57 +90,107 @@ function IcloudOutcomeBanner({
   );
 }
 
-function IcloudSyncCard({
+function IcloudSyncActions({
   data,
-  profileId,
   syncing,
-  outcome,
-  errorText,
   onSync,
   onOpenFolder,
-  onDismissOutcome,
 }: {
   data: IcloudSyncStatus;
+  syncing: boolean;
+  onSync: () => Promise<void>;
+  onOpenFolder: () => Promise<void>;
+}) {
+  const canSync = data.available && data.enabled;
+  const disabledReason = !data.available
+    ? 'Enable iCloud Drive in System Settings'
+    : 'Turn on iCloud Drive sync above first';
+  return (
+    <HStack gap={2} wrap="wrap">
+      <Button
+        label={syncing ? 'Syncing...' : 'Sync now'}
+        variant="primary"
+        size="sm"
+        isDisabled={!canSync || syncing}
+        {...(canSync ? {} : { tooltip: disabledReason })}
+        clickAction={onSync}
+      />
+      {data.hasBackupFolder && (
+        <Button label="Open in Finder" variant="secondary" size="sm" clickAction={onOpenFolder} />
+      )}
+    </HStack>
+  );
+}
+
+interface IcloudSyncCardProps {
+  data: IcloudSyncStatus;
   profileId: string;
+  saving: boolean;
   syncing: boolean;
   outcome: IcloudSyncOutcome | null;
   errorText: string | null;
+  onToggleEnabled: (enabled: boolean) => Promise<void>;
+  onToggleAutoSync: (autoSync: boolean) => Promise<void>;
   onSync: () => Promise<void>;
   onOpenFolder: () => Promise<void>;
   onDismissOutcome: () => void;
-}) {
+}
+
+function IcloudSyncCard({
+  data,
+  profileId,
+  saving,
+  syncing,
+  outcome,
+  errorText,
+  onToggleEnabled,
+  onToggleAutoSync,
+  onSync,
+  onOpenFolder,
+  onDismissOutcome,
+}: IcloudSyncCardProps) {
+  const canSync = data.available && data.enabled;
+
   return (
     <Card variant="muted" padding={4}>
       <VStack gap={3}>
-        <IcloudStatusHeader available={data.available} />
-        <Text type="supporting" color="secondary">
-          {data.available
-            ? 'Copies profiles, original .FIT archive files and verified watch backups to your iCloud Drive / Activity Vault folder. Live databases stay on each Mac and rebuild cleanly from the archive.'
-            : 'Sign in to iCloud Drive in macOS System Settings to sync profiles, original .FIT files and watch backups across Macs.'}
-        </Text>
+        <IcloudStatusHeader data={data} />
+        {!data.available && (
+          <Text type="supporting" color="secondary">
+            Sign in to iCloud Drive in macOS System Settings to back up profiles, original .FIT
+            files and watch snapshots across Macs.
+          </Text>
+        )}
+        <Switch
+          label="Enable iCloud Drive sync"
+          description="Automatically creates iCloud Drive / Activity Vault and copies profiles, original .FIT files and verified watch backups. Live databases stay on this Mac."
+          value={data.enabled}
+          isLoading={saving}
+          onChange={(checked) => {
+            void onToggleEnabled(checked);
+          }}
+        />
+        <Switch
+          label="Auto-sync"
+          description="Sync automatically on launch and after imports or watch backups. Turn off to sync only when you click Sync now."
+          value={data.autoSync}
+          isDisabled={!canSync}
+          isLoading={saving}
+          onChange={(checked) => {
+            void onToggleAutoSync(checked);
+          }}
+        />
         {data.hasBackupFolder && (
           <Text type="supporting" color="secondary" hasTabularNumbers>
             {`${countPart(data.remoteProfiles, 'profile', 'profiles')} · ${countPart(data.remoteArchiveFiles, 'activity file', 'activity files')} · ${countPart(data.remoteSnapshots, 'watch backup', 'watch backups')} in iCloud`}
           </Text>
         )}
-        <HStack gap={2} wrap="wrap">
-          <Button
-            label={syncing ? 'Syncing...' : 'Sync with iCloud'}
-            variant="primary"
-            size="sm"
-            isDisabled={!data.available || syncing}
-            {...(data.available ? {} : { tooltip: 'Enable iCloud Drive in System Settings' })}
-            clickAction={onSync}
-          />
-          {data.hasBackupFolder && (
-            <Button
-              label="Open in Finder"
-              variant="secondary"
-              size="sm"
-              clickAction={onOpenFolder}
-            />
-          )}
-        </HStack>
+        <IcloudSyncActions
+          data={data}
+          syncing={syncing}
+          onSync={onSync}
+          onOpenFolder={onOpenFolder}
+        />
         <IcloudOutcomeBanner outcome={outcome} profileId={profileId} onDismiss={onDismissOutcome} />
         {errorText !== null && <Banner status="error" collapsible={false} title={errorText} />}
       </VStack>
@@ -150,15 +208,19 @@ export function IcloudSyncSection({ profileId }: IcloudSyncSectionProps) {
         : 'Could not check iCloud Drive.';
     return <Banner status="error" collapsible={false} title={message} />;
   }
-  if (!icloud.status.data) return null;
+  const data = icloud.status.data;
+  if (!data) return null;
 
   return (
     <IcloudSyncCard
-      data={icloud.status.data}
+      data={data}
       profileId={profileId}
+      saving={icloud.saving}
       syncing={icloud.syncing}
       outcome={icloud.outcome}
       errorText={icloud.errorText}
+      onToggleEnabled={(enabled) => icloud.updateSettings(enabled, data.autoSync)}
+      onToggleAutoSync={(autoSync) => icloud.updateSettings(data.enabled, autoSync)}
       onSync={icloud.syncNow}
       onOpenFolder={icloud.openFolder}
       onDismissOutcome={icloud.dismissOutcome}

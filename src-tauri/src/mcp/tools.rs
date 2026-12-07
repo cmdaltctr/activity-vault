@@ -1,4 +1,4 @@
-//! The six MCP tools. Each one parses its input, runs one [`AgentVault`] method on a
+//! The seven MCP tools. Each one parses its input, runs one [`AgentVault`] method on a
 //! blocking thread and returns the result as JSON text. A vault-core error becomes a tool
 //! error with its plain message; nothing panics into the protocol.
 
@@ -11,7 +11,7 @@ use rmcp::{ServerHandler, tool, tool_handler, tool_router};
 use serde::Serialize;
 use vault_core::queries::agent::AgentVault;
 
-use super::params::{ActivityInput, ListActivitiesInput, SqlInput, TotalsInput};
+use super::params::{ActivityInput, ListActivitiesInput, LogsInput, SqlInput, TotalsInput};
 
 /// What a tool returns: JSON text on success, a plain message on failure.
 type ToolResult = Result<String, String>;
@@ -146,6 +146,23 @@ impl VaultServer {
         })
         .await
     }
+
+    #[tool(
+        description = "Read recent privacy-safe Activity Vault diagnostic logs (no GPS, file \
+        paths, profile names or watch serials) to diagnose app, import, watch, rebuild or iCloud \
+        issues. Optional filters: level (info, warn, error), target (app, profile, import, \
+        rebuild, watch, icloud, mcp), and limit (default 200, max 500)."
+    )]
+    async fn get_app_logs(&self, Parameters(input): Parameters<LogsInput>) -> ToolResult {
+        self.call("get_app_logs", move |v| {
+            let level = input.parsed_level()?;
+            let limit = input
+                .limit
+                .map(|n| usize::try_from(n).unwrap_or(usize::MAX));
+            plain(v.app_logs(level, input.target.as_deref(), limit))
+        })
+        .await
+    }
 }
 
 #[tool_handler(router = self.tool_router)]
@@ -170,7 +187,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_server_offers_exactly_the_six_tools() {
+    fn the_server_offers_exactly_the_seven_tools() {
         let server = VaultServer::new(AgentVault::new(vault_core::paths::VaultPaths::new(
             "/nowhere",
         )));
@@ -186,6 +203,7 @@ mod tests {
             [
                 "get_activity",
                 "get_activity_series",
+                "get_app_logs",
                 "get_totals",
                 "list_activities",
                 "list_profiles",

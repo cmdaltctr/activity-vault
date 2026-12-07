@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use vault_core::logging::LogLevel;
 use vault_core::profiles::Profile;
 use vault_core::watch::export::{SnapshotExportOutcome, export_snapshot_zip};
 use vault_core::watch::restore::{
@@ -10,8 +11,8 @@ use vault_core::watch::restore::{
     execute_restore_with_progress, plan_restore, restore_activities_to_watch_with_progress,
 };
 use vault_core::watch::snapshot::{
-    SnapshotSummary, SnapshotVerification, list_snapshots, take_snapshot_with_progress,
-    verify_snapshot,
+    SnapshotSummary, SnapshotVerification, delete_snapshot, list_snapshots,
+    take_snapshot_with_progress, verify_snapshot,
 };
 use vault_core::watch::write::{WriteBatch, WriteFile, WriteKind, WriteOutcome, write_to_newfiles};
 use vault_core::watch::{MountedWatch, WatchProgress, find_watches};
@@ -40,12 +41,15 @@ impl AppState {
         let _lease = self.watch_queue.acquire(unit_id)?;
         let watch = self.mounted_watch(unit_id)?;
         let dir = self.paths.watch_unit_backups_dir(profile_id, unit_id);
-        Ok(take_snapshot_with_progress(
-            &watch.volume,
-            &dir,
-            Duration::ZERO,
-            on_progress,
-        )?)
+        let summary =
+            take_snapshot_with_progress(&watch.volume, &dir, Duration::ZERO, on_progress)?;
+        self.log(
+            LogLevel::Info,
+            "watch",
+            "Watch backup snapshot created",
+            Some(serde_json::json!({ "files": summary.file_count, "bytes": summary.total_bytes })),
+        );
+        Ok(summary)
     }
 
     /// Saves a watch snapshot as a `.zip` file chosen through the native save dialog.
@@ -77,6 +81,26 @@ impl AppState {
         let profile_id = self.open_profile_id()?;
         let snap_dir = self.snapshot_dir(profile_id, unit_id, snapshot_id)?;
         Ok(verify_snapshot(&snap_dir)?)
+    }
+
+    /// Moves `snapshot_id` for `unit_id` to the macOS Bin after checking update and watch guards.
+    pub fn delete_watch_snapshot(
+        &self,
+        unit_id: u32,
+        snapshot_id: &str,
+    ) -> Result<(), CommandError> {
+        let _work = self.guard.start_work()?;
+        let profile_id = self.open_profile_id()?;
+        let snap_dir = self.snapshot_dir(profile_id, unit_id, snapshot_id)?;
+        let _lease = self.watch_queue.acquire(unit_id)?;
+        delete_snapshot(&snap_dir)?;
+        self.log(
+            LogLevel::Info,
+            "watch",
+            "Watch backup snapshot moved to Bin",
+            None,
+        );
+        Ok(())
     }
 
     /// Toggles automatic daily snapshot on mount for an owned watch.

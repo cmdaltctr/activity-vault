@@ -14,6 +14,7 @@ pub mod domain;
 pub mod error;
 pub mod icloud;
 pub mod import;
+pub mod logging;
 pub mod maps;
 pub mod paths;
 pub mod profiles;

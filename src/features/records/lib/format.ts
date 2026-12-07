@@ -81,6 +81,14 @@ export function tabCount(
   return spec === undefined ? 0 : counts[spec.countKey];
 }
 
+/** Sport tabs that have at least one achieved record in this profile. */
+export function visibleRecordTabs(
+  counts: PersonalRecordTabCounts | undefined,
+): readonly (typeof RECORD_TABS)[number][] {
+  if (counts === undefined) return [];
+  return RECORD_TABS.filter((tab) => counts[tab.countKey] > 0);
+}
+
 /** Categorical colour matching the sport family in `src/shared/lib/sports.ts`. */
 export function sportGroupColor(group: RecordSportGroup): SportIconColor {
   return RECORD_TABS.find((tab) => tab.id === group)?.color ?? 'orange';

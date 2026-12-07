@@ -9,6 +9,7 @@ import type { SnapshotVerification } from '../../../ipc/bindings/SnapshotVerific
 import type { WatchProgress } from '../../../ipc/bindings/WatchProgress';
 import { IpcError } from '../../../ipc/invoke';
 import {
+  deleteWatchSnapshot,
   exportWatchSnapshot,
   listWatchSnapshots,
   setWatchAutoBackup,
@@ -27,9 +28,11 @@ export function useWatchBackupCard(
   const [toggling, setToggling] = useState(false);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [verification, setVerification] = useState<SnapshotVerification | null>(null);
   const [exported, setExported] = useState<SnapshotExportOutcome | null>(null);
   const [restoreTarget, setRestoreTarget] = useState<SnapshotSummary | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SnapshotSummary | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
   const snapshotsKey = ['profile', profileId, 'watch-snapshots', unitId];
@@ -93,6 +96,22 @@ export function useWatchBackupCard(
     }
   }
 
+  async function remove(snapshotId: string) {
+    setProblem(null);
+    setDeletingId(snapshotId);
+    try {
+      await deleteWatchSnapshot(unitId, snapshotId);
+      setDeleteTarget(null);
+      if (verification?.snapshotId === snapshotId) setVerification(null);
+      await queryClient.invalidateQueries({ queryKey: snapshotsKey });
+    } catch (err: unknown) {
+      setDeleteTarget(null);
+      setProblem(err instanceof IpcError ? err.message : 'Could not delete watch backup.');
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   return {
     snapshots,
     taking,
@@ -100,6 +119,7 @@ export function useWatchBackupCard(
     toggling,
     verifyingId,
     downloadingId,
+    deletingId,
     verification,
     dismissVerification: () => {
       setVerification(null);
@@ -110,10 +130,13 @@ export function useWatchBackupCard(
     },
     restoreTarget,
     setRestoreTarget,
+    deleteTarget,
+    setDeleteTarget,
     problem,
     toggleAutoBackup,
     takeNow,
     verify,
     download,
+    remove,
   };
 }

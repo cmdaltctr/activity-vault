@@ -179,6 +179,19 @@ fn export_snapshot_and_icloud_sync_work_over_ipc() {
         "link_watch",
         json!({ "id": pid, "unitId": UNIT, "model": "fenix 3 HR" }),
     );
+    let initial = h.ok("icloud_sync_status", json!({}));
+    assert_eq!(initial["available"], true);
+    assert_eq!(initial["enabled"], true);
+    assert_eq!(initial["autoSync"], true);
+
+    // Turn off auto-sync to test manual sync deterministically.
+    let manual_only = h.ok(
+        "set_icloud_sync_settings",
+        json!({ "enabled": true, "autoSync": false }),
+    );
+    assert_eq!(manual_only["enabled"], true);
+    assert_eq!(manual_only["autoSync"], false);
+
     let snap = h.ok(
         "take_watch_snapshot",
         json!({ "unitId": UNIT, "onProgress": CHANNEL }),
@@ -204,6 +217,19 @@ fn export_snapshot_and_icloud_sync_work_over_ipc() {
     assert_eq!(after["hasBackupFolder"], true);
     assert_eq!(after["remoteSnapshots"], 1);
 
+    // Disabling iCloud Drive sync blocks manual sync cleanly.
+    let disabled = h.ok(
+        "set_icloud_sync_settings",
+        json!({ "enabled": false, "autoSync": false }),
+    );
+    assert_eq!(disabled["enabled"], false);
+    let disabled_sync = h.err("sync_icloud_backup", json!({}));
+    assert_eq!(disabled_sync["kind"], "invalid_input");
+
+    h.ok(
+        "set_icloud_sync_settings",
+        json!({ "enabled": true, "autoSync": false }),
+    );
     h.state.guard.queue_update();
     let blocked_sync = h.err("sync_icloud_backup", json!({}));
     assert_eq!(blocked_sync["kind"], "update_pending");

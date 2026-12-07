@@ -23,6 +23,7 @@ use tauri_plugin_updater::Update;
 use vault_core::db::{Connection, open_app};
 use vault_core::import::rebuild::RebuildSession;
 use vault_core::import::session::ImportSession;
+use vault_core::logging::{LogLevel, append_log};
 use vault_core::maps::storage::{MapPack, load_packs, pack_may_hold_tile};
 use vault_core::maps::tiles::TileCoord;
 use vault_core::paths::VaultPaths;
@@ -126,6 +127,8 @@ pub struct AppState {
     map_packs: Mutex<Option<Vec<MapPack>>>,
     /// Cancellation flag of the single active offline map pack download, if any.
     map_download: Arc<Mutex<Option<Arc<AtomicBool>>>>,
+    /// Serialises automatic and manual iCloud Drive sync runs so two never overlap.
+    pub icloud_sync_lock: Mutex<()>,
     sessions: Mutex<Sessions>,
     hash_cache: Mutex<HashCache>,
     pending_update: Mutex<Option<Update>>,
@@ -155,6 +158,7 @@ impl AppState {
             map_http: Mutex::default(),
             map_packs: Mutex::default(),
             map_download: Arc::default(),
+            icloud_sync_lock: Mutex::default(),
             sessions: Mutex::default(),
             hash_cache: Mutex::default(),
             pending_update: Mutex::default(),
@@ -164,6 +168,17 @@ impl AppState {
     /// Resolves local and iCloud folders under the configured home directory.
     pub fn paths(&self) -> &VaultPaths {
         &self.paths
+    }
+
+    /// Appends one privacy-safe diagnostic log entry (never include paths, GPS, names or serials).
+    pub fn log(
+        &self,
+        level: LogLevel,
+        target: &str,
+        message: &str,
+        fields: Option<serde_json::Value>,
+    ) {
+        append_log(&self.paths.log_file(), level, target, message, fields);
     }
 
     /// Opens profile `id` and makes it the open profile. Any other open profile is
@@ -178,12 +193,30 @@ impl AppState {
         refuse_while_rebuilt(&sessions, id)?;
         sessions.open = None;
         let profile = self.store.get(id)?;
-        let conn = open_app(&self.paths.database(id))?;
+        let conn = match open_app(&self.paths.database(id)) {
+            Ok(conn) => conn,
+            Err(err) => {
+                let level = if matches!(err, Error::SchemaMismatch { .. }) {
+                    LogLevel::Warn
+                } else {
+                    LogLevel::Error
+                };
+                let cmd_err = CommandError::from(err);
+                self.log(
+                    level,
+                    "profile",
+                    "Profile database could not open",
+                    Some(serde_json::json!({ "kind": cmd_err.kind() })),
+                );
+                return Err(cmd_err);
+            }
+        };
         sessions.open = Some(OpenProfile {
             id,
             conn,
             import: None,
         });
+        self.log(LogLevel::Info, "profile", "Profile opened", None);
         Ok(profile)
     }
 

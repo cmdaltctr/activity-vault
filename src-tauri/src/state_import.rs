@@ -8,12 +8,14 @@
 
 use std::path::Path;
 
+use serde_json::json;
 use vault_core::db::Connection;
 use vault_core::import::scan::{Candidate, Scan, scan_source};
 use vault_core::import::session::{
     HashedFiles, ImportPlan, ImportProgress, ImportSession, ImportSource, hash_files,
     watch_candidates,
 };
+use vault_core::logging::LogLevel;
 use vault_core::watch::{find_watches, watch_error};
 use vault_core::{Error, Uuid};
 
@@ -50,18 +52,51 @@ impl AppState {
             ImportSource::Watch { unit_id } => Some(self.watch_queue.acquire(*unit_id)?),
             ImportSource::Folder | ImportSource::Zip => None,
         };
-        let Some(found) = self.find_files(profile, source)? else {
+        let source_kind = match source {
+            ImportSource::Folder => "folder",
+            ImportSource::Zip => "zip",
+            ImportSource::Watch { .. } => "watch",
+        };
+        let Some(found) = self.find_files(profile, source).inspect_err(|err| {
+            self.log(
+                LogLevel::Warn,
+                "import",
+                "Import scan failed",
+                Some(json!({ "source": source_kind, "kind": err.kind() })),
+            );
+        })?
+        else {
             return Ok(None);
         };
         let hashed = hash_files(found.candidates, found.scan, on_progress).map_err(|error| {
-            if found.on_watch {
+            let mapped = if found.on_watch {
                 watch_error(error)
             } else {
                 error
-            }
+            };
+            let cmd_err = CommandError::from(mapped);
+            self.log(
+                LogLevel::Error,
+                "import",
+                "Import hashing failed",
+                Some(json!({ "source": source_kind, "kind": cmd_err.kind() })),
+            );
+            cmd_err
         })?;
-        self.store_import(profile, hashed, work, watch_lease)
-            .map(Some)
+        let plan = self.store_import(profile, hashed, work, watch_lease)?;
+        self.log(
+            LogLevel::Info,
+            "import",
+            "Import planned",
+            Some(json!({
+                "source": source_kind,
+                "total": plan.total,
+                "newFiles": plan.new_files,
+                "duplicateFiles": plan.duplicate_files,
+                "unreadableFiles": plan.unreadable_files
+            })),
+        );
+        Ok(Some(plan))
     }
 
     /// Runs `step` on the import session `session_id`, the open profile's connection and

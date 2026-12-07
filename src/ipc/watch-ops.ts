@@ -50,6 +50,11 @@ export function exportWatchSnapshot(
   return invokeTyped('export_watch_snapshot', { unitId, snapshotId });
 }
 
+/** Moves saved watch snapshot `snapshotId` for `unitId` to the macOS Bin. */
+export function deleteWatchSnapshot(unitId: number, snapshotId: string): Promise<void> {
+  return invokeTyped('delete_watch_snapshot', { unitId, snapshotId });
+}
+
 /** Enables or disables automatic daily snapshots on watch mount. */
 export function setWatchAutoBackup(id: string, unitId: number, enabled: boolean): Promise<Profile> {
   return invokeTyped('set_watch_auto_backup', { id, unitId, enabled });

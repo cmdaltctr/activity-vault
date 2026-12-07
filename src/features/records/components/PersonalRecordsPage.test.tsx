@@ -285,21 +285,19 @@ describe('PersonalRecordsPage', () => {
     ]);
 
     const tabs = [...container.querySelectorAll<HTMLElement>('[role="tab"]')];
+    // Only sport groups with achieved all-time records are shown (Strength = 0 is hidden).
     expect(tabs.map((tab) => visibleText(tab).replace(/\d+$/, '').trim())).toEqual([
       'Steps',
       'Running',
       'Cycling',
       'Pool Swimming',
-      'Strength',
     ]);
     expect(findTab(container, 'Running').getAttribute('aria-selected')).toBe('true');
 
-    // Numeric badge counts appear when > 0 and are omitted when 0 (Strength = 0).
     expect(visibleText(findTab(container, 'Steps'))).toBe('Steps2');
     expect(visibleText(findTab(container, 'Running'))).toBe('Running4');
     expect(visibleText(findTab(container, 'Cycling'))).toBe('Cycling2');
     expect(visibleText(findTab(container, 'Pool Swimming'))).toBe('Pool Swimming1');
-    expect(visibleText(findTab(container, 'Strength'))).toBe('Strength');
 
     expect(headerCells(container)).toEqual(['Category', 'Record', 'Pace', 'Activity', 'Date']);
     expect(bodyRows(container)).toEqual([
@@ -348,13 +346,16 @@ describe('PersonalRecordsPage', () => {
       ['Longest Step Streak (Days)', '12 days', 'Daily total', '20 Nov 2025'],
       ['Most Steps in a Month', '', '', ''],
     ]);
+  });
 
-    await click(findTab(container, 'Strength'));
-    await vi.waitFor(() => {
-      expect(bodyRows(container)[0]?.[0]).toBe('Longest Session');
+  test('shows an empty state when a profile has zero records across all sports', async () => {
+    reply = () => ({
+      tabCounts: { steps: 0, running: 0, cycling: 0, poolSwimming: 0, strength: 0 },
+      records: [],
     });
-    expect(headerCells(container)).toEqual(['Category', 'Record', 'Activity', 'Date']);
-    expect(bodyRows(container)).toEqual([['Longest Session', '', '', '']]);
+    const { container } = await openPage();
+    expect(container.querySelectorAll('[role="tab"]')).toHaveLength(0);
+    expect(container.textContent).toContain('No personal records yet');
   });
 
   test('switches time period via SegmentedControl (12 Weeks to All Time)', async () => {

@@ -7,6 +7,7 @@
 
 pub mod icloud;
 pub mod import;
+pub mod logs;
 pub mod maps;
 pub mod profiles;
 pub mod queries;

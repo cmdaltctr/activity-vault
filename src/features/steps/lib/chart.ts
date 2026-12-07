@@ -141,6 +141,22 @@ function axisStyle(colours: StepsChartColours): uPlot.Axis {
   };
 }
 
+const MAX_Y_TICKS = 6;
+
+/** Picks a clean Y-axis upper bound (`>= max`) and matching ticks so bars never exceed the top line. */
+export function yAxisTicks(max: number): { max: number; splits: number[] } {
+  if (max <= 0) return { max: 4, splits: [0, 1, 2, 3, 4] };
+  let step = Y_INCRS.find((inc) => Math.ceil(max / inc) <= MAX_Y_TICKS);
+  if (step === undefined) {
+    const magnitude = 10 ** Math.floor(Math.log10(max / MAX_Y_TICKS));
+    step = Math.ceil(max / (MAX_Y_TICKS * magnitude)) * magnitude;
+  }
+  const top = Math.ceil(max / step) * step;
+  const splits: number[] = [];
+  for (let v = 0; v <= top; v += step) splits.push(v);
+  return { max: top, splits };
+}
+
 /** Builds uPlot options for the Steps bar chart. */
 export function chartOptions(
   buckets: readonly StepsBucket[],
@@ -153,6 +169,8 @@ export function chartOptions(
 ): uPlot.Options {
   const splits = xAxisSplits(buckets, range, grouping);
   const maxIndex = Math.max(buckets.length - 1, 0);
+  const maxSteps = buckets.reduce((highest, bucket) => Math.max(highest, bucket.steps), 0);
+  const yTicks = yAxisTicks(maxSteps);
 
   return {
     width: size.width,
@@ -160,7 +178,7 @@ export function chartOptions(
     legend: { show: false },
     scales: {
       x: { time: false, range: [-0.5, maxIndex + 0.5] },
-      y: { range: (_u, _min, max) => [0, max > 0 ? max : 4] },
+      y: { range: (_u, _min, max) => [0, yAxisTicks(max).max] },
     },
     axes: [
       {
@@ -172,7 +190,7 @@ export function chartOptions(
       {
         ...axisStyle(colours),
         size: 72,
-        incrs: Y_INCRS,
+        splits: () => yTicks.splits,
         values: (_u, tickSplits) => tickSplits.map((value) => formatStepsCount(value)),
       },
     ],

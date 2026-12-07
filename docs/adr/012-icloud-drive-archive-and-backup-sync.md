@@ -1,7 +1,7 @@
 # ADR-012: Opt-in iCloud Drive sync for immutable archives and watch backups
 
 - **Date:** 2026-12-06
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-016](./016-default-enabled-auto-icloud-sync.md)
 - **Deciders:** Project owner
 
 ## Context

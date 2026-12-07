@@ -182,6 +182,7 @@ mod stdio {
             [
                 "get_activity",
                 "get_activity_series",
+                "get_app_logs",
                 "get_totals",
                 "list_activities",
                 "list_profiles",
@@ -234,6 +235,12 @@ mod stdio {
             serde_json::from_str::<Value>(&text).unwrap()["rows"],
             json!([[1]])
         );
+
+        let (is_error, text) = server.call(8, "get_app_logs", json!({ "limit": 20 }));
+        assert!(!is_error, "{text}");
+        let logs: Value = serde_json::from_str(&text).unwrap();
+        assert!(logs["entries"].is_array());
+        assert!(logs.get("logPath").is_none());
 
         let status = server.close();
         assert!(status.success(), "{status}");

@@ -88,6 +88,42 @@ pub struct SqlInput {
     pub sql: String,
 }
 
+/// Input of `get_app_logs`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct LogsInput {
+    /// Optional severity filter: `info`, `warn` or `error`.
+    pub level: Option<String>,
+    /// Optional subsystem filter, for example `app`, `profile`, `import`, `rebuild`, `watch`, `mcp`.
+    pub target: Option<String>,
+    /// Maximum entries to return (default 200, max 500).
+    pub limit: Option<u32>,
+}
+
+impl LogsInput {
+    /// Converts `level` into [`vault_core::logging::LogLevel`].
+    ///
+    /// # Errors
+    /// Plain message when `level` is not one of `info`, `warn`, `warning`, `error`.
+    pub fn parsed_level(&self) -> Result<Option<vault_core::logging::LogLevel>, String> {
+        let Some(raw) = self
+            .level
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            return Ok(None);
+        };
+        match raw.to_ascii_lowercase().as_str() {
+            "info" => Ok(Some(vault_core::logging::LogLevel::Info)),
+            "warn" | "warning" => Ok(Some(vault_core::logging::LogLevel::Warn)),
+            "error" => Ok(Some(vault_core::logging::LogLevel::Error)),
+            "all" => Ok(None),
+            _ => Err("Unknown log level. Use info, warn, error or all.".to_owned()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -81,6 +81,18 @@ impl VaultPaths {
         self.data_dir().join("profiles.json")
     }
 
+    /// `<data>/activity-vault.log`: privacy-safe JSONL diagnostic log (ADR-015).
+    #[must_use]
+    pub fn log_file(&self) -> PathBuf {
+        self.data_dir().join("activity-vault.log")
+    }
+
+    /// `<data>/icloud-sync.json`: per-Mac iCloud Drive sync preferences (ADR-016).
+    #[must_use]
+    pub fn icloud_settings_file(&self) -> PathBuf {
+        self.data_dir().join("icloud-sync.json")
+    }
+
     /// `<data>/profiles/`: holds one folder per profile.
     #[must_use]
     pub fn profiles_dir(&self) -> PathBuf {
@@ -192,6 +204,14 @@ mod tests {
         assert_eq!(
             paths().profiles_file(),
             PathBuf::from(format!("{data}/profiles.json"))
+        );
+        assert_eq!(
+            paths().log_file(),
+            PathBuf::from(format!("{data}/activity-vault.log"))
+        );
+        assert_eq!(
+            paths().icloud_settings_file(),
+            PathBuf::from(format!("{data}/icloud-sync.json"))
         );
         assert_eq!(
             paths().profiles_dir(),

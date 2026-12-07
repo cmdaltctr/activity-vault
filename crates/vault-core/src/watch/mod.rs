@@ -21,6 +21,7 @@ pub mod export;
 pub mod poll;
 pub mod restore;
 pub mod snapshot;
+mod snapshot_delete;
 mod snapshot_verify;
 pub mod write;
 

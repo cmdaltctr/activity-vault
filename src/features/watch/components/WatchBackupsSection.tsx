@@ -2,6 +2,8 @@
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
+import { Icon } from '@astryxdesign/core/Icon';
+import { IconButton } from '@astryxdesign/core/IconButton';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { ProgressBar } from '@astryxdesign/core/ProgressBar';
 import { Spinner } from '@astryxdesign/core/Spinner';
@@ -9,6 +11,7 @@ import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Switch } from '@astryxdesign/core/Switch';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import type { UseQueryResult } from '@tanstack/react-query';
+import type { SVGProps } from 'react';
 
 import type { Profile } from '../../../ipc/bindings/Profile';
 import type { SnapshotExportOutcome } from '../../../ipc/bindings/SnapshotExportOutcome';
@@ -20,8 +23,21 @@ import { useWatchBackupCard } from '../hooks/use-watch-backup';
 import { formatBytes, formatSnapshotDate } from '../lib/snapshot-format';
 import { formatBackupProgress } from '../lib/watch-progress';
 import { ActivityRestoreSection } from './ActivityRestoreSection';
+import { DeleteSnapshotDialog } from './DeleteSnapshotDialog';
 import { RestoreDialog } from './RestoreDialog';
 import { WatchAccessCard } from './WatchAccessCard';
+
+function TrashIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" {...props}>
+      <path
+        d="M3.5 5.5h13M8 5.5V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5M6 5.5l.7 10a1.5 1.5 0 0 0 1.5 1.4h3.6a1.5 1.5 0 0 0 1.5-1.4l.7-10M8.5 9v4.5M11.5 9v4.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 interface WatchBackupsSectionProps {
   profile: Profile;
@@ -81,14 +97,19 @@ function ExportBanner({
   );
 }
 
-interface SnapshotRowProps {
-  snap: SnapshotSummary;
+interface SnapshotActionProps {
   isMounted: boolean;
   verifyingId: string | null;
   downloadingId: string | null;
+  deletingId: string | null;
   onVerify: (snapshotId: string) => Promise<void>;
   onDownload: (snapshotId: string) => Promise<void>;
   onRestore: (snap: SnapshotSummary) => void;
+  onDelete: (snap: SnapshotSummary) => void;
+}
+
+interface SnapshotRowProps extends SnapshotActionProps {
+  snap: SnapshotSummary;
 }
 
 function SnapshotRowActions({
@@ -96,9 +117,11 @@ function SnapshotRowActions({
   isMounted,
   verifyingId,
   downloadingId,
+  deletingId,
   onVerify,
   onDownload,
   onRestore,
+  onDelete,
 }: SnapshotRowProps) {
   const isVerified = snap.status === 'verified';
   const restoreTooltip = !isMounted
@@ -107,7 +130,7 @@ function SnapshotRowActions({
       ? {}
       : { tooltip: 'Damaged snapshots cannot be restored' };
   return (
-    <HStack gap={2} wrap="wrap">
+    <HStack gap={2} vAlign="center" wrap="wrap">
       <Button
         label={downloadingId === snap.id ? 'Saving...' : 'Download'}
         size="sm"
@@ -127,6 +150,17 @@ function SnapshotRowActions({
         {...restoreTooltip}
         onClick={() => {
           onRestore(snap);
+        }}
+      />
+      <IconButton
+        label={`Delete backup ${formatSnapshotDate(snap.createdAt)}`}
+        tooltip="Delete backup"
+        icon={<Icon icon={TrashIcon} color="error" />}
+        variant="ghost"
+        size="sm"
+        isDisabled={deletingId !== null}
+        onClick={() => {
+          onDelete(snap);
         }}
       />
     </HStack>
@@ -170,23 +204,11 @@ function SnapshotRow(props: SnapshotRowProps) {
   );
 }
 
-function WatchSnapshotsList({
-  snapshots,
-  isMounted,
-  verifyingId,
-  downloadingId,
-  onVerify,
-  onDownload,
-  onRestore,
-}: {
+interface WatchSnapshotsListProps extends SnapshotActionProps {
   snapshots: UseQueryResult<SnapshotSummary[]>;
-  isMounted: boolean;
-  verifyingId: string | null;
-  downloadingId: string | null;
-  onVerify: (snapshotId: string) => Promise<void>;
-  onDownload: (snapshotId: string) => Promise<void>;
-  onRestore: (snap: SnapshotSummary) => void;
-}) {
+}
+
+function WatchSnapshotsList({ snapshots, ...actions }: WatchSnapshotsListProps) {
   if (snapshots.isLoading) return <Spinner label="Loading snapshots" />;
   if (snapshots.error !== null) {
     return (
@@ -209,16 +231,7 @@ function WatchSnapshotsList({
   return (
     <VStack gap={2}>
       {snapshots.data.map((snap) => (
-        <SnapshotRow
-          key={snap.id}
-          snap={snap}
-          isMounted={isMounted}
-          verifyingId={verifyingId}
-          downloadingId={downloadingId}
-          onVerify={onVerify}
-          onDownload={onDownload}
-          onRestore={onRestore}
-        />
+        <SnapshotRow key={snap.id} snap={snap} {...actions} />
       ))}
     </VStack>
   );
@@ -249,6 +262,43 @@ function WatchConnectionBadge({
         {statusText}
       </Text>
     </HStack>
+  );
+}
+
+function WatchBackupDialogs({
+  watch,
+  restoreTarget,
+  deleteTarget,
+  onCloseRestore,
+  onCancelDelete,
+  onConfirmDelete,
+}: {
+  watch: Watch;
+  restoreTarget: SnapshotSummary | null;
+  deleteTarget: SnapshotSummary | null;
+  onCloseRestore: () => void;
+  onCancelDelete: () => void;
+  onConfirmDelete: (snapshotId: string) => Promise<void>;
+}) {
+  return (
+    <>
+      {restoreTarget !== null && (
+        <RestoreDialog
+          unitId={watch.unitId}
+          watchModel={watch.model}
+          snapshot={restoreTarget}
+          onClose={onCloseRestore}
+        />
+      )}
+      {deleteTarget !== null && (
+        <DeleteSnapshotDialog
+          watchModel={watch.model}
+          snapshot={deleteTarget}
+          onCancel={onCancelDelete}
+          onConfirm={() => onConfirmDelete(deleteTarget.id)}
+        />
+      )}
+    </>
   );
 }
 
@@ -325,21 +375,25 @@ function WatchBackupCard({
           isMounted={isMounted}
           verifyingId={card.verifyingId}
           downloadingId={card.downloadingId}
+          deletingId={card.deletingId}
           onVerify={card.verify}
           onDownload={card.download}
           onRestore={card.setRestoreTarget}
+          onDelete={card.setDeleteTarget}
         />
       </VStack>
-      {card.restoreTarget !== null && (
-        <RestoreDialog
-          unitId={watch.unitId}
-          watchModel={watch.model}
-          snapshot={card.restoreTarget}
-          onClose={() => {
-            card.setRestoreTarget(null);
-          }}
-        />
-      )}
+      <WatchBackupDialogs
+        watch={watch}
+        restoreTarget={card.restoreTarget}
+        deleteTarget={card.deleteTarget}
+        onCloseRestore={() => {
+          card.setRestoreTarget(null);
+        }}
+        onCancelDelete={() => {
+          card.setDeleteTarget(null);
+        }}
+        onConfirmDelete={card.remove}
+      />
     </Card>
   );
 }

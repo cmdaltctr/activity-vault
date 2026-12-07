@@ -3,7 +3,14 @@
 import { Button } from '@astryxdesign/core/Button';
 import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
-import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from '@astryxdesign/core/SideNav';
+import { HStack } from '@astryxdesign/core/Layout';
+import {
+  SideNav,
+  SideNavCollapseButton,
+  SideNavHeading,
+  SideNavItem,
+  SideNavSection,
+} from '@astryxdesign/core/SideNav';
 import type { ReactNode, SVGProps } from 'react';
 
 import { ColourSwatch } from '../features/profiles/components/ColourSwatch';
@@ -141,8 +148,7 @@ export function AppHeader(props: AppHeaderProps) {
       collapsible={{
         isCollapsed,
         onCollapsedChange: setCollapsed,
-        hasButton: true,
-        buttonLabel: 'Toggle sidebar',
+        hasButton: false,
       }}
       header={
         <SideNavHeading
@@ -150,17 +156,24 @@ export function AppHeader(props: AppHeaderProps) {
           heading={profile.name}
           subheading="Activity Vault"
           headerEndContent={
-            <ProfileMenu
-              profile={profile}
-              onRenamed={props.onRenamed}
-              onDeleted={props.onDeleted}
-            />
+            <HStack gap={1} vAlign="center">
+              <ProfileMenu
+                profile={profile}
+                onRenamed={props.onRenamed}
+                onDeleted={props.onDeleted}
+              />
+              <SideNavCollapseButton label="Collapse sidebar" size="sm" />
+            </HStack>
           }
         />
       }
-      {...(isCollapsed || props.importAction === undefined
-        ? {}
-        : { topContent: props.importAction })}
+      topContent={
+        isCollapsed ? (
+          <SideNavCollapseButton label="Expand sidebar" size="sm" />
+        ) : (
+          props.importAction
+        )
+      }
       {...(isCollapsed
         ? {
             footerIcons: (

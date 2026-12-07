@@ -8,7 +8,7 @@ import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/Segme
 import { Selector } from '@astryxdesign/core/Selector';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { Tab, TabList } from '@astryxdesign/core/TabList';
-import { Heading } from '@astryxdesign/core/Text';
+import { Heading, Text } from '@astryxdesign/core/Text';
 import { useId, useState } from 'react';
 
 import type { PersonalRecordRow } from '../../../ipc/bindings/PersonalRecordRow';
@@ -20,12 +20,12 @@ import {
   DEFAULT_PERIOD,
   DEFAULT_SPORT_GROUP,
   RECORD_PERIODS,
-  RECORD_TABS,
   buildCategoryFilterOptions,
   filterRecords,
   isRecordPeriod,
   isRecordSportGroup,
   tabCount,
+  visibleRecordTabs,
 } from '../lib/format';
 import { PersonalRecordsTable } from './PersonalRecordsTable';
 
@@ -76,7 +76,16 @@ export function PersonalRecordsPage({ profileId, onOpenActivity }: PersonalRecor
   const [period, setPeriod] = useState<RecordPeriod>(DEFAULT_PERIOD);
   const [categoryFilter, setCategoryFilter] = useState<string>(CATEGORY_FILTER_ALL);
 
-  const query = usePersonalRecords(profileId, sportGroup, period);
+  // All-time counts determine which sports exist in this profile so empty sports stay hidden
+  // and switching to a shorter time period never hides an active tab.
+  const allTimeQuery = usePersonalRecords(profileId, DEFAULT_SPORT_GROUP, DEFAULT_PERIOD);
+  const visibleTabs = visibleRecordTabs(allTimeQuery.data?.tabCounts);
+  const activeSportGroup =
+    visibleTabs.length > 0 && !visibleTabs.some((tab) => tab.id === sportGroup)
+      ? (visibleTabs[0]?.id ?? DEFAULT_SPORT_GROUP)
+      : sportGroup;
+
+  const query = usePersonalRecords(profileId, activeSportGroup, period);
   const categoryOptions = buildCategoryFilterOptions(query.data?.records ?? []);
 
   const handleSportChange = (value: string) => {
@@ -94,6 +103,8 @@ export function PersonalRecordsPage({ profileId, onOpenActivity }: PersonalRecor
     setCategoryFilter(value ?? CATEGORY_FILTER_ALL);
   };
 
+  const hasNoRecords = allTimeQuery.isSuccess && visibleTabs.length === 0;
+
   return (
     <Layout
       height="fill"
@@ -104,53 +115,72 @@ export function PersonalRecordsPage({ profileId, onOpenActivity }: PersonalRecor
       }
       content={
         <LayoutContent padding={6}>
-          <VStack gap={5}>
-            <TabList value={sportGroup} onChange={handleSportChange} role="tablist" hasDivider>
-              {RECORD_TABS.map((tab) => {
-                const count = tabCount(query.data?.tabCounts, tab.id);
-                return (
-                  <Tab
-                    key={tab.id}
-                    value={tab.id}
-                    label={tab.label}
-                    panelId={panelId}
-                    {...(count > 0
-                      ? { endContent: <Badge variant="neutral" label={String(count)} /> }
-                      : {})}
-                  />
-                );
-              })}
-            </TabList>
-            <VStack id={panelId} role="tabpanel" gap={5}>
-              <HStack hAlign="between" vAlign="center" gap={4} wrap="wrap">
-                <Selector
-                  label="Category"
-                  isLabelHidden
-                  size="sm"
-                  options={categoryOptions}
-                  value={categoryFilter}
-                  onChange={handleCategoryChange}
-                />
-                <SegmentedControl
-                  label="Time period"
-                  size="sm"
-                  value={period}
-                  onChange={handlePeriodChange}
+          {hasNoRecords ? (
+            <Card variant="muted" padding={6}>
+              <VStack gap={1} hAlign="center">
+                <Text weight="semibold">No personal records yet</Text>
+                <Text type="supporting" color="secondary">
+                  Import activities or watch monitoring files to populate personal records for your
+                  sports.
+                </Text>
+              </VStack>
+            </Card>
+          ) : (
+            <VStack gap={5}>
+              {visibleTabs.length > 0 && (
+                <TabList
+                  value={activeSportGroup}
+                  onChange={handleSportChange}
+                  role="tablist"
+                  hasDivider
                 >
-                  {RECORD_PERIODS.map((item) => (
-                    <SegmentedControlItem key={item.id} value={item.id} label={item.label} />
-                  ))}
-                </SegmentedControl>
-              </HStack>
-              <RecordsBody
-                sportGroup={sportGroup}
-                records={query.data?.records}
-                categoryFilter={categoryFilter}
-                error={query.error}
-                onOpenActivity={onOpenActivity}
-              />
+                  {visibleTabs.map((tab) => {
+                    const count = tabCount(query.data?.tabCounts, tab.id);
+                    return (
+                      <Tab
+                        key={tab.id}
+                        value={tab.id}
+                        label={tab.label}
+                        panelId={panelId}
+                        {...(count > 0
+                          ? { endContent: <Badge variant="neutral" label={String(count)} /> }
+                          : {})}
+                      />
+                    );
+                  })}
+                </TabList>
+              )}
+              <VStack id={panelId} role="tabpanel" gap={5}>
+                <HStack hAlign="between" vAlign="center" gap={4} wrap="wrap">
+                  <Selector
+                    label="Category"
+                    isLabelHidden
+                    size="sm"
+                    options={categoryOptions}
+                    value={categoryFilter}
+                    onChange={handleCategoryChange}
+                  />
+                  <SegmentedControl
+                    label="Time period"
+                    size="sm"
+                    value={period}
+                    onChange={handlePeriodChange}
+                  >
+                    {RECORD_PERIODS.map((item) => (
+                      <SegmentedControlItem key={item.id} value={item.id} label={item.label} />
+                    ))}
+                  </SegmentedControl>
+                </HStack>
+                <RecordsBody
+                  sportGroup={activeSportGroup}
+                  records={query.data?.records}
+                  categoryFilter={categoryFilter}
+                  error={query.error}
+                  onOpenActivity={onOpenActivity}
+                />
+              </VStack>
             </VStack>
-          </VStack>
+          )}
         </LayoutContent>
       }
     />

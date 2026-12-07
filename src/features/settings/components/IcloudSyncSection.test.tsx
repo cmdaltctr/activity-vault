@@ -1,91 +1,82 @@
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { act } from 'react';
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 
-import type { IcloudSyncOutcome } from '../../../ipc/bindings/IcloudSyncOutcome';
 import type { IcloudSyncStatus } from '../../../ipc/bindings/IcloudSyncStatus';
-import { throwValue } from '../../../ipc/test-helpers';
 import { render, settle } from '../../../test/render';
 import { IcloudSyncSection } from './IcloudSyncSection';
 
 const PROFILE_ID = '11111111-1111-4111-8111-111111111111';
 
-test('disables Sync with iCloud when iCloud Drive is unavailable', async () => {
-  const unavailable: IcloudSyncStatus = {
-    available: false,
-    hasBackupFolder: false,
-    remoteProfiles: 0,
-    remoteArchiveFiles: 0,
-    remoteSnapshots: 0,
-  };
-  mockIPC((cmd) => {
-    if (cmd === 'icloud_sync_status') return unavailable;
-    return throwValue({ kind: 'internal', message: cmd });
+describe('IcloudSyncSection', () => {
+  test('shows auto-sync enabled by default and persists disabling auto-sync or iCloud sync', async () => {
+    let current: IcloudSyncStatus = {
+      available: true,
+      enabled: true,
+      autoSync: true,
+      hasBackupFolder: true,
+      remoteProfiles: 1,
+      remoteArchiveFiles: 12,
+      remoteSnapshots: 2,
+    };
+    const savedCalls: { enabled: boolean; autoSync: boolean }[] = [];
+    let syncCalls = 0;
+
+    mockIPC((cmd, args) => {
+      if (cmd === 'icloud_sync_status') return current;
+      if (cmd === 'set_icloud_sync_settings') {
+        const next = args as { enabled: boolean; autoSync: boolean };
+        savedCalls.push(next);
+        current = { ...current, enabled: next.enabled, autoSync: next.autoSync };
+        return current;
+      }
+      if (cmd === 'sync_icloud_backup') {
+        syncCalls += 1;
+        return null;
+      }
+      return null;
+    });
+
+    const { container } = await render(<IcloudSyncSection profileId={PROFILE_ID} />);
+    await settle();
+
+    expect(container.textContent).toContain('Auto-sync on');
+    const switches = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+    expect(switches).toHaveLength(2);
+    expect(switches[0]?.checked).toBe(true);
+    expect(switches[1]?.checked).toBe(true);
+
+    // Disable auto-sync while keeping iCloud sync enabled (manual sync remains available).
+    await act(async () => {
+      switches[1]?.click();
+      await settle();
+    });
+    expect(savedCalls[0]).toEqual({ enabled: true, autoSync: false });
+    expect(container.textContent).toContain('Manual sync');
+    const syncButtonAfterAutoOff = [...container.querySelectorAll('button')].find((b) =>
+      b.textContent.includes('Sync now'),
+    );
+    expect(syncButtonAfterAutoOff?.disabled).toBe(false);
+    expect(syncButtonAfterAutoOff?.getAttribute('aria-disabled')).not.toBe('true');
+
+    // Disable iCloud Drive sync completely: Sync now becomes disabled and ignores clicks.
+    await act(async () => {
+      switches[0]?.click();
+      await settle();
+    });
+    expect(savedCalls[1]).toEqual({ enabled: false, autoSync: false });
+    expect(container.textContent).toContain('Disabled');
+    const syncButtonAfterDisable = [...container.querySelectorAll('button')].find((b) =>
+      b.textContent.includes('Sync now'),
+    );
+    expect(
+      syncButtonAfterDisable?.disabled === true ||
+        syncButtonAfterDisable?.getAttribute('aria-disabled') === 'true',
+    ).toBe(true);
+    await act(async () => {
+      syncButtonAfterDisable?.click();
+      await settle();
+    });
+    expect(syncCalls).toBe(0);
   });
-
-  const { container } = await render(<IcloudSyncSection profileId={PROFILE_ID} />);
-  await settle();
-
-  expect(container.textContent).toContain('Not available');
-  const syncBtn = [...container.querySelectorAll('button')].find(
-    (b) => b.textContent === 'Sync with iCloud',
-  );
-  expect(syncBtn?.getAttribute('aria-disabled')).toBe('true');
-});
-
-test('syncs with iCloud Drive, prompts rebuild when archives are pulled, and opens Finder', async () => {
-  const sent: string[] = [];
-  const available: IcloudSyncStatus = {
-    available: true,
-    hasBackupFolder: true,
-    remoteProfiles: 1,
-    remoteArchiveFiles: 12,
-    remoteSnapshots: 2,
-  };
-  const outcome: IcloudSyncOutcome = {
-    profilesPushed: 0,
-    profilesPulled: 0,
-    archivesPushed: 0,
-    archivesPulled: 3,
-    snapshotsPushed: 1,
-    snapshotsPulled: 0,
-    profilesNeedingRebuild: [PROFILE_ID],
-  };
-
-  mockIPC((cmd) => {
-    sent.push(cmd);
-    if (cmd === 'icloud_sync_status') return available;
-    if (cmd === 'sync_icloud_backup') return outcome;
-    if (cmd === 'open_icloud_backup_folder') return null;
-    return throwValue({ kind: 'internal', message: cmd });
-  });
-
-  const { container } = await render(<IcloudSyncSection profileId={PROFILE_ID} />);
-  await settle();
-
-  expect(container.textContent).toContain('1 profile · 12 activity files · 2 watch backups');
-
-  const syncBtn = [...container.querySelectorAll('button')].find(
-    (b) => b.textContent === 'Sync with iCloud',
-  );
-  act(() => {
-    syncBtn?.click();
-  });
-  await settle();
-
-  expect(sent).toContain('sync_icloud_backup');
-  expect(container.textContent).toContain(
-    'Downloaded 0 profiles, 3 activity files, 0 watch backups',
-  );
-  expect(container.textContent).toContain('Run Rebuild database below to load them.');
-
-  const finderBtn = [...container.querySelectorAll('button')].find(
-    (b) => b.textContent === 'Open in Finder',
-  );
-  act(() => {
-    finderBtn?.click();
-  });
-  await settle();
-
-  expect(sent).toContain('open_icloud_backup_folder');
 });

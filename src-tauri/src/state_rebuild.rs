@@ -8,6 +8,7 @@
 use vault_core::import::rebuild::{
     RebuildCounts, RebuildSession, RebuildStart, abort_rebuild, begin_rebuild, commit_rebuild,
 };
+use vault_core::logging::LogLevel;
 use vault_core::{Error, Uuid};
 
 use super::{AppState, OpenProfile, RebuildJob, Sessions, is_session};
@@ -53,6 +54,12 @@ impl AppState {
             session,
             _work: work,
         });
+        self.log(
+            LogLevel::Info,
+            "rebuild",
+            "Database rebuild started",
+            Some(serde_json::json!({ "totalFiles": total })),
+        );
         Ok(RebuildStart {
             session_id: id.hyphenated().to_string(),
             total,
@@ -96,6 +103,25 @@ impl AppState {
         let job = take_job(&mut sessions, session_id)?;
         sessions.open = None;
         let committed = commit_rebuild(job.session).map_err(CommandError::from);
+        match &committed {
+            Ok(counts) => self.log(
+                LogLevel::Info,
+                "rebuild",
+                "Database rebuild complete",
+                Some(serde_json::json!({
+                    "filesRead": counts.files_read,
+                    "activities": counts.activities_stored,
+                    "monitoring": counts.monitoring_stored,
+                    "damaged": counts.damaged,
+                })),
+            ),
+            Err(err) => self.log(
+                LogLevel::Error,
+                "rebuild",
+                "Database rebuild failed",
+                Some(serde_json::json!({ "kind": err.kind() })),
+            ),
+        }
         if committed.is_err() && !job.reopen {
             return committed;
         }

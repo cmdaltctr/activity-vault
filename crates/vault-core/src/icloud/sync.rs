@@ -8,6 +8,7 @@ use serde::Serialize;
 use ts_rs::TS;
 use uuid::Uuid;
 
+use super::settings::load_icloud_settings;
 use crate::archive::{is_sha256_hex, sha256_hex, write_archive};
 use crate::domain::AgentAccess;
 use crate::paths::VaultPaths;
@@ -15,12 +16,14 @@ use crate::profiles::{Profile, store};
 use crate::watch::snapshot::{SnapshotStatus, verify_snapshot};
 use crate::{Error, Result};
 
-/// Current availability and item counts in `iCloud Drive/Activity Vault`.
+/// Current availability, settings, and item counts in `iCloud Drive/Activity Vault`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct IcloudSyncStatus {
     pub available: bool,
+    pub enabled: bool,
+    pub auto_sync: bool,
     pub has_backup_folder: bool,
     pub remote_profiles: usize,
     pub remote_archive_files: usize,
@@ -47,9 +50,12 @@ pub struct IcloudSyncOutcome {
 /// # Errors
 /// [`Error::Json`] or [`Error::Io`] if an existing remote manifest cannot be read.
 pub fn icloud_status(paths: &VaultPaths) -> Result<IcloudSyncStatus> {
+    let settings = load_icloud_settings(paths)?;
     if !paths.icloud_drive_dir().is_dir() {
         return Ok(IcloudSyncStatus {
             available: false,
+            enabled: settings.enabled,
+            auto_sync: settings.auto_sync,
             has_backup_folder: false,
             remote_profiles: 0,
             remote_archive_files: 0,
@@ -60,6 +66,8 @@ pub fn icloud_status(paths: &VaultPaths) -> Result<IcloudSyncStatus> {
     if !vault.is_dir() {
         return Ok(IcloudSyncStatus {
             available: true,
+            enabled: settings.enabled,
+            auto_sync: settings.auto_sync,
             has_backup_folder: false,
             remote_profiles: 0,
             remote_archive_files: 0,
@@ -70,6 +78,8 @@ pub fn icloud_status(paths: &VaultPaths) -> Result<IcloudSyncStatus> {
     let (remote_archive_files, remote_snapshots) = count_remote_items(&vault.join("profiles"))?;
     Ok(IcloudSyncStatus {
         available: true,
+        enabled: settings.enabled,
+        auto_sync: settings.auto_sync,
         has_backup_folder: true,
         remote_profiles: profiles.len(),
         remote_archive_files,
@@ -82,9 +92,15 @@ pub fn icloud_status(paths: &VaultPaths) -> Result<IcloudSyncStatus> {
 /// Never reads or writes SQLite database files. Pulled profiles keep `agentAccess = off`.
 ///
 /// # Errors
-/// [`Error::NotFound`] if iCloud Drive is missing; [`Error::ArchiveDamaged`] on checksum failure;
-/// [`Error::Io`] / [`Error::Json`] on filesystem or manifest failures.
+/// [`Error::InvalidInput`] if iCloud Drive sync is disabled; [`Error::NotFound`] if iCloud Drive
+/// is missing; [`Error::ArchiveDamaged`] on checksum failure; [`Error::Io`] / [`Error::Json`]
+/// on filesystem or manifest failures.
 pub fn sync_with_icloud(paths: &VaultPaths) -> Result<IcloudSyncOutcome> {
+    if !load_icloud_settings(paths)?.enabled {
+        return Err(Error::InvalidInput(
+            "iCloud Drive sync is disabled. Enable it in Settings to sync.".into(),
+        ));
+    }
     if !paths.icloud_drive_dir().is_dir() {
         return Err(Error::NotFound(
             "iCloud Drive is not available on this Mac. Sign in to iCloud Drive in System Settings first."
