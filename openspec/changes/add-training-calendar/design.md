@@ -4,7 +4,7 @@
 
 See `proposal.md` for motivation and `specs/training-calendar/spec.md` for required behaviour. Builds on `add-watch-backup-and-transfer` (`write_to_newfiles`, `WorkoutsPage.tsx`, `encodeWorkout`, watch job queue, update guard) and existing query and UI primitives (`LocalRange` in `crates/vault-core/src/queries/period.rs`, `src/shared/lib/sports.ts`, `SideNav` in `src/app/AppHeader.tsx`).
 
-Rebase note: `docs/adr/013-bounded-offline-map-packs.md` is already taken on `dev`, and ADR-014 is reserved for Schema v2 / monitoring FIT import. Rebase `feat/add-training-calendar` onto `dev` before implementation and record this change's watch-write allowlist extension as **ADR-015**.
+Rebase note: `feat/add-training-calendar` is rebased onto `dev` (`edcc1c8`), where ADR-014 (Schema v2 / monitoring FIT), ADR-015 (diagnostic logs), and ADR-016 (default-enabled auto iCloud sync) are accepted and ADR-017 is reserved for `add-garmin-connect-json-import`. Record this change's watch-write allowlist extension as **ADR-018**, and live watch hardware findings as **TDR-011** (`TDR-010` is already taken on `dev`).
 
 Verified facts (2026-12-06):
 
@@ -16,7 +16,7 @@ Verified facts (2026-12-06):
 
 ## Goals / Non-Goals
 
-**Goals:** Garmin Connect-style Week, Month, and Year calendar views showing completed activities alongside scheduled workouts; fast local-date SQLite calendar queries with no GPS data; profile-local workout templates and calendar entries that survive SQLite rebuilds; offline `FIT_TYPE_7` + paired workout `.FIT` encoding verified by round-trip decoding; read-only merge of existing watch `SCHEDULE.FIT`; and strict adherence to ADR-011 safe `NEWFILES` writes (extended by ADR-015).
+**Goals:** Garmin Connect-style Week, Month, and Year calendar views showing completed activities alongside scheduled workouts; fast local-date SQLite calendar queries with no GPS data; profile-local workout templates and calendar entries that survive SQLite rebuilds; offline `FIT_TYPE_7` + paired workout `.FIT` encoding verified by round-trip decoding; read-only merge of existing watch `SCHEDULE.FIT`; and strict adherence to ADR-011 safe `NEWFILES` writes (extended by ADR-018).
 
 **Non-Goals:** Garmin Connect cloud sync, adaptive plans, course scheduling in v1, deleting older workout files from `GARMIN/WORKOUTS`, or Connect IQ `.PRG` apps.
 
@@ -51,9 +51,9 @@ In `vault-core/src/watch/`:
 
 - **Why:** when a watch ingests a new `FIT_TYPE_7` file from `NEWFILES`, Garmin firmware replaces the active schedule table. Reading and merging existing watch entries avoids wiping entries put there from the watch itself or earlier tools.
 
-### D5. Single-batch NEWFILES sync under ADR-011 guards (ADR-015)
+### D5. Single-batch NEWFILES sync under ADR-011 guards (ADR-018)
 
-Add `WriteKind::Schedule` in `crates/vault-core/src/watch/write.rs` (recorded in ADR-015). One click of "Sync calendar to watch" constructs the workout `.FIT` bytes for distinct scheduled workouts plus one `schedules` `.FIT` file and passes the entire batch through `write_to_newfiles`.
+Add `WriteKind::Schedule` in `crates/vault-core/src/watch/write.rs` (recorded in ADR-018). One click of "Sync calendar to watch" constructs the workout `.FIT` bytes for distinct scheduled workouts plus one `schedules` `.FIT` file and passes the entire batch through `write_to_newfiles`.
 
 - **Why:** `write_to_newfiles` checks traversal, symlinks, flat `GARMIN/NEWFILES`, `create_new(true)`, `sync_all()`, and free space covering the whole batch + 2 MB before writing a byte, and holds `UpdateGuard` + the watch job queue lock. All existing `WriteKind::Course` / `WriteKind::Workout` naming (`[A-Z0-9]{8}.FIT`) applies unchanged.
 
@@ -82,8 +82,8 @@ Expose both through thin Tauri commands (`list_calendar_activities`, `get_calend
 
 ## Risks / Trade-offs
 
-- [Watch firmware expects noon or midnight in `scheduledTime`, or needs existing `GARMIN/WORKOUTS` cleared if full] → Encode local midnight initially (matching FIT spec `localDateTime` for day entries) and verify live on Fenix 3 HR hardware in task 6.2; document the observed watch behaviour in a TDR and cap synced distinct workouts at 20 with a plain warning.
+- [Watch firmware expects noon or midnight in `scheduledTime`, or needs existing `GARMIN/WORKOUTS` cleared if full] → Encode local midnight initially (matching FIT spec `localDateTime` for day entries) and verify live on Fenix 3 HR hardware in task 6.2; document the observed watch behaviour in TDR-011 and cap synced distinct workouts at 20 with a plain warning.
 - [Existing `SCHEDULE.FIT` on an older watch fails to decode] → Surface a clear warning before overwriting rather than silently dropping unknown watch entries, and take/recommend a watch backup snapshot first (already integrated).
 - [Dense multi-activity days in Month view could crowd cells] → Keep Month cells compact with concise chips and sport left accents, and let Week view show full daily cards.
 - [Multi-step UI could bloat `WorkoutsPage.tsx`] → Keep `WorkoutsPage.tsx` focused on building/saving workouts and place Week/Month/Year calendar views, pure calendar maths (`src/features/calendar/lib/`), and watch sync logic under `src/features/calendar/`.
-- [Branch drift from `dev` on ADR numbering] → Rebase `feat/add-training-calendar` onto `dev` before implementation so ADR-015 sits cleanly after ADR-013 (`013-bounded-offline-map-packs.md`) and reserved ADR-014.
+- [Branch drift from `dev` on ADR numbering] → Rebased `feat/add-training-calendar` onto `dev` (`edcc1c8`) before implementation so ADR-018 sits cleanly after accepted ADR-014..016 and reserved ADR-017.

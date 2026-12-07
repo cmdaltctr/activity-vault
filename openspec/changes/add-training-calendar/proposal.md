@@ -26,8 +26,8 @@ None. (Builds on `watch-transfer`, `profiles`, and existing activity queries wit
 
 ## Impact
 
-- Rebase `feat/add-training-calendar` onto `dev` before implementation: `docs/adr/013-bounded-offline-map-packs.md` is already taken on `dev` and ADR-014 is reserved for Schema v2 / monitoring FIT import.
-- New ADR-015 extending ADR-011's explicit `GARMIN/NEWFILES` write allowlist to cover `FIT_TYPE_7` schedule files.
+- Rebased `feat/add-training-calendar` onto `dev` (`edcc1c8`), where ADR-014 (Schema v2 / monitoring FIT), ADR-015 (diagnostic logs), and ADR-016 (default-enabled auto iCloud sync) are accepted and ADR-017 is reserved for `add-garmin-connect-json-import`.
+- New ADR-018 extending ADR-011's explicit `GARMIN/NEWFILES` write allowlist to cover `FIT_TYPE_7` schedule files.
 - New `crates/vault-core/src/calendar/` module and `VaultPaths::training_calendar_file(profile_id)` (`profiles/<uuid>/training-calendar.json`).
 - New lightweight local-date SQLite queries in `crates/vault-core/src/queries/calendar.rs` (`list_calendar_activities`, `get_calendar_year_days`).
 - Small extension to `crates/vault-core/src/watch/write.rs` (`WriteKind::Schedule`) plus read-only `read_watch_schedule` and `GarminDevice.xml` `FIT_TYPE_7` support check.

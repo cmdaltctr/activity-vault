@@ -1,10 +1,10 @@
 # Tasks
 
-Starts after approval of this proposal, `add-watch-backup-and-transfer`, and rebasing `feat/add-training-calendar` onto `dev` (where ADR-013 is bounded offline map packs and ADR-014 is reserved for Schema v2 / monitoring FIT import). Follow `AGENTS.md`. Core storage, calendar SQLite queries, `FIT_TYPE_7` watch checks and schedule codecs are test-first with mutation checks.
+Starts after approval of this proposal, `add-watch-backup-and-transfer`, and rebasing `feat/add-training-calendar` onto `dev` (where ADR-014..016 are accepted and ADR-017 is reserved for `add-garmin-connect-json-import`). Follow `AGENTS.md`. Core storage, calendar SQLite queries, `FIT_TYPE_7` watch checks and schedule codecs are test-first with mutation checks.
 
 ## 1. Records and docs
 
-- [ ] 1.1 Write ADR-015 extending ADR-011's explicit `GARMIN/NEWFILES` allowlist to `FIT_TYPE_7` schedules (`WriteKind::Schedule`); verify `docs/adr/README.md` lists ADR-015
+- [ ] 1.1 Write ADR-018 extending ADR-011's explicit `GARMIN/NEWFILES` allowlist to `FIT_TYPE_7` schedules (`WriteKind::Schedule`); verify `docs/adr/README.md` lists ADR-018
 - [ ] 1.2 Add a "Training Calendar (FIT_TYPE_7)" section to `docs/research.md` and update `docs/api/integrations.md` with `GARMIN/SCHEDULE/SCHEDULE.FIT` read-only merge rules; verify every claim is marked verified or unverified
 
 ## 2. Profile storage, calendar queries and watch support (vault-core)
@@ -34,8 +34,8 @@ Starts after approval of this proposal, `add-watch-backup-and-transfer`, and reb
 ## 6. Verification and live watch test
 
 - [ ] 6.1 Run `npm run check`, `npx astryx doctor` and `openspec validate add-training-calendar --strict`; verify zero errors or warnings
-- [ ] 6.2 Real test on Fenix 3 HR: schedule a workout onto today/tomorrow, sync calendar through `GARMIN/NEWFILES`, eject, confirm the workout appears on the watch's Training Calendar with Garmin Connect absent, and record findings in a TDR
-- [ ] 6.3 Repeat verification on Fenix 5S when available and note any watch-model differences in the TDR
+- [ ] 6.2 Real test on Fenix 3 HR: schedule a workout onto today/tomorrow, sync calendar through `GARMIN/NEWFILES`, eject, confirm the workout appears on the watch's Training Calendar with Garmin Connect absent, and record findings in TDR-011
+- [ ] 6.3 Repeat verification on Fenix 5S when available and note any watch-model differences in TDR-011
 
 ## Workflow follow-up
 
