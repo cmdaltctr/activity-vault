@@ -38,7 +38,7 @@ Starts after approval of this proposal. Follow `AGENTS.md`. Core map maths, PMTi
 ## 7. Integration verification
 
 - [x] 7.1 Run `npm run check`, `npx astryx doctor` and `openspec validate add-offline-maps --strict`; verify zero errors or warnings
-- [ ] 7.2 Live built-app verification: search and download a local city pack, disconnect Wi-Fi, and verify routes inside that city render full map tiles and labels in Light and Dark modes while uncovered routes fall back cleanly without errors
+- [x] 7.2 Live built-app verification: search and download a local city pack, disconnect Wi-Fi, and verify routes inside that city render full map tiles and labels in Light and Dark modes while uncovered routes fall back cleanly without errors
 
 ## Workflow follow-up
 
