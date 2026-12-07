@@ -3,7 +3,10 @@
 export type View =
   | { name: 'picker' }
   | { name: 'list' }
-  | { name: 'activity'; id: number }
+  | { name: 'activity'; id: number; backTo?: 'list' | 'records' }
   | { name: 'totals' }
+  | { name: 'records' }
+  | { name: 'heart-rate' }
+  | { name: 'steps' }
   | { name: 'workouts' }
   | { name: 'settings' };

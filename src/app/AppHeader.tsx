@@ -50,6 +50,42 @@ function WorkoutsIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+function RecordsIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" {...props}>
+      <path
+        d="M6 4h8v4a4 4 0 0 1-8 0V4ZM6 6H4a1.5 1.5 0 0 0 0 3h2M14 6h2a1.5 1.5 0 0 1 0 3h-2M10 12v4M7 16h6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function HeartRateIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" {...props}>
+      <path
+        d="M10 16.5s-6-3.7-6-8.3A3.5 3.5 0 0 1 10 5.6a3.5 3.5 0 0 1 6 2.6c0 4.6-6 8.3-6 8.3Z"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function StepsIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" {...props}>
+      <path
+        d="M7.5 3.5c1.2 0 2 1.2 2 2.8S8.7 9 7.5 9s-2-1-2-2.7 0.8-2.8 2-2.8ZM7 11.2h1.2M12.5 8.5c1.2 0 2 1.2 2 2.8s-.8 2.7-2 2.7-2-1-2-2.7.8-2.8 2-2.8ZM12 16.2h1.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 // The activity page sits under Activities, so Activities stays selected there.
 const NAV = [
   {
@@ -59,10 +95,28 @@ const NAV = [
     icon: TotalsIcon,
   },
   {
+    label: 'Personal Records',
+    view: { name: 'records' } as View,
+    selectedFor: ['records'] as View['name'][],
+    icon: RecordsIcon,
+  },
+  {
     label: 'Activities',
     view: { name: 'list' } as View,
     selectedFor: ['list', 'activity'] as View['name'][],
     icon: ActivitiesIcon,
+  },
+  {
+    label: 'Heart Rate',
+    view: { name: 'heart-rate' } as View,
+    selectedFor: ['heart-rate'] as View['name'][],
+    icon: HeartRateIcon,
+  },
+  {
+    label: 'Steps',
+    view: { name: 'steps' } as View,
+    selectedFor: ['steps'] as View['name'][],
+    icon: StepsIcon,
   },
   {
     label: 'Workouts',

@@ -5,19 +5,23 @@
 // share one run, and the run ends when the profile closes.
 import { AppShell } from '@astryxdesign/core/AppShell';
 import { VStack } from '@astryxdesign/core/VStack';
+import type { ReactNode } from 'react';
 
 import { ActivitiesPage } from '../features/activities/components/ActivitiesPage';
 import { ActivityPage } from '../features/activity/components/ActivityPage';
+import { HeartRatePage } from '../features/heart-rate/components/HeartRatePage';
 import { ImportButton } from '../features/import/components/ImportButton';
 import { useImportRunner } from '../features/import/hooks/use-import-runner';
 import { WatchMoveDialog } from '../features/profiles/components/WatchMoveDialog';
 import { useWatchMove } from '../features/profiles/hooks/use-watch-move';
+import { PersonalRecordsPage } from '../features/records/components/PersonalRecordsPage';
 import { AgentAccessSection } from '../features/settings/components/AgentAccessSection';
 import { AppearanceSection } from '../features/settings/components/AppearanceSection';
 import { IcloudSyncSection } from '../features/settings/components/IcloudSyncSection';
 import { OfflineMapsSection } from '../features/settings/components/OfflineMapsSection';
 import { RebuildSection } from '../features/settings/components/RebuildSection';
 import { SettingsPage } from '../features/settings/components/SettingsPage';
+import { StepsPage } from '../features/steps/components/StepsPage';
 import { TotalsPage } from '../features/totals/components/TotalsPage';
 import { WorkoutsPage } from '../features/transfer/components/WorkoutsPage';
 import { UpdateNotice } from '../features/updates/components/UpdateNotice';
@@ -29,6 +33,7 @@ import type { Profile } from '../ipc/bindings/Profile';
 import type { WatchStatus } from '../ipc/bindings/WatchStatus';
 import { AppHeader } from './AppHeader';
 import type { AppState } from './use-app-state';
+import type { View } from './views';
 
 interface ProfileShellProps {
   app: AppState;
@@ -44,71 +49,85 @@ interface PageProps {
   onImport: () => void;
 }
 
-function Page({
+function SettingsView({
   app,
   profile,
   mountedWatches,
   watchProblem,
   isCheckingWatches,
-  onImport,
-}: PageProps) {
-  const { view, navigate } = app;
-  switch (view.name) {
-    case 'activity':
-      return (
-        <ActivityPage
-          profileId={profile.id}
-          activityId={view.id}
+}: Omit<PageProps, 'onImport'>) {
+  return (
+    <SettingsPage
+      appearance={<AppearanceSection />}
+      offlineMaps={<OfflineMapsSection />}
+      watchBackups={
+        <WatchBackupsSection
           profile={profile}
           mountedWatches={mountedWatches}
-          onBack={() => {
-            navigate({ name: 'list' });
-          }}
+          watchProblem={watchProblem}
+          isCheckingWatches={isCheckingWatches}
+          onProfileChanged={app.updateProfile}
         />
-      );
-    case 'totals':
-      return <TotalsPage profileId={profile.id} />;
-    case 'workouts':
-      return <WorkoutsPage profile={profile} mountedWatches={mountedWatches} />;
-    case 'settings':
-      return (
-        <SettingsPage
-          appearance={<AppearanceSection />}
-          offlineMaps={<OfflineMapsSection />}
-          watchBackups={
-            <WatchBackupsSection
-              profile={profile}
-              mountedWatches={mountedWatches}
-              watchProblem={watchProblem}
-              isCheckingWatches={isCheckingWatches}
-              onProfileChanged={app.updateProfile}
-            />
-          }
-          icloudSync={<IcloudSyncSection profileId={profile.id} />}
-          updates={<UpdatesSection />}
-          rebuild={
-            <RebuildSection
-              profile={profile}
-              onProfileClosed={app.leave}
-              onRunningChange={app.setRebuilding}
-            />
-          }
-          agentAccess={<AgentAccessSection profile={profile} onChanged={app.updateProfile} />}
+      }
+      icloudSync={<IcloudSyncSection profileId={profile.id} />}
+      updates={<UpdatesSection />}
+      rebuild={
+        <RebuildSection
+          profile={profile}
+          onProfileClosed={app.leave}
+          onRunningChange={app.setRebuilding}
         />
-      );
-    // The picker never shows while a profile is open; `picker` is here only to cover the union.
-    case 'list':
-    case 'picker':
-      return (
-        <ActivitiesPage
-          profileId={profile.id}
-          onOpen={(id) => {
-            navigate({ name: 'activity', id });
-          }}
-          onImport={onImport}
-        />
-      );
+      }
+      agentAccess={<AgentAccessSection profile={profile} onChanged={app.updateProfile} />}
+    />
+  );
+}
+
+function Page(props: PageProps) {
+  const { app, profile, mountedWatches, onImport } = props;
+  const { view, navigate } = app;
+  const openActivity = (id: number, backTo: 'list' | 'records') => {
+    navigate({ name: 'activity', id, backTo });
+  };
+  const simpleViews: Partial<Record<View['name'], ReactNode>> = {
+    totals: <TotalsPage profileId={profile.id} />,
+    records: (
+      <PersonalRecordsPage
+        profileId={profile.id}
+        onOpenActivity={(id) => {
+          openActivity(id, 'records');
+        }}
+      />
+    ),
+    'heart-rate': <HeartRatePage profileId={profile.id} />,
+    steps: <StepsPage profileId={profile.id} />,
+    workouts: <WorkoutsPage profile={profile} mountedWatches={mountedWatches} />,
+    settings: <SettingsView {...props} />,
+  };
+  if (view.name === 'activity') {
+    return (
+      <ActivityPage
+        profileId={profile.id}
+        activityId={view.id}
+        profile={profile}
+        mountedWatches={mountedWatches}
+        onBack={() => {
+          navigate({ name: view.backTo ?? 'list' });
+        }}
+      />
+    );
   }
+  return (
+    simpleViews[view.name] ?? (
+      <ActivitiesPage
+        profileId={profile.id}
+        onOpen={(id) => {
+          openActivity(id, 'list');
+        }}
+        onImport={onImport}
+      />
+    )
+  );
 }
 
 export function ProfileShell({ app, profile }: ProfileShellProps) {

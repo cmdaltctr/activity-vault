@@ -2,6 +2,7 @@
 // from Astryx tokens, so the caller rebuilds the options when the appearance changes.
 import type uPlot from 'uplot';
 
+import { softFill } from '../../../shared/lib/tokens';
 import { DASH, formatClock } from '../../../shared/lib/units';
 import type { Axis, ChartKind } from './chart-data';
 import { formatAxisValue, formatChartValue } from './chart-format';
@@ -46,15 +47,6 @@ const LABELS: Record<ChartKind, string> = {
 
 function axisStyle(colours: ChartColours): uPlot.Axis {
   return { stroke: colours.axis, grid: { stroke: colours.grid }, ticks: { stroke: colours.grid } };
-}
-
-/** Soft translucent fill beneath a line from a resolved `rgb(...)` or `rgba(...)` colour. */
-function softFill(colour: string): string | undefined {
-  const match = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(colour);
-  if (match === null) return undefined;
-  const [, r, g, b] = match;
-  if (r === undefined || g === undefined || b === undefined) return undefined;
-  return `rgba(${r}, ${g}, ${b}, 0.12)`;
 }
 
 /** The options for one chart: x is distance or time, y is the chart's data type. */

@@ -29,7 +29,7 @@ import {
 } from '../lib/format';
 import { PersonalRecordsTable } from './PersonalRecordsTable';
 
-export interface PersonalRecordsPageProps {
+interface PersonalRecordsPageProps {
   profileId: string;
   onOpenActivity: (activityId: number) => void;
 }

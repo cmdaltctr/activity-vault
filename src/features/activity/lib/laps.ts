@@ -180,6 +180,18 @@ function resolveOverallSpeed(
   return null;
 }
 
+function summaryPhysio(detail: ActivityDetail) {
+  const { laps } = detail;
+  return {
+    avgHr: detail.avgHeartRate ?? weightedAverage(laps, (l) => l.avgHeartRate),
+    maxHr: detail.maxHeartRate ?? maxNullable(laps.map((l) => l.maxHeartRate)),
+    ascent: detail.ascent ?? sumNullable(laps.map((l) => l.ascent)),
+    descent: detail.descent ?? sumNullable(laps.map((l) => l.descent)),
+    avgPower: detail.avgPower ?? weightedAverage(laps, (l) => l.avgPower),
+    avgCadence: detail.avgCadence ?? weightedAverage(laps, (l) => l.avgCadence),
+  };
+}
+
 function buildSummaryRow(
   detail: ActivityDetail,
   lapTimeSum: number | null,
@@ -188,6 +200,7 @@ function buildSummaryRow(
   const totalTime = lapTimeSum ?? detail.timerTime ?? detail.movingTime;
   const totalDistance = resolveTotalDistance(detail);
   const overallSpeed = resolveOverallSpeed(detail, totalDistance, totalTime);
+  const physio = summaryPhysio(detail);
   return {
     id: 'summary',
     isSummary: true,
@@ -198,19 +211,12 @@ function buildSummaryRow(
     distance: formatDetailedDistance(detail.sport, totalDistance),
     speed: formatLapSpeed(overallSpeed),
     avgGap: DASH,
-    avgHr: formatWholeBpm(
-      detail.avgHeartRate ?? weightedAverage(detail.laps, (l) => l.avgHeartRate),
-    ),
-    maxHr: formatWholeBpm(
-      detail.maxHeartRate ?? maxNullable(detail.laps.map((l) => l.maxHeartRate)),
-    ),
-    ascent: formatElevation(detail.ascent ?? sumNullable(detail.laps.map((l) => l.ascent))),
-    descent: formatElevation(detail.descent ?? sumNullable(detail.laps.map((l) => l.descent))),
-    avgPower: formatPower(detail.avgPower ?? weightedAverage(detail.laps, (l) => l.avgPower)),
-    avgCadence: formatCadence(
-      detail.avgCadence ?? weightedAverage(detail.laps, (l) => l.avgCadence),
-      detail.sport,
-    ),
+    avgHr: formatWholeBpm(physio.avgHr),
+    maxHr: formatWholeBpm(physio.maxHr),
+    ascent: formatElevation(physio.ascent),
+    descent: formatElevation(physio.descent),
+    avgPower: formatPower(physio.avgPower),
+    avgCadence: formatCadence(physio.avgCadence, detail.sport),
   };
 }
 

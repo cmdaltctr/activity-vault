@@ -31,6 +31,15 @@ export function profileColour(colour: string): string {
   return resolveColour(colourVar(colour));
 }
 
+/** Soft translucent fill beneath a line from a resolved `rgb(...)` or `rgba(...)` colour. */
+export function softFill(colour: string, alpha = 0.12): string | undefined {
+  const match = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(colour);
+  if (match === null) return undefined;
+  const [, r, g, b] = match;
+  if (r === undefined || g === undefined || b === undefined) return undefined;
+  return `rgba(${r}, ${g}, ${b}, ${String(alpha)})`;
+}
+
 /**
  * Calls `callback` each time macOS switches between light and dark mode, so map styles
  * and chart colours can be read again (spec appearance, "Follow macOS appearance").

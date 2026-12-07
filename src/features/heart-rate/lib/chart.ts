@@ -5,6 +5,7 @@ import type uPlot from 'uplot';
 import type { HealthRange } from '../../../ipc/bindings/HealthRange';
 import type { HeartRateSummary } from '../../../ipc/bindings/HeartRateSummary';
 import { monthShort } from '../../../shared/lib/dates';
+import { softFill } from '../../../shared/lib/tokens';
 import { formatHeartRate } from '../../../shared/lib/units';
 import { formatCalendarDate } from './range';
 
@@ -17,7 +18,7 @@ export const HEART_RATE_TOKENS = {
 } as const;
 
 /** Plain CSS colours resolved from Astryx tokens for the current appearance. */
-export interface ChartColours {
+interface ChartColours {
   resting: string;
   high: string;
   axis: string;
@@ -25,7 +26,7 @@ export interface ChartColours {
 }
 
 /** Intraday samples across 00:00–23:59 for the `1 Day` range. */
-export interface IntradayChartModel {
+interface IntradayChartModel {
   kind: 'intraday';
   minutes: number[];
   values: number[];
@@ -34,7 +35,7 @@ export interface IntradayChartModel {
 }
 
 /** Multi-day (`7 Days`, `4 Weeks`) or weekly (`1 Year`) Resting + High series. */
-export interface RangeChartModel {
+interface RangeChartModel {
   kind: 'range';
   range: Exclude<HealthRange, 'day1'>;
   indices: number[];
@@ -46,7 +47,7 @@ export interface RangeChartModel {
 
 export type HeartRateChartModel = IntradayChartModel | RangeChartModel;
 
-export type HoverReadout =
+type HoverReadout =
   | { kind: 'intraday'; period: string; value: string }
   | { kind: 'range'; period: string; resting: string; high: string };
 
@@ -125,19 +126,11 @@ export function yAxisSplits(max: number): number[] {
   return splits;
 }
 
-/** Picks non-overlapping X-axis tick indices for multi-day and 1-year series. */
-function rangeXSplits(model: RangeChartModel): number[] {
-  const count = model.indices.length;
-  if (model.range === 'days7') return model.indices;
-  if (model.range === 'weeks4') {
-    const splits: number[] = [];
-    for (let i = 0; i < count; i += 4) splits.push(i);
-    return splits;
-  }
+function yearMonthSplits(dates: string[]): number[] {
   const splits: number[] = [];
   let lastMonth = '';
-  for (let i = 0; i < count; i += 1) {
-    const monthKey = (model.dates[i] ?? '').slice(0, 7);
+  for (let i = 0; i < dates.length; i += 1) {
+    const monthKey = (dates[i] ?? '').slice(0, 7);
     if (monthKey === '' || monthKey === lastMonth) continue;
     lastMonth = monthKey;
     const prev = splits.at(-1);
@@ -145,6 +138,13 @@ function rangeXSplits(model: RangeChartModel): number[] {
     splits.push(i);
   }
   return splits;
+}
+
+/** Picks non-overlapping X-axis tick indices for multi-day and 1-year series. */
+function rangeXSplits(model: RangeChartModel): number[] {
+  if (model.range === 'days7') return model.indices;
+  if (model.range === 'weeks4') return model.indices.filter((i) => i % 4 === 0);
+  return yearMonthSplits(model.dates);
 }
 
 function rangeTickLabel(model: RangeChartModel, idx: number): string {
@@ -155,15 +155,7 @@ function rangeTickLabel(model: RangeChartModel, idx: number): string {
   return model.labels[idx] ?? '';
 }
 
-function softFill(colour: string): string | undefined {
-  const match = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(colour);
-  if (match === null) return undefined;
-  const [, r, g, b] = match;
-  if (r === undefined || g === undefined || b === undefined) return undefined;
-  return `rgba(${r}, ${g}, ${b}, 0.12)`;
-}
-
-export interface HeartRateChartOptionsInput {
+interface HeartRateChartOptionsInput {
   model: HeartRateChartModel;
   colours: ChartColours;
   size: { width: number; height: number };

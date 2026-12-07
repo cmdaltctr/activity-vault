@@ -27,7 +27,7 @@ import { StepsControls } from './StepsControls';
 const FALLBACK_NOTICE =
   'Showing steps from recorded foot activities. Import a watch or watch backup with GARMIN/MONITOR files to include all-day steps.';
 
-export interface StepsPageProps {
+interface StepsPageProps {
   profileId: string;
 }
 

@@ -24,7 +24,7 @@ import { HeartRateControls } from './HeartRateControls';
 const FALLBACK_NOTICE =
   'Showing heart rate from recorded activities. Import a watch or watch backup with GARMIN/MONITOR files to include 24/7 resting heart rate.';
 
-export interface HeartRatePageProps {
+interface HeartRatePageProps {
   profileId: string;
 }
 

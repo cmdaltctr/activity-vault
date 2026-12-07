@@ -8,11 +8,15 @@ export const DASH = '–';
 /** Below this speed in m/s there is no pace: a gap, not a huge number (design D9). */
 export const MIN_PACE_SPEED = 0.5;
 
-const oneDecimal = new Intl.NumberFormat('en-GB', {
+export const oneDecimal = new Intl.NumberFormat('en-GB', {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
 });
-const whole = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
+export const twoDecimals = new Intl.NumberFormat('en-GB', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+export const whole = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
 
 const pad = (value: number): string => String(value).padStart(2, '0');
 

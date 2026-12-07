@@ -11,6 +11,9 @@ import {
   formatPoolDistance,
   formatSpeed,
   formatSwimPace,
+  oneDecimal,
+  twoDecimals,
+  whole,
 } from '../../../shared/lib/units';
 
 export type HrUnit = 'bpm' | 'pct' | 'zone';
@@ -32,16 +35,6 @@ interface StatsColumns {
   cadence: StatEntry[];
   power: StatEntry[] | null;
 }
-
-const oneDecimal = new Intl.NumberFormat('en-GB', {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
-const twoDecimals = new Intl.NumberFormat('en-GB', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-const whole = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
 
 /** True for walking, running and hiking sports whose cadence is measured in steps/min. */
 function isFootSport(sportKey: string): boolean {

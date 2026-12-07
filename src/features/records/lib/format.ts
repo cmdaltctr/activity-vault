@@ -5,7 +5,13 @@ import type { RecordPeriod } from '../../../ipc/bindings/RecordPeriod';
 import type { RecordSportGroup } from '../../../ipc/bindings/RecordSportGroup';
 import { monthShort } from '../../../shared/lib/dates';
 import { sportName } from '../../../shared/lib/sports';
-import { formatClock, paceSecondsPerKm } from '../../../shared/lib/units';
+import {
+  formatClock,
+  oneDecimal,
+  paceSecondsPerKm,
+  twoDecimals,
+  whole,
+} from '../../../shared/lib/units';
 
 export type SportIconColor = 'green' | 'orange' | 'blue' | 'cyan' | 'red';
 
@@ -46,15 +52,6 @@ export const DEFAULT_PERIOD: RecordPeriod = 'all_time';
 export const CATEGORY_FILTER_ALL = 'all';
 export const CATEGORY_FILTER_ACHIEVED = 'achieved';
 
-const oneDecimal = new Intl.NumberFormat('en-GB', {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
-const twoDecimals = new Intl.NumberFormat('en-GB', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-const whole = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const pad = (value: number): string => String(value).padStart(2, '0');
