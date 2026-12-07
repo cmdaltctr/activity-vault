@@ -11,6 +11,12 @@ When `RELEASE_NOTES.md` is updated in a release, `release.yml` publishes these n
 
 ## Unreleased
 
+### Fixed
+
+- Updating or restarting Activity Vault on macOS now waits for the previous instance to exit before reopening the app, so it reuses your existing Dock icon instead of adding a duplicate.
+
+## 0.2.0
+
 ### Highlights
 
 - Update notices stay compact at the top of the window, with a dedicated What's New view for reading changes in plain English.

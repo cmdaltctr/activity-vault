@@ -28,6 +28,7 @@ For decisions about direction (stack, storage, data model, privacy, distribution
 | [009](./009-fenix-5s-verification.md)                             | Fenix 5S hardware import, snapshot, restore and transfer verification               | Accepted | 2026-12-06 |
 | [010](./010-steps-chart-y-axis-and-sidenav-collapse-placement.md) | Steps chart Y-axis ceiling, top SideNav collapse button and TanStack Query settling | Accepted | 2026-12-07 |
 | [011](./011-fenix-training-calendar-fit-type-7.md)                | Training Calendar (`FIT_TYPE_7`), Fenix 3 HR verification, and UI quirks            | Accepted | 2026-12-07 |
+| [012](./012-macos-relaunch-without-duplicate-dock-icon.md)        | macOS relaunch without a duplicate Dock icon                                        | Accepted | 2026-12-07 |
 
 ## How to add a TDR
 
