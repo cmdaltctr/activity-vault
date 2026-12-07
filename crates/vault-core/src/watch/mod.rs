@@ -20,10 +20,15 @@
 pub mod export;
 pub mod poll;
 pub mod restore;
+pub mod schedule;
 pub mod snapshot;
 mod snapshot_delete;
 mod snapshot_verify;
 pub mod write;
+
+pub use schedule::{
+    WatchScheduleSupport, read_watch_schedule, watch_schedule_support, xml_supports_fit_type_7,
+};
 
 use std::fs;
 use std::io;

@@ -11,8 +11,8 @@ Starts after approval of this proposal, `add-watch-backup-and-transfer`, and reb
 
 - [x] 2.1 Add `VaultPaths::training_calendar_file(profile_id)` (`profiles/<uuid>/training-calendar.json`) and atomic JSON store (`crates/vault-core/src/calendar/`); verify `cargo test -p vault-core` checks profile isolation and survival across `rebuild`
 - [x] 2.2 Test-first: add `list_calendar_activities(conn, start_date, end_date)` and `get_calendar_year_days(conn, year)` in `crates/vault-core/src/queries/calendar.rs` using `LocalRange` and `start_time_utc + utc_offset_s` with no GPS coordinates; verify `cargo test -p vault-core` (including two different `TZ` values and totals consistency) and `cargo mutants`
-- [ ] 2.3 Test-first: parse `GarminDevice.xml` `<DataType>` blocks for `FIT_TYPE_7` `InputToUnit` targeting `GARMIN/NEWFILES` and add read-only `read_watch_schedule` (`crates/vault-core/src/watch/`); verify `cargo test -p vault-core` and `cargo mutants`
-- [ ] 2.4 Add `WriteKind::Schedule` to `write_to_newfiles` (`crates/vault-core/src/watch/write.rs`) using unique 8-character `.FIT` names and keeping all ADR-011 and `watch_write_safety.rs` checks passing; verify `cargo test -p vault-core` and `cargo mutants`
+- [x] 2.3 Test-first: parse `GarminDevice.xml` `<DataType>` blocks for `FIT_TYPE_7` `InputToUnit` targeting `GARMIN/NEWFILES` and add read-only `read_watch_schedule` (`crates/vault-core/src/watch/`); verify `cargo test -p vault-core` and `cargo mutants`
+- [x] 2.4 Add `WriteKind::Schedule` to `write_to_newfiles` (`crates/vault-core/src/watch/write.rs`) using unique 8-character `.FIT` names and keeping all ADR-011 and `watch_write_safety.rs` checks passing; verify `cargo test -p vault-core` and `cargo mutants`
 
 ## 3. Schedule FIT codec and merge logic (TypeScript)
 
