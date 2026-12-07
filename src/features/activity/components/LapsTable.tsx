@@ -1,52 +1,95 @@
-// The laps table (task 8.5, spec activity-detail "Laps"). Renders nothing when the activity
-// has no laps, so the page shows no laps section. The rules live in `lib/laps.ts`.
-import { Card } from '@astryxdesign/core/Card';
-import { VStack } from '@astryxdesign/core/Layout';
-import { Table, pixel, proportional, type TableColumn } from '@astryxdesign/core/Table';
-import { Heading, Text } from '@astryxdesign/core/Text';
+// Garmin Connect-style detailed Laps table with sortable lap order and pinned Summary row.
+import {
+  Table,
+  pixel,
+  proportional,
+  useTableSortable,
+  type TableColumn,
+  type TableSortState,
+} from '@astryxdesign/core/Table';
+import { Text } from '@astryxdesign/core/Text';
+import { useMemo, useState } from 'react';
 
 import type { ActivityDetail } from '../../../ipc/bindings/ActivityDetail';
-import { lapTable, type LapColumns, type LapRow } from '../lib/laps';
+import { lapTable, sortLapRows, type LapColumns, type LapRow } from '../lib/laps';
 
 interface LapsTableProps {
   detail: ActivityDetail;
 }
 
-/** A right-aligned number column. */
-function figure(key: keyof LapRow, header: string): TableColumn<LapRow> {
+type LapSortKey = 'laps';
+
+function metricColumn(key: keyof LapRow, header: string, minWidth: number): TableColumn<LapRow> {
   return {
     key,
     header,
-    width: proportional(1),
+    width: proportional(1, { minWidth }),
     align: 'end',
-    renderCell: (row) => <Text hasTabularNumbers>{String(row[key])}</Text>,
+    renderCell: (row) => (
+      <Text hasTabularNumbers {...(row.isSummary ? { weight: 'bold' as const } : {})}>
+        {String(row[key])}
+      </Text>
+    ),
   };
 }
 
-function columns(shown: LapColumns): TableColumn<LapRow>[] {
+function buildColumns(shown: LapColumns): TableColumn<LapRow>[] {
   return [
-    { ...figure('number', 'Lap'), width: pixel(64), align: 'start' },
-    ...(shown.distance ? [figure('distance', 'Distance')] : []),
-    figure('duration', 'Duration'),
-    ...(shown.speed === null ? [] : [figure('speed', shown.speed)]),
-    figure('heartRate', 'Avg HR'),
+    {
+      key: 'laps',
+      header: 'Laps',
+      width: pixel(88),
+      align: 'start',
+      sortable: true,
+      renderCell: (row) => (
+        <Text hasTabularNumbers {...(row.isSummary ? { weight: 'bold' as const } : {})}>
+          {row.laps}
+        </Text>
+      ),
+    },
+    metricColumn('time', 'Time', 84),
+    metricColumn('cumulativeTime', 'Cumulative Time', 112),
+    ...(shown.distance ? [metricColumn('distance', 'Distance', 88)] : []),
+    metricColumn('speed', shown.speedHeader, 112),
+    metricColumn('avgGap', 'Avg GAP', 104),
+    metricColumn('avgHr', 'Avg HR', 72),
+    metricColumn('maxHr', 'Max HR', 72),
+    metricColumn('ascent', 'Total Ascent', 96),
+    metricColumn('descent', 'Total Descent', 104),
+    metricColumn('avgPower', 'Avg Power', 88),
+    metricColumn('avgCadence', 'Avg Cadence', 100),
   ];
 }
 
 export function LapsTable({ detail }: LapsTableProps) {
-  const table = lapTable(detail);
-  if (table.rows.length === 0) return null;
+  const [sort, setSort] = useState<TableSortState<LapSortKey>>([
+    { sortKey: 'laps', direction: 'ascending' },
+  ]);
+  const table = useMemo(() => lapTable(detail), [detail]);
+  const sortPlugin = useTableSortable<LapRow, LapSortKey>({
+    sort,
+    onSortChange: setSort,
+    allowUnsortedState: false,
+  });
+
+  const rows = useMemo(() => {
+    const direction = sort[0]?.direction ?? 'ascending';
+    return [...sortLapRows(table.rows, direction), table.summary];
+  }, [table, sort]);
+
+  const columns = useMemo(() => buildColumns(table.columns), [table.columns]);
+
+  if (table.rows.length === 0) {
+    return <Text color="secondary">No laps recorded for this activity.</Text>;
+  }
+
   return (
-    <VStack gap={3}>
-      <Heading level={2}>Laps</Heading>
-      <Card padding={0} elevation="low">
-        <Table<LapRow>
-          data={table.rows}
-          columns={columns(table.columns)}
-          idKey="id"
-          density="compact"
-        />
-      </Card>
-    </VStack>
+    <Table<LapRow>
+      data={rows}
+      columns={columns}
+      idKey="id"
+      density="compact"
+      plugins={{ sort: sortPlugin }}
+    />
   );
 }

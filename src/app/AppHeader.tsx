@@ -1,12 +1,15 @@
 // The app sidebar while a profile is open (task 7.3, design D7): the profile, navigation
 // (List, Totals, Settings), the profile menu, "Import folder or zip" and "Switch profile".
 import { Button } from '@astryxdesign/core/Button';
+import { Icon } from '@astryxdesign/core/Icon';
+import { IconButton } from '@astryxdesign/core/IconButton';
 import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from '@astryxdesign/core/SideNav';
 import type { ReactNode, SVGProps } from 'react';
 
 import { ColourSwatch } from '../features/profiles/components/ColourSwatch';
 import { ProfileMenu } from '../features/profiles/components/ProfileMenu';
 import type { Profile } from '../ipc/bindings/Profile';
+import { useSidebarCollapsed } from '../shared/lib/use-layout-prefs';
 import type { View } from './views';
 
 interface AppHeaderSlots {
@@ -77,9 +80,16 @@ const NAV = [
 
 export function AppHeader(props: AppHeaderProps) {
   const { profile, view } = props;
+  const [isCollapsed, setCollapsed] = useSidebarCollapsed();
   return (
     <SideNav
       aria-label="Main"
+      collapsible={{
+        isCollapsed,
+        onCollapsedChange: setCollapsed,
+        hasButton: true,
+        buttonLabel: 'Toggle sidebar',
+      }}
       header={
         <SideNavHeading
           icon={<ColourSwatch colour={profile.colour} size="md" />}
@@ -94,15 +104,31 @@ export function AppHeader(props: AppHeaderProps) {
           }
         />
       }
-      {...(props.importAction === undefined ? {} : { topContent: props.importAction })}
-      footer={
-        <Button
-          label="Switch profile"
-          variant="ghost"
-          width="100%"
-          onClick={props.onSwitchProfile}
-        />
-      }
+      {...(isCollapsed || props.importAction === undefined
+        ? {}
+        : { topContent: props.importAction })}
+      {...(isCollapsed
+        ? {
+            footerIcons: (
+              <IconButton
+                label="Switch profile"
+                icon={<Icon icon="arrowsUpDown" />}
+                variant="ghost"
+                tooltip="Switch profile"
+                onClick={props.onSwitchProfile}
+              />
+            ),
+          }
+        : {
+            footer: (
+              <Button
+                label="Switch profile"
+                variant="ghost"
+                width="100%"
+                onClick={props.onSwitchProfile}
+              />
+            ),
+          })}
     >
       <SideNavSection title="Vault" isHeaderHidden>
         {NAV.map((item) => (
