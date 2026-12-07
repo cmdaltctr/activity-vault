@@ -23,6 +23,7 @@ const TAB_COUNTS: PersonalRecordTabCounts = {
   cycling: 2,
   poolSwimming: 1,
   strength: 0,
+  yoga: 0,
 };
 
 const FIXTURES: Record<RecordSportGroup, PersonalRecordRow[]> = {
@@ -155,6 +156,18 @@ const FIXTURES: Record<RecordSportGroup, PersonalRecordRow[]> = {
     },
   ],
   strength: [
+    {
+      category: 'longest_session',
+      label: 'Longest Session',
+      value: null,
+      unit: 'duration',
+      paceSpeedMps: null,
+      activityId: null,
+      activitySport: null,
+      localDate: null,
+    },
+  ],
+  yoga: [
     {
       category: 'longest_session',
       label: 'Longest Session',
@@ -350,7 +363,7 @@ describe('PersonalRecordsPage', () => {
 
   test('shows an empty state when a profile has zero records across all sports', async () => {
     reply = () => ({
-      tabCounts: { steps: 0, running: 0, cycling: 0, poolSwimming: 0, strength: 0 },
+      tabCounts: { steps: 0, running: 0, cycling: 0, poolSwimming: 0, strength: 0, yoga: 0 },
       records: [],
     });
     const { container } = await openPage();

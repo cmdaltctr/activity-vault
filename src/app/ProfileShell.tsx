@@ -11,12 +11,13 @@ import { ActivitiesPage } from '../features/activities/components/ActivitiesPage
 import { ActivityPage } from '../features/activity/components/ActivityPage';
 import { HeartRatePage } from '../features/heart-rate/components/HeartRatePage';
 import { ImportButton } from '../features/import/components/ImportButton';
-import { useImportRunner } from '../features/import/hooks/use-import-runner';
+import { type ImportRunner, useImportRunner } from '../features/import/hooks/use-import-runner';
 import { WatchMoveDialog } from '../features/profiles/components/WatchMoveDialog';
 import { useWatchMove } from '../features/profiles/hooks/use-watch-move';
 import { PersonalRecordsPage } from '../features/records/components/PersonalRecordsPage';
 import { AgentAccessSection } from '../features/settings/components/AgentAccessSection';
 import { AppearanceSection } from '../features/settings/components/AppearanceSection';
+import { GarminConnectImportSection } from '../features/settings/components/GarminConnectImportSection';
 import { IcloudSyncSection } from '../features/settings/components/IcloudSyncSection';
 import { LogsSection } from '../features/settings/components/LogsSection';
 import { OfflineMapsSection } from '../features/settings/components/OfflineMapsSection';
@@ -44,6 +45,7 @@ interface ProfileShellProps {
 interface PageProps {
   app: AppState;
   profile: Profile;
+  runner: ImportRunner;
   mountedWatches: WatchStatus[];
   watchProblem: string | null;
   isCheckingWatches: boolean;
@@ -53,6 +55,7 @@ interface PageProps {
 function SettingsView({
   app,
   profile,
+  runner,
   mountedWatches,
   watchProblem,
   isCheckingWatches,
@@ -71,6 +74,7 @@ function SettingsView({
         />
       }
       icloudSync={<IcloudSyncSection profileId={profile.id} />}
+      garminConnect={<GarminConnectImportSection runner={runner} />}
       updates={<UpdatesSection />}
       rebuild={
         <RebuildSection
@@ -164,6 +168,7 @@ export function ProfileShell({ app, profile }: ProfileShellProps) {
       <Page
         app={app}
         profile={profile}
+        runner={runner}
         mountedWatches={watch.watches}
         watchProblem={watch.problem}
         isCheckingWatches={watch.isChecking}

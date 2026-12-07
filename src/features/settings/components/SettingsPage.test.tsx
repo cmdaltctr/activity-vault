@@ -5,13 +5,14 @@ import { render } from '../../../test/render';
 import { SettingsPage } from './SettingsPage';
 
 describe('SettingsPage', () => {
-  test('organises all eight sections into wrapping tabs and switches active panel', async () => {
+  test('organises all nine sections into wrapping tabs and switches active panel', async () => {
     const { container } = await render(
       <SettingsPage
         appearance="Appearance content"
         offlineMaps="Offline maps content"
         watchBackups="Watch backups content"
         icloudSync="iCloud sync content"
+        garminConnect="Garmin Connect content"
         rebuild="Rebuild content"
         agentAccess="Agent access content"
         updates="Updates content"
@@ -25,6 +26,7 @@ describe('SettingsPage', () => {
       'Offline maps',
       'Watch backups',
       'iCloud Drive',
+      'Garmin Connect',
       'Database rebuild',
       'AI integration',
       'Updates',

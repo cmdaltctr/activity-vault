@@ -7,4 +7,4 @@
  * by the UI, `distance_m` and `elevation_m` as whole metres); `duration` is in seconds;
  * `steps` is a plain count (steps or streak days).
  */
-export type RecordUnit = "duration" | "distance_km" | "distance_m" | "elevation_m" | "steps";
+export type RecordUnit = "duration" | "distance_km" | "distance_m" | "elevation_m" | "steps" | "calories" | "days" | "sessions";

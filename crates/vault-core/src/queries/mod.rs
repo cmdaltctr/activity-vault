@@ -22,6 +22,7 @@ mod health_steps;
 mod list;
 pub(crate) mod period;
 mod records;
+mod records_yoga;
 mod series;
 mod thin;
 mod totals;

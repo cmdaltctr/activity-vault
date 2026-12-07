@@ -3,4 +3,4 @@
 /**
  * Sport-group tabs on the Personal Records page.
  */
-export type RecordSportGroup = "steps" | "running" | "cycling" | "pool_swimming" | "strength";
+export type RecordSportGroup = "steps" | "running" | "cycling" | "pool_swimming" | "strength" | "yoga";

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::period::{format_local_date, monday_of_week, parse_local_days, shift_months};
+use super::records_yoga::compute_yoga_records;
 use crate::Result;
 
 /// Sport-group tabs on the Personal Records page.
@@ -19,6 +20,7 @@ pub enum RecordSportGroup {
     Cycling,
     PoolSwimming,
     Strength,
+    Yoga,
 }
 
 /// Time window filter on the Personal Records page.
@@ -46,6 +48,9 @@ pub enum RecordUnit {
     DistanceM,
     ElevationM,
     Steps,
+    Calories,
+    Days,
+    Sessions,
 }
 
 /// Achieved canonical record counts per tab for the selected period.
@@ -58,6 +63,7 @@ pub struct PersonalRecordTabCounts {
     pub cycling: u32,
     pub pool_swimming: u32,
     pub strength: u32,
+    pub yoga: u32,
 }
 
 /// One canonical personal-record row. Unachieved categories have `value: None`.
@@ -205,9 +211,9 @@ const STRENGTH_CATEGORIES: &[CategorySpec] = &[CategorySpec {
     lower_wins: false,
 }];
 
-struct DateWindow {
-    start: Option<String>,
-    end: Option<String>,
+pub(super) struct DateWindow {
+    pub(super) start: Option<String>,
+    pub(super) end: Option<String>,
 }
 
 /// Returns personal records for `sport_group` within `period` ending on `reference_date`
@@ -228,6 +234,7 @@ pub fn get_personal_records(
     let cycling_rows = query_effort_group(conn, "cycling", CYCLING_CATEGORIES, &window)?;
     let swim_rows = query_effort_group(conn, "pool_swimming", SWIM_CATEGORIES, &window)?;
     let strength_rows = query_effort_group(conn, "strength", STRENGTH_CATEGORIES, &window)?;
+    let yoga_rows = compute_yoga_records(conn, &window)?;
 
     let tab_counts = PersonalRecordTabCounts {
         steps: achieved_count(&steps_rows),
@@ -235,6 +242,7 @@ pub fn get_personal_records(
         cycling: achieved_count(&cycling_rows),
         pool_swimming: achieved_count(&swim_rows),
         strength: achieved_count(&strength_rows),
+        yoga: achieved_count(&yoga_rows),
     };
     let records = match sport_group {
         RecordSportGroup::Steps => steps_rows,
@@ -242,6 +250,7 @@ pub fn get_personal_records(
         RecordSportGroup::Cycling => cycling_rows,
         RecordSportGroup::PoolSwimming => swim_rows,
         RecordSportGroup::Strength => strength_rows,
+        RecordSportGroup::Yoga => yoga_rows,
     };
     Ok(PersonalRecordsResponse {
         tab_counts,
@@ -438,7 +447,7 @@ fn load_daily_steps(conn: &Connection, window: &DateWindow) -> Result<Vec<(Strin
     Ok(out)
 }
 
-fn best_grouped_sum(
+pub(super) fn best_grouped_sum(
     daily: &[(String, u64)],
     key_fn: impl Fn(&str) -> String,
 ) -> Option<(f64, String)> {
@@ -452,7 +461,7 @@ fn best_grouped_sum(
         .map(|(key, total)| (total as f64, key))
 }
 
-fn longest_step_streak(daily: &[(String, u64)]) -> Option<(f64, String)> {
+pub(super) fn longest_step_streak(daily: &[(String, u64)]) -> Option<(f64, String)> {
     let mut best_len: u64 = 0;
     let mut best_end: Option<String> = None;
     let mut cur_len: u64 = 0;

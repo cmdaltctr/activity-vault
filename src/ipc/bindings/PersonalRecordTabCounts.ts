@@ -3,4 +3,4 @@
 /**
  * Achieved canonical record counts per tab for the selected period.
  */
-export type PersonalRecordTabCounts = { steps: number, running: number, cycling: number, poolSwimming: number, strength: number, };
+export type PersonalRecordTabCounts = { steps: number, running: number, cycling: number, poolSwimming: number, strength: number, yoga: number, };

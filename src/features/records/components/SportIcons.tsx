@@ -67,12 +67,26 @@ function StrengthIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+function YogaIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" {...props}>
+      <circle cx="10" cy="4.5" r="1.5" />
+      <path
+        d="M10 7.5v4.5M6 10.5l4-2 4 2M4.5 15.5c1.8-.5 3.5-1.5 5.5-1.5s3.7 1 5.5 1.5M6.5 14l3.5-2 3.5 2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 const SPORT_ICONS: Record<RecordSportGroup, IconComponent> = {
   steps: StepsIcon,
   running: RunningIcon,
   cycling: CyclingIcon,
   pool_swimming: SwimmingIcon,
   strength: StrengthIcon,
+  yoga: YogaIcon,
 };
 
 interface SportIconProps {

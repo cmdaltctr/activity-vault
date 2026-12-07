@@ -13,7 +13,7 @@ import {
   whole,
 } from '../../../shared/lib/units';
 
-export type SportIconColor = 'green' | 'orange' | 'blue' | 'cyan' | 'red';
+export type SportIconColor = 'green' | 'orange' | 'blue' | 'cyan' | 'red' | 'purple';
 
 interface RecordTabSpec {
   readonly id: RecordSportGroup;
@@ -38,6 +38,7 @@ export const RECORD_TABS: readonly RecordTabSpec[] = [
   { id: 'cycling', label: 'Cycling', countKey: 'cycling', color: 'blue' },
   { id: 'pool_swimming', label: 'Pool Swimming', countKey: 'poolSwimming', color: 'cyan' },
   { id: 'strength', label: 'Strength', countKey: 'strength', color: 'red' },
+  { id: 'yoga', label: 'Yoga', countKey: 'yoga', color: 'purple' },
 ];
 
 export const RECORD_PERIODS: readonly RecordPeriodSpec[] = [
@@ -119,6 +120,16 @@ export function formatRecordValue(row: PersonalRecordRow): string {
       }
       return `${whole.format(count)} ${count === 1 ? 'step' : 'steps'}`;
     }
+    case 'calories':
+      return `${whole.format(Math.round(row.value))} kcal`;
+    case 'days': {
+      const count = Math.round(row.value);
+      return `${whole.format(count)} ${count === 1 ? 'day' : 'days'}`;
+    }
+    case 'sessions': {
+      const count = Math.round(row.value);
+      return `${whole.format(count)} ${count === 1 ? 'session' : 'sessions'}`;
+    }
   }
 }
 
@@ -177,6 +188,9 @@ export function filterRecords(
 /** Display label for the Activity column when a row is achieved. */
 export function activityLabel(row: PersonalRecordRow, group: RecordSportGroup): string {
   if (row.activityId !== null) return sportName(row.activitySport ?? '');
-  if (group === 'steps' && row.value !== null) return 'Daily total';
+  if (row.value === null) return '';
+  if (group === 'steps') return 'Daily total';
+  if (row.category === 'most_sessions_month') return 'Monthly total';
+  if (row.category === 'longest_streak') return 'Daily streak';
   return '';
 }

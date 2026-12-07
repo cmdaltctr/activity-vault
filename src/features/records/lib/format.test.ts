@@ -33,13 +33,14 @@ function makeRow(overrides: Partial<PersonalRecordRow> = {}): PersonalRecordRow 
 }
 
 describe('RECORD_TABS and RECORD_PERIODS', () => {
-  test('lists sport tabs in Garmin Connect order', () => {
+  test('lists sport tabs in canonical order including Yoga', () => {
     expect(RECORD_TABS.map((tab) => [tab.id, tab.label])).toEqual([
       ['steps', 'Steps'],
       ['running', 'Running'],
       ['cycling', 'Cycling'],
       ['pool_swimming', 'Pool Swimming'],
       ['strength', 'Strength'],
+      ['yoga', 'Yoga'],
     ]);
   });
 
@@ -67,6 +68,7 @@ describe('tabCount', () => {
     cycling: 2,
     poolSwimming: 3,
     strength: 1,
+    yoga: 4,
   };
 
   test('maps every sport group to its count field', () => {
@@ -75,6 +77,7 @@ describe('tabCount', () => {
     expect(tabCount(counts, 'cycling')).toBe(2);
     expect(tabCount(counts, 'pool_swimming')).toBe(3);
     expect(tabCount(counts, 'strength')).toBe(1);
+    expect(tabCount(counts, 'yoga')).toBe(4);
   });
 
   test('returns 0 when counts are not loaded yet', () => {
@@ -111,6 +114,21 @@ describe('formatRecordValue', () => {
     expect(
       formatRecordValue(makeRow({ category: 'biggest_climb', value: 1240, unit: 'elevation_m' })),
     ).toBe('1,240 m');
+  });
+
+  test('formats calories, days and monthly session counts for Yoga records', () => {
+    expect(
+      formatRecordValue(makeRow({ category: 'most_calories', value: 310, unit: 'calories' })),
+    ).toBe('310 kcal');
+    expect(formatRecordValue(makeRow({ category: 'longest_streak', value: 7, unit: 'days' }))).toBe(
+      '7 days',
+    );
+    expect(
+      formatRecordValue(makeRow({ category: 'most_sessions_month', value: 18, unit: 'sessions' })),
+    ).toBe('18 sessions');
+    expect(
+      formatRecordValue(makeRow({ category: 'most_sessions_month', value: 1, unit: 'sessions' })),
+    ).toBe('1 session');
   });
 
   test('formats steps and step streaks distinctly', () => {

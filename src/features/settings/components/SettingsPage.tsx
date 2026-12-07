@@ -14,8 +14,10 @@ interface SettingsPageProps {
   offlineMaps?: ReactNode;
   /** Slot (watch-backup): full snapshots, restore and experimental activity restore. */
   watchBackups?: ReactNode;
-  /** Slot (ADR-012): opt-in iCloud Drive archive and watch-backup sync. */
+  /** Slot (ADR-016): automatic-by-default iCloud Drive archive and watch-backup sync. */
   icloudSync?: ReactNode;
+  /** Slot: import a full Garmin Connect data export folder or .zip with progress bar. */
+  garminConnect?: ReactNode;
   /** Slot (task 11.1): the installed version, update check and "Update and restart". */
   updates?: ReactNode;
   /** Slot (task 5.8, rebuild runner): the "Rebuild database" control and its progress. */
@@ -31,6 +33,7 @@ type SettingsTabId =
   | 'offlineMaps'
   | 'watchBackups'
   | 'icloudSync'
+  | 'garminConnect'
   | 'rebuild'
   | 'agentAccess'
   | 'updates'
@@ -73,6 +76,7 @@ export function SettingsPage({
   offlineMaps,
   watchBackups,
   icloudSync,
+  garminConnect,
   updates,
   rebuild,
   agentAccess,
@@ -112,6 +116,14 @@ export function SettingsPage({
       description:
         'Sync profiles, original .FIT archives and watch backups across Macs through your own iCloud Drive folder.',
       content: icloudSync,
+    },
+    {
+      id: 'garminConnect',
+      tabLabel: 'Garmin Connect',
+      title: 'Garmin Connect import',
+      description:
+        'Choose your downloaded Garmin Connect data folder or .zip in Finder to import all historical .FIT activities and 24/7 monitoring data into this profile.',
+      content: garminConnect,
     },
     {
       id: 'rebuild',

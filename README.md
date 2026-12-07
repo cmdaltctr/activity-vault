@@ -15,12 +15,12 @@ Garmin watches have little storage and overwrite old activities when they are fu
 - **Profiles**: one per person, each with its own separate data. A profile can hold several watches.
 - **Import**: plug in the watch and the app finds new activity (`GARMIN/ACTIVITY`) and 24/7 monitoring (`GARMIN/MONITOR`) `.FIT` files. You can also import a folder or a Garmin Connect export `.zip`. Duplicates are skipped.
 - **Safe archive**: original `.FIT` files are kept unchanged and checked with SHA-256. The SQLite database can always be rebuilt from them.
-- **Overview & Personal Records**: monthly, yearly and all-time totals per sport, plus a read-only Personal Records view showing your recorded sports (`Steps`, `Running`, `Cycling`, `Pool Swimming`, `Strength`) across `12 Weeks`, `6 Months`, `1 Year` and `All Time`.
+- **Overview & Personal Records**: monthly, yearly and all-time totals per sport, plus a read-only Personal Records view showing your recorded sports (`Steps`, `Running`, `Cycling`, `Pool Swimming`, `Strength`, `Yoga`) across `12 Weeks`, `6 Months`, `1 Year` and `All Time`.
 - **Activity page**: sticky route map (stacked or side-by-side with charts), linked heart-rate, elevation and speed/pace charts, plus tabbed **Stats**, **Laps** (sortable with summary row) and **Time in Zones** (5-zone heart-rate breakdown).
 - **Heart Rate & Steps**: dedicated 24/7 monitoring pages (`1 Day`, `7 Days`, `4 Weeks`, `1 Year`) with resting/high heart-rate trends and hourly/daily/weekly/monthly step totals (falling back to activity HR and steps when monitoring files are not yet imported).
 - **Offline maps**: optional bounded regional PMTiles map packs (OpenFreeMap) so route maps render with Wi-Fi turned off.
 - **Watch backups, transfers & iCloud sync**: verified full watch snapshots (`SHA256SUMS`) with download, verify, restore and delete-to-Bin actions, safe course/workout transfer into `GARMIN/NEWFILES`, and automatic-by-default iCloud Drive backup sync (with per-Mac toggles to disable auto-sync or disable iCloud sync completely).
-- **Tabbed Settings & Diagnostic Logs**: organised into wrapping tabs including a live filterable **Logs** viewer (`All`, `Warning`, `Error`, pause, copy, clear) and a collapsible sidebar.
+- **Tabbed Settings & Diagnostic Logs**: organised into wrapping tabs including **Garmin Connect** export import (with progress bar), a live filterable **Logs** viewer (`All`, `Warning`, `Error`, pause, copy, clear) and a collapsible sidebar.
 - **Auto-update**: the app checks GitHub Releases on launch and offers **Update and restart**.
 - **AI agent access (optional)**: a read-only stdio MCP server (`--mcp`) with per-profile privacy levels (`off`, `stats`, `stats_routes`) plus `get_app_logs` for privacy-safe troubleshooting.
 
