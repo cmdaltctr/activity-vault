@@ -21,8 +21,8 @@ Starts after approval of this proposal, `add-watch-backup-and-transfer`, and reb
 
 ## 4. Tauri commands, bindings and IPC
 
-- [ ] 4.1 Add Tauri commands `list_calendar_activities`, `get_calendar_year_days`, `get_training_calendar`, `save_workout_template`, `delete_workout_template`, `set_calendar_entry`, `delete_calendar_entry`, `read_watch_schedule` (`ipc::Response`), `watch_schedule_support`, and `sync_training_calendar_to_watch` (holding `UpdateGuard` and watch job queue); verify `cargo test` in `src-tauri`
-- [ ] 4.2 Run `npm run gen:types`, add `src/ipc/calendar.ts` typed wrappers (including `listCalendarActivities` and `getCalendarYearDays`) with Vitest `mockIPC` tests, and update `docs/api/ipc.md`; verify `npm run check:bindings` and `vitest run src/ipc/calendar.test.ts` pass
+- [x] 4.1 Add Tauri commands `list_calendar_activities`, `get_calendar_year_days`, `get_training_calendar`, `save_workout_template`, `delete_workout_template`, `set_calendar_entry`, `delete_calendar_entry`, `read_watch_schedule` (`ipc::Response`), `watch_schedule_support`, and `sync_training_calendar_to_watch` (holding `UpdateGuard` and watch job queue); verify `cargo test` in `src-tauri`
+- [x] 4.2 Run `npm run gen:types`, add `src/ipc/calendar.ts` typed wrappers (including `listCalendarActivities` and `getCalendarYearDays`) with Vitest `mockIPC` tests, and update `docs/api/ipc.md`; verify `npm run check:bindings` and `vitest run src/ipc/calendar.test.ts` pass
 
 ## 5. Astryx UI (Calendar navigation, Week/Month/Year views, and Workouts shortcut)
 

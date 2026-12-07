@@ -11,7 +11,7 @@ use vault_core::maps::storage::clean_leftover_pack_tmps;
 use vault_core::paths::VaultPaths;
 
 use crate::commands::{
-    icloud, import, logs, maps, profiles, queries, rebuild, updates, watch, watch_ops,
+    calendar, icloud, import, logs, maps, profiles, queries, rebuild, updates, watch, watch_ops,
 };
 use crate::state::{AppState, PickKind};
 
@@ -130,6 +130,16 @@ pub fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         watch_ops::restore_watch_activities,
         watch_ops::send_course_to_watch,
         watch_ops::send_workout_to_watch,
+        calendar::list_calendar_activities,
+        calendar::get_calendar_year_days,
+        calendar::get_training_calendar,
+        calendar::save_workout_template,
+        calendar::delete_workout_template,
+        calendar::set_calendar_entry,
+        calendar::delete_calendar_entry,
+        calendar::watch_schedule_support,
+        calendar::read_watch_schedule,
+        calendar::sync_training_calendar_to_watch,
         logs::get_app_logs,
         logs::clear_app_logs,
         icloud::icloud_sync_status,

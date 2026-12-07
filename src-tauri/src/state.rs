@@ -38,6 +38,8 @@ use crate::maps::search::PhotonThrottle;
 use crate::maps::{MapEndpoints, build_http_client};
 use crate::watch_queue::{WatchLease, WatchQueue};
 
+#[path = "state_calendar.rs"]
+mod calendar;
 #[path = "state_import.rs"]
 mod import;
 #[path = "state_rebuild.rs"]

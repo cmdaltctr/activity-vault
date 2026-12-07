@@ -5,6 +5,7 @@
 //! keys into the snake_case Rust arguments (`unitId` -> `unit_id`). The full list is in
 //! `docs/api/ipc.md`.
 
+pub mod calendar;
 pub mod icloud;
 pub mod import;
 pub mod logs;
@@ -41,6 +42,9 @@ fn parse_id(text: &str) -> Result<Uuid, CommandError> {
         .map_err(|_| Error::InvalidInput("This profile ID is not valid.".into()).into())
 }
 
+#[cfg(test)]
+#[path = "ipc_calendar_tests.rs"]
+mod ipc_calendar_tests;
 #[cfg(test)]
 #[path = "ipc_harness.rs"]
 mod ipc_harness;
