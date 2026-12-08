@@ -99,7 +99,7 @@ pub async fn install_update<R: Runtime>(
     }
     match download_and_install(&state, &update, &on_progress).await {
         Ok(()) => {
-            crate::restart::relaunch(&app);
+            crate::restart::relaunch_from_exe(&app, Some(&exe));
             Ok(())
         }
         Err(error) => {

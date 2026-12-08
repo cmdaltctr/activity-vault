@@ -1,7 +1,7 @@
 # TDR-012: macOS relaunch without a duplicate Dock icon
 
 - **Date:** 2026-12-07
-- **Status:** Accepted
+- **Status:** Superseded by [TDR-014](./014-macos-relaunch-wait-launchservices-and-retry.md)
 - **Deciders:** Project owner
 - **Tags:** tauri, macos, updater, dock, restart
 
