@@ -1,0 +1,69 @@
+/* Excel-style column resize handles on Astryx Table headers (TDR-013). */
+[data-av-resizable-th] {
+  position: relative;
+  overflow: visible;
+}
+
+[data-av-col-resize-handle] {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-end: -4px;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 2;
+}
+
+[data-av-col-resize-handle][data-av-last='true'] {
+  inset-inline-end: 0;
+  width: 7px;
+}
+
+[data-av-col-resize-handle]::after {
+  content: '';
+  position: absolute;
+  top: 22%;
+  bottom: 22%;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+  border-radius: var(--radius-full);
+  background-color: transparent;
+  transition:
+    background-color 120ms ease,
+    width 120ms ease,
+    top 120ms ease,
+    bottom 120ms ease;
+  pointer-events: none;
+}
+
+[data-av-col-resize-handle][data-av-last='true']::after {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+[data-av-resizable-row]:hover [data-av-col-resize-handle]::after {
+  background-color: var(--color-border);
+}
+
+[data-av-col-resize-handle]:hover::after,
+[data-av-col-resize-handle]:focus-visible::after {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background-color: var(--color-accent);
+}
+
+[data-av-col-resize-handle]:focus-visible {
+  outline: none;
+}
+
+[data-av-col-resize-handle][data-resizing='true']::after {
+  top: 0;
+  bottom: auto;
+  height: var(--av-table-resize-height, 100%);
+  width: 2px;
+  background-color: var(--color-accent);
+}

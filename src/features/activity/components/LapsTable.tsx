@@ -1,16 +1,13 @@
 // Garmin Connect-style detailed Laps table with sortable lap order and pinned Summary row.
-import {
-  Table,
-  pixel,
-  proportional,
-  useTableSortable,
-  type TableColumn,
-  type TableSortState,
-} from '@astryxdesign/core/Table';
+import { Table, useTableSortable, type TableSortState } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
 import { useMemo, useState } from 'react';
 
 import type { ActivityDetail } from '../../../ipc/bindings/ActivityDetail';
+import {
+  useResizableTable,
+  type ResizableColumnSpec,
+} from '../../../shared/lib/use-resizable-table';
 import { lapTable, sortLapRows, type LapColumns, type LapRow } from '../lib/laps';
 
 interface LapsTableProps {
@@ -19,11 +16,17 @@ interface LapsTableProps {
 
 type LapSortKey = 'laps';
 
-function metricColumn(key: keyof LapRow, header: string, minWidth: number): TableColumn<LapRow> {
+function metricColumn(
+  key: keyof LapRow,
+  header: string,
+  defaultWidth: number,
+  minWidth: number,
+): ResizableColumnSpec<LapRow> {
   return {
     key,
     header,
-    width: proportional(1, { minWidth }),
+    defaultWidth,
+    minWidth,
     align: 'end',
     renderCell: (row) => (
       <Text hasTabularNumbers {...(row.isSummary ? { weight: 'bold' as const } : {})}>
@@ -33,12 +36,13 @@ function metricColumn(key: keyof LapRow, header: string, minWidth: number): Tabl
   };
 }
 
-function buildColumns(shown: LapColumns): TableColumn<LapRow>[] {
+function buildColumns(shown: LapColumns): ResizableColumnSpec<LapRow>[] {
   return [
     {
       key: 'laps',
       header: 'Laps',
-      width: pixel(88),
+      defaultWidth: 92,
+      minWidth: 68,
       align: 'start',
       sortable: true,
       renderCell: (row) => (
@@ -47,17 +51,17 @@ function buildColumns(shown: LapColumns): TableColumn<LapRow>[] {
         </Text>
       ),
     },
-    metricColumn('time', 'Time', 84),
-    metricColumn('cumulativeTime', 'Cumulative Time', 112),
-    ...(shown.distance ? [metricColumn('distance', 'Distance', 88)] : []),
-    metricColumn('speed', shown.speedHeader, 112),
-    metricColumn('avgGap', 'Avg GAP', 104),
-    metricColumn('avgHr', 'Avg HR', 72),
-    metricColumn('maxHr', 'Max HR', 72),
-    metricColumn('ascent', 'Total Ascent', 96),
-    metricColumn('descent', 'Total Descent', 104),
-    metricColumn('avgPower', 'Avg Power', 88),
-    metricColumn('avgCadence', 'Avg Cadence', 100),
+    metricColumn('time', 'Time', 88, 68),
+    metricColumn('cumulativeTime', 'Cumulative Time', 132, 84),
+    ...(shown.distance ? [metricColumn('distance', 'Distance', 96, 72)] : []),
+    metricColumn('speed', shown.speedHeader, 116, 80),
+    metricColumn('avgGap', 'Avg GAP', 104, 76),
+    metricColumn('avgHr', 'Avg HR', 84, 64),
+    metricColumn('maxHr', 'Max HR', 84, 64),
+    metricColumn('ascent', 'Total Ascent', 104, 76),
+    metricColumn('descent', 'Total Descent', 112, 76),
+    metricColumn('avgPower', 'Avg Power', 96, 72),
+    metricColumn('avgCadence', 'Avg Cadence', 108, 76),
   ];
 }
 
@@ -77,7 +81,8 @@ export function LapsTable({ detail }: LapsTableProps) {
     return [...sortLapRows(table.rows, direction), table.summary];
   }, [table, sort]);
 
-  const columns = useMemo(() => buildColumns(table.columns), [table.columns]);
+  const specs = useMemo(() => buildColumns(table.columns), [table.columns]);
+  const { columns, plugin: columnResize } = useResizableTable('laps', specs);
 
   if (table.rows.length === 0) {
     return <Text color="secondary">No laps recorded for this activity.</Text>;
@@ -89,7 +94,8 @@ export function LapsTable({ detail }: LapsTableProps) {
       columns={columns}
       idKey="id"
       density="compact"
-      plugins={{ sort: sortPlugin }}
+      textOverflow="truncate"
+      plugins={{ sort: sortPlugin, columnResize }}
     />
   );
 }

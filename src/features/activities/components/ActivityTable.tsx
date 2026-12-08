@@ -1,8 +1,14 @@
 import { Badge } from '@astryxdesign/core/Badge';
+import { Card } from '@astryxdesign/core/Card';
 import { Link } from '@astryxdesign/core/Link';
-import { Table, pixel, proportional, type TableColumn } from '@astryxdesign/core/Table';
+import { Table } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
+import { useMemo } from 'react';
 
+import {
+  useResizableTable,
+  type ResizableColumnSpec,
+} from '../../../shared/lib/use-resizable-table';
 import type { ListRow } from '../lib/rows';
 
 interface ActivityTableProps {
@@ -31,12 +37,13 @@ function Figure({
   );
 }
 
-function columns(onOpen: (activityId: number) => void): TableColumn<ListRow>[] {
+function buildColumns(onOpen: (activityId: number) => void): ResizableColumnSpec<ListRow>[] {
   return [
     {
       key: 'date',
       header: 'Date',
-      width: proportional(2),
+      defaultWidth: 136,
+      minWidth: 88,
       // Table has no row click. The date is a button that opens the activity, so the
       // row also opens from the keyboard.
       renderCell: (row) => (
@@ -53,33 +60,38 @@ function columns(onOpen: (activityId: number) => void): TableColumn<ListRow>[] {
     {
       key: 'time',
       header: 'Start',
-      width: pixel(80),
+      defaultWidth: 84,
+      minWidth: 64,
       renderCell: (row) => <Figure color="secondary">{row.time}</Figure>,
     },
     {
       key: 'sport',
       header: 'Sport',
-      width: proportional(2),
+      defaultWidth: 180,
+      minWidth: 96,
       renderCell: (row) => <Badge label={row.sport.name} variant={row.sport.badge} />,
     },
     {
       key: 'distance',
       header: 'Distance',
-      width: pixel(110),
+      defaultWidth: 112,
+      minWidth: 76,
       align: 'end',
       renderCell: (row) => <Figure weight="semibold">{row.distance}</Figure>,
     },
     {
       key: 'duration',
       header: 'Duration',
-      width: pixel(100),
+      defaultWidth: 104,
+      minWidth: 76,
       align: 'end',
       renderCell: (row) => <Figure>{row.duration}</Figure>,
     },
     {
       key: 'heartRate',
       header: 'Avg HR',
-      width: pixel(100),
+      defaultWidth: 104,
+      minWidth: 76,
       align: 'end',
       renderCell: (row) => <Figure color="secondary">{row.heartRate}</Figure>,
     },
@@ -88,14 +100,20 @@ function columns(onOpen: (activityId: number) => void): TableColumn<ListRow>[] {
 
 /** The activity list, newest first as vault-core returns it. */
 export function ActivityTable({ rows, onOpen }: ActivityTableProps) {
+  const specs = useMemo(() => buildColumns(onOpen), [onOpen]);
+  const { columns, plugin, cardWidth } = useResizableTable('activities', specs);
+
   return (
-    <Table<ListRow>
-      data={rows}
-      columns={columns(onOpen)}
-      idKey="id"
-      density="balanced"
-      hasHover
-      textOverflow="truncate"
-    />
+    <Card padding={0} elevation="low" width={cardWidth} maxWidth="100%">
+      <Table<ListRow>
+        data={rows}
+        columns={columns}
+        idKey="id"
+        density="balanced"
+        hasHover
+        textOverflow="truncate"
+        plugins={{ columnResize: plugin }}
+      />
+    </Card>
   );
 }

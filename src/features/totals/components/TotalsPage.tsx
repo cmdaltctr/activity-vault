@@ -63,9 +63,7 @@ export function TotalsPage({ profileId }: TotalsPageProps) {
               </Grid>
             )}
             {totals.data !== undefined && (
-              <Card padding={0} elevation="low">
-                <TotalsTable rows={totalsRows(totals.data)} view={period.state.view} />
-              </Card>
+              <TotalsTable rows={totalsRows(totals.data)} view={period.state.view} />
             )}
             {period.state.view !== 'all' && monthly.data !== undefined && (
               <MonthlyChart year={period.state.year} rows={monthly.data} />
