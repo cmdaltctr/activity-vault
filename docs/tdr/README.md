@@ -29,6 +29,7 @@ For decisions about direction (stack, storage, data model, privacy, distribution
 | [010](./010-steps-chart-y-axis-and-sidenav-collapse-placement.md) | Steps chart Y-axis ceiling, top SideNav collapse button and TanStack Query settling | Accepted | 2026-12-07 |
 | [011](./011-fenix-training-calendar-fit-type-7.md)                | Training Calendar (`FIT_TYPE_7`), Fenix 3 HR verification, and UI quirks            | Accepted | 2026-12-07 |
 | [012](./012-macos-relaunch-without-duplicate-dock-icon.md)        | macOS relaunch without a duplicate Dock icon                                        | Accepted | 2026-12-07 |
+| [013](./013-relaxed-table-widths-and-excel-column-resize.md)      | Relaxed table widths and independent Excel-style column resizing                    | Accepted | 2026-12-08 |
 
 ## How to add a TDR
 
