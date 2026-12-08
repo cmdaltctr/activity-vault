@@ -60,13 +60,7 @@ function RecordsBody({
   }
   const filtered = filterRecords(records, categoryFilter);
   return (
-    <Card padding={0} elevation="low">
-      <PersonalRecordsTable
-        sportGroup={sportGroup}
-        rows={filtered}
-        onOpenActivity={onOpenActivity}
-      />
-    </Card>
+    <PersonalRecordsTable sportGroup={sportGroup} rows={filtered} onOpenActivity={onOpenActivity} />
   );
 }
 

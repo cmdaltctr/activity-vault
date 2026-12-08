@@ -43,9 +43,7 @@ function ListBody({ list, onOpen, onImport }: ListBodyProps) {
   if (list.rows.length > 0) {
     return (
       <VStack gap={3}>
-        <Card padding={0} elevation="low">
-          <ActivityTable rows={list.rows} onOpen={onOpen} />
-        </Card>
+        <ActivityTable rows={list.rows} onOpen={onOpen} />
         <ActivityPaginationBar list={list} />
       </VStack>
     );
