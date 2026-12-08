@@ -11,6 +11,12 @@ When `RELEASE_NOTES.md` is updated in a release, `release.yml` publishes these n
 
 ## Unreleased
 
+### Fixed
+
+- Updating Activity Vault on macOS now waits for LaunchServices to finish closing the previous instance, refreshes the updated app bundle registration, and retries reopening if needed so the app reliably restarts on its own.
+
+## 0.3.0
+
 ### Highlights
 
 - Data tables now open at relaxed natural widths instead of stretching columns across empty space, with Excel-style hover-and-drag column resizing that remembers your widths across restarts.

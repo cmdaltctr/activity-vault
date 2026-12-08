@@ -15,21 +15,22 @@ For decisions about direction (stack, storage, data model, privacy, distribution
 
 ## Index
 
-| ID                                                                | Title                                                                               | Status   | Date       |
-| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------- | -------- | ---------- |
-| [001](./001-fat-chflags-warning-on-copy.md)                       | `cp -p` from the FAT watch volume prints harmless `chflags` warnings                | Accepted | 2026-12-05 |
-| [002](./002-astryx-needs-inline-style-csp.md)                     | Astryx needs `style-src 'unsafe-inline'` in the CSP                                 | Accepted | 2026-12-05 |
-| [003](./003-typescript-6-and-tauri-mocks-in-tests.md)             | TypeScript held at 6.0, and tests may import Tauri mocks                            | Accepted | 2026-12-05 |
-| [004](./004-local-build-needs-updater-key.md)                     | A local `tauri build` needs the updater key                                         | Accepted | 2026-12-05 |
-| [005](./005-fitsdk-encoder-and-decoder-quirks.md)                 | `@garmin/fitsdk` encoder and decoder quirks                                         | Accepted | 2026-12-05 |
-| [006](./006-query-only-does-not-stop-vacuum-into.md)              | `query_only` does not stop `VACUUM INTO`                                            | Accepted | 2026-12-06 |
-| [007](./007-fenix-3-hr-newfiles-and-backup-verification.md)       | Fenix 3 HR backup timing and `NEWFILES` transfer rules                              | Accepted | 2026-12-06 |
-| [008](./008-watch-poll-connecting-and-tcc-restart.md)             | Watch poll Connecting state and macOS TCC restart fallback                          | Accepted | 2026-12-06 |
-| [009](./009-fenix-5s-verification.md)                             | Fenix 5S hardware import, snapshot, restore and transfer verification               | Accepted | 2026-12-06 |
-| [010](./010-steps-chart-y-axis-and-sidenav-collapse-placement.md) | Steps chart Y-axis ceiling, top SideNav collapse button and TanStack Query settling | Accepted | 2026-12-07 |
-| [011](./011-fenix-training-calendar-fit-type-7.md)                | Training Calendar (`FIT_TYPE_7`), Fenix 3 HR verification, and UI quirks            | Accepted | 2026-12-07 |
-| [012](./012-macos-relaunch-without-duplicate-dock-icon.md)        | macOS relaunch without a duplicate Dock icon                                        | Accepted | 2026-12-07 |
-| [013](./013-relaxed-table-widths-and-excel-column-resize.md)      | Relaxed table widths and independent Excel-style column resizing                    | Accepted | 2026-12-08 |
+| ID                                                                | Title                                                                               | Status                                                                     | Date       |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ---------- |
+| [001](./001-fat-chflags-warning-on-copy.md)                       | `cp -p` from the FAT watch volume prints harmless `chflags` warnings                | Accepted                                                                   | 2026-12-05 |
+| [002](./002-astryx-needs-inline-style-csp.md)                     | Astryx needs `style-src 'unsafe-inline'` in the CSP                                 | Accepted                                                                   | 2026-12-05 |
+| [003](./003-typescript-6-and-tauri-mocks-in-tests.md)             | TypeScript held at 6.0, and tests may import Tauri mocks                            | Accepted                                                                   | 2026-12-05 |
+| [004](./004-local-build-needs-updater-key.md)                     | A local `tauri build` needs the updater key                                         | Accepted                                                                   | 2026-12-05 |
+| [005](./005-fitsdk-encoder-and-decoder-quirks.md)                 | `@garmin/fitsdk` encoder and decoder quirks                                         | Accepted                                                                   | 2026-12-05 |
+| [006](./006-query-only-does-not-stop-vacuum-into.md)              | `query_only` does not stop `VACUUM INTO`                                            | Accepted                                                                   | 2026-12-06 |
+| [007](./007-fenix-3-hr-newfiles-and-backup-verification.md)       | Fenix 3 HR backup timing and `NEWFILES` transfer rules                              | Accepted                                                                   | 2026-12-06 |
+| [008](./008-watch-poll-connecting-and-tcc-restart.md)             | Watch poll Connecting state and macOS TCC restart fallback                          | Accepted                                                                   | 2026-12-06 |
+| [009](./009-fenix-5s-verification.md)                             | Fenix 5S hardware import, snapshot, restore and transfer verification               | Accepted                                                                   | 2026-12-06 |
+| [010](./010-steps-chart-y-axis-and-sidenav-collapse-placement.md) | Steps chart Y-axis ceiling, top SideNav collapse button and TanStack Query settling | Accepted                                                                   | 2026-12-07 |
+| [011](./011-fenix-training-calendar-fit-type-7.md)                | Training Calendar (`FIT_TYPE_7`), Fenix 3 HR verification, and UI quirks            | Accepted                                                                   | 2026-12-07 |
+| [012](./012-macos-relaunch-without-duplicate-dock-icon.md)        | macOS relaunch without a duplicate Dock icon                                        | Superseded by [014](./014-macos-relaunch-wait-launchservices-and-retry.md) | 2026-12-07 |
+| [013](./013-relaxed-table-widths-and-excel-column-resize.md)      | Relaxed table widths and independent Excel-style column resizing                    | Accepted                                                                   | 2026-12-08 |
+| [014](./014-macos-relaunch-wait-launchservices-and-retry.md)      | Wait for LaunchServices teardown and retry macOS relaunch after update              | Accepted                                                                   | 2026-12-08 |
 
 ## How to add a TDR
 
