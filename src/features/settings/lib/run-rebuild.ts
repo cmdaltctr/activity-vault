@@ -4,7 +4,10 @@
 // and no partial database is left (spec activity-import, "Rebuild fails"). An archived file
 // that no longer matches its checksum is the one read failure that does not stop the loop:
 // it is recorded as damaged, so one bad file cannot lock a profile that needs a rebuild.
+// Garmin Connect JSON files (`fileKinds[index] === 'json'`) are parsed and stored by Rust
+// with `insertRebuiltJson` (ADR-017), with the same damaged-copy rule.
 // `commitRebuild` runs only after every file went through.
+import type { ArchiveKind } from '../../../ipc/bindings/ArchiveKind';
 import type { RebuildCounts } from '../../../ipc/bindings/RebuildCounts';
 import { INTERNAL_KIND, IpcError } from '../../../ipc/invoke';
 import {
@@ -14,6 +17,7 @@ import {
   beginRebuild,
   commitRebuild,
   insertRebuiltFile,
+  insertRebuiltJson,
   insertRebuiltMonitoring,
   readRebuildFile,
   skipRebuiltFile,
@@ -64,18 +68,29 @@ function isArchiveDamaged(error: unknown): boolean {
   return error instanceof IpcError && error.kind === ARCHIVE_DAMAGED_KIND;
 }
 
+/** Decodes one FIT file in the UI, then inserts or skips it. */
+async function handleFit(sessionId: string, index: number, timeZone: string): Promise<void> {
+  await processFile(
+    {
+      read: () => readRebuildFile(sessionId, index),
+      save: (parsed) => insertRebuiltFile(sessionId, index, parsed),
+      saveMonitoring: (parsed) => insertRebuiltMonitoring(sessionId, index, parsed),
+      skip: (status) => skipRebuiltFile(sessionId, index, status),
+    },
+    timeZone,
+  );
+}
+
 /** Handles one file. An archived file that fails its checksum is recorded as damaged. */
-async function handleFile(sessionId: string, index: number, timeZone: string): Promise<void> {
+async function handleFile(
+  sessionId: string,
+  index: number,
+  kind: ArchiveKind,
+  timeZone: string,
+): Promise<void> {
   try {
-    await processFile(
-      {
-        read: () => readRebuildFile(sessionId, index),
-        save: (parsed) => insertRebuiltFile(sessionId, index, parsed),
-        saveMonitoring: (parsed) => insertRebuiltMonitoring(sessionId, index, parsed),
-        skip: (status) => skipRebuiltFile(sessionId, index, status),
-      },
-      timeZone,
-    );
+    if (kind === 'json') await insertRebuiltJson(sessionId, index);
+    else await handleFit(sessionId, index, timeZone);
   } catch (error: unknown) {
     if (!isArchiveDamaged(error)) throw error;
     await skipRebuiltFile(sessionId, index, 'damaged');
@@ -85,11 +100,11 @@ async function handleFile(sessionId: string, index: number, timeZone: string): P
 /** Handles each file in turn. Resolves `false` when the user cancelled part way. */
 async function handleAll(
   sessionId: string,
-  { total, target, signal, onProgress }: LoopInput,
+  { total, kinds, target, signal, onProgress }: LoopInput,
 ): Promise<boolean> {
   for (let index = 0; index < total; index += 1) {
     if (signal.aborted) return false;
-    await handleFile(sessionId, index, target.timeZone);
+    await handleFile(sessionId, index, kinds[index] ?? 'fit', target.timeZone);
     onProgress({ done: index + 1, total });
   }
   return !signal.aborted;
@@ -97,6 +112,8 @@ async function handleAll(
 
 interface LoopInput {
   total: number;
+  /** The kind of each file, by index. */
+  kinds: ArchiveKind[];
   target: RebuildTarget;
   signal: AbortSignal;
   onProgress: (progress: RebuildProgress) => void;
@@ -130,7 +147,8 @@ export async function runRebuild(
   onProgress({ done: 0, total: start.total });
   let finished: boolean;
   try {
-    finished = await handleAll(start.sessionId, { total: start.total, target, signal, onProgress });
+    const input = { total: start.total, kinds: start.fileKinds, target, signal, onProgress };
+    finished = await handleAll(start.sessionId, input);
   } catch (error: unknown) {
     const cleanUp = await abandon(start.sessionId);
     return { kind: 'failed', message: messageOf(error), profileClosed: cleanUp !== null };
@@ -154,6 +172,7 @@ export function rebuildRows(counts: RebuildCounts): { label: string; value: numb
   return [
     { label: 'Original files read', value: counts.filesRead },
     { label: 'Activities stored', value: counts.activitiesStored },
+    { label: 'Garmin Connect files stored', value: counts.jsonStored },
     { label: 'Duplicates skipped', value: counts.duplicatesSkipped },
     { label: 'Damaged files', value: counts.damaged },
     { label: 'Files with no activity', value: counts.notActivity },

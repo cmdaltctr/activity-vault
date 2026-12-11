@@ -55,3 +55,21 @@ impl Vault {
         activity
     }
 }
+
+/// Imports the synthetic Garmin Connect JSON `files` (paths under `fixtures/json`) into
+/// profile `id`, as the app does.
+pub(crate) fn seed_json(vault: &Vault, id: Uuid, files: &[&str]) {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/json");
+    let mut conn = vault.app_db(id);
+    for file in files {
+        let bytes = std::fs::read(root.join(file)).unwrap();
+        let sha = crate::archive::sha256_hex(&bytes);
+        let source = crate::import::save::SourceFile {
+            sha256: &sha,
+            source_name: "x.json",
+            bytes: &bytes,
+        };
+        crate::import::save_json::save_json(&mut conn, &vault.home.path().join("archive"), &source)
+            .unwrap();
+    }
+}

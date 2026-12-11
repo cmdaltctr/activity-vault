@@ -11,7 +11,8 @@ use vault_core::maps::storage::clean_leftover_pack_tmps;
 use vault_core::paths::VaultPaths;
 
 use crate::commands::{
-    calendar, icloud, import, logs, maps, profiles, queries, rebuild, updates, watch, watch_ops,
+    calendar, garmin_json, icloud, import, logs, maps, profiles, queries, rebuild, updates, watch,
+    watch_ops,
 };
 use crate::state::{AppState, PickKind};
 
@@ -78,6 +79,7 @@ fn pick_save(app: &AppHandle, default_name: &str) -> Option<PathBuf> {
 
 /// Registers every command the UI calls. The IPC tests build the same list on Tauri's
 /// mock runtime, so a renamed command or argument fails a test.
+#[allow(clippy::too_many_lines)] // One line per command name: a list, not logic to split.
 pub fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     builder.invoke_handler(tauri::generate_handler![
         profiles::list_profiles,
@@ -100,10 +102,19 @@ pub fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         queries::get_personal_records,
         queries::get_heart_rate_summary,
         queries::get_steps_summary,
+        garmin_json::get_sleep_summary,
+        garmin_json::list_abnormal_hr_events,
+        garmin_json::get_training_fitness_summary,
+        garmin_json::get_hydration_summary,
+        garmin_json::list_gear,
+        garmin_json::list_imported_workouts,
+        garmin_json::list_imported_training_plans,
+        garmin_json::list_weekly_training_reports,
         import::start_import,
         import::read_import_file,
         import::save_import_file,
         import::save_import_monitoring,
+        import::import_json_file,
         import::skip_import_file,
         import::end_import,
         watch::detect_watches,
@@ -114,6 +125,7 @@ pub fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         rebuild::read_rebuild_file,
         rebuild::insert_rebuilt_file,
         rebuild::insert_rebuilt_monitoring,
+        rebuild::insert_rebuilt_json,
         rebuild::skip_rebuilt_file,
         rebuild::commit_rebuild,
         rebuild::abort_rebuild,

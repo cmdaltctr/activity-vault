@@ -8,6 +8,7 @@ import {
   beginRebuild,
   commitRebuild,
   insertRebuiltFile,
+  insertRebuiltJson,
   insertRebuiltMonitoring,
   readRebuildFile,
   skipRebuiltFile,
@@ -44,6 +45,12 @@ const cases: WrapperCase[] = [
     () => insertRebuiltMonitoring(SESSION, 4, parsedMonitoring),
     'insert_rebuilt_monitoring',
     { sessionId: SESSION, index: 4, parsed: parsedMonitoring },
+  ],
+  [
+    'insertRebuiltJson',
+    () => insertRebuiltJson(SESSION, 6),
+    'insert_rebuilt_json',
+    { sessionId: SESSION, index: 6 },
   ],
   [
     'skipRebuiltFile',

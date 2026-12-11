@@ -47,6 +47,7 @@ impl AppState {
         }
         let id = Uuid::new_v4();
         let total = u32::try_from(session.hashes().len()).unwrap_or(u32::MAX);
+        let file_kinds = session.kinds().to_vec();
         sessions.rebuild = Some(RebuildJob {
             id,
             profile,
@@ -63,6 +64,7 @@ impl AppState {
         Ok(RebuildStart {
             session_id: id.hyphenated().to_string(),
             total,
+            file_kinds,
         })
     }
 
@@ -112,6 +114,7 @@ impl AppState {
                     "filesRead": counts.files_read,
                     "activities": counts.activities_stored,
                     "monitoring": counts.monitoring_stored,
+                    "json": counts.json_stored,
                     "damaged": counts.damaged,
                 })),
             ),

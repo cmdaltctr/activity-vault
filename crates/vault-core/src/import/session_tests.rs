@@ -135,6 +135,7 @@ fn seen_and_repeated_files_are_duplicates_and_never_listed() {
         index,
         name: name.into(),
         size: 1,
+        kind: crate::archive::ArchiveKind::Fit,
     };
     assert_eq!(plan.new_files, [file(0, "A.FIT"), file(2, "C.FIT")]);
     not_waiting(session.read_file(1));

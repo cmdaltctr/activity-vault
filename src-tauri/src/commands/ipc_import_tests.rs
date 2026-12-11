@@ -66,7 +66,7 @@ fn a_folder_import_runs_the_loop_and_a_second_import_finds_only_duplicates() {
     assert_eq!(names, ["A.FIT", "C.FIT", "B.fit"]);
     assert_eq!(
         plan["newFiles"][0],
-        json!({ "index": 0, "name": "A.FIT", "size": 10 })
+        json!({ "index": 0, "name": "A.FIT", "size": 10, "kind": "fit" })
     );
 
     let bytes = h.bytes("read_import_file", json!({ "sessionId": sid, "index": 0 }));
@@ -341,6 +341,7 @@ fn a_rebuild_closes_the_profile_and_commit_opens_the_new_database() {
         "filesRead": 1,
         "activitiesStored": 1,
         "monitoringStored": 0,
+        "jsonStored": 0,
         "duplicatesSkipped": 0,
         "damaged": 0,
         "notActivity": 0
@@ -483,4 +484,46 @@ fn monitoring_import_rebuild_and_health_and_record_queries_round_trip() {
     );
     let counts = h.ok("commit_rebuild", json!({ "sessionId": rsid }));
     assert_eq!(counts["monitoringStored"], 1);
+}
+
+#[test]
+fn garmin_connect_json_import_and_rebuild_round_trip() {
+    let h = Harness::with_setup(|state, home| {
+        let source = home.join("json_source/DI_CONNECT/DI-Connect-Wellness");
+        fs::create_dir_all(&source).unwrap();
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../fixtures/json/DI-Connect-Wellness/1000001_AbnormalHrEvents.json");
+        fs::copy(fixture, source.join("1000001_AbnormalHrEvents.json")).unwrap();
+        let root = home.join("json_source");
+        state.picker = Box::new(move |kind| (kind == PickKind::Folder).then(|| root.clone()));
+    });
+    let id = h.create("Alex");
+    h.ok("open_profile", json!({ "id": id }));
+
+    let plan = h.ok(
+        "start_import",
+        json!({ "source": { "kind": "folder" }, "onProgress": CHANNEL }),
+    );
+    assert_eq!(plan["newFiles"][0]["kind"], "json");
+    assert_eq!(plan["newFiles"][0]["name"], "AbnormalHrEvents.json");
+    let sid = plan["sessionId"].as_str().unwrap().to_owned();
+    let saved = h.ok("import_json_file", json!({ "sessionId": sid, "index": 0 }));
+    assert_eq!(saved, json!({ "kind": "saved", "outcome": "imported" }));
+    h.ok("end_import", json!({ "sessionId": sid }));
+
+    let started = h.ok("begin_rebuild", json!({ "id": id }));
+    assert_eq!(started["fileKinds"], json!(["json"]));
+    let rsid = started["sessionId"].as_str().unwrap().to_owned();
+    let read = h.err(
+        "read_rebuild_file",
+        json!({ "sessionId": rsid, "index": 0 }),
+    );
+    assert_eq!(read["kind"], "invalid_input");
+    let rebuilt = h.ok(
+        "insert_rebuilt_json",
+        json!({ "sessionId": rsid, "index": 0 }),
+    );
+    assert_eq!(rebuilt, json!({ "kind": "saved", "outcome": "imported" }));
+    let counts = h.ok("commit_rebuild", json!({ "sessionId": rsid }));
+    assert_eq!(counts["jsonStored"], 1);
 }

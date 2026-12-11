@@ -4,9 +4,11 @@
 //!
 //! 1. [`begin_rebuild`] creates a new, empty database next to the live one
 //!    (`activities.rebuild.db`) and lists the archived files by hash.
-//! 2. For each hash, the UI reads the bytes with [`RebuildSession::read_file`], decodes and
-//!    normalises them, then calls [`insert_rebuilt`] (an activity) or
-//!    [`record_rebuilt_skipped`] (a damaged file or one with no activity).
+//! 2. For each FIT hash, the UI reads the bytes with [`RebuildSession::read_file`], decodes
+//!    and normalises them, then calls [`insert_rebuilt`] (an activity) or
+//!    [`record_rebuilt_skipped`] (a damaged file or one with no activity). For each Garmin
+//!    Connect JSON hash it calls [`insert_rebuilt_json`], which parses the file in Rust
+//!    exactly as an import does (ADR-017).
 //! 3. [`commit_rebuild`] swaps the new database in, or [`abort_rebuild`] deletes it.
 //!
 //! The live database is never written until the swap, so a failed or cancelled rebuild
@@ -25,11 +27,15 @@ use rusqlite::Connection;
 use serde::Serialize;
 use ts_rs::TS;
 
+use super::garmin_json::{JsonImportResult, JsonParse, MALFORMED_REASON, classify_and_parse};
 use super::save::{
     INSERT_FILE, SaveOutcome, activity_exists, insert_activity, insert_file, record_skipped,
 };
+use super::save_json::insert_parsed_json;
 use super::save_monitoring::{insert_monitoring, validate_monitoring};
-use crate::archive::{archive_path, is_sha256_hex, sha256_hex};
+use crate::archive::{
+    ArchiveKind, archive_path_kind, is_sha256_hex, sha256_hex, split_archive_name,
+};
 use crate::domain::{FileStatus, ParsedActivity, ParsedMonitoring};
 use crate::paths::VaultPaths;
 use crate::{Error, Result, Uuid, db};
@@ -48,8 +54,11 @@ const SIDE_SUFFIXES: [&str; 3] = ["-wal", "-shm", "-journal"];
 pub struct RebuildStart {
     /// The session to pass to every later rebuild call.
     pub session_id: String,
-    /// Archived files to decode.
+    /// Archived files to handle.
     pub total: u32,
+    /// The kind of each file, by index: `fit` files are read and decoded in the UI,
+    /// `json` files are stored with `insert_rebuilt_json`.
+    pub file_kinds: Vec<ArchiveKind>,
 }
 
 /// What a rebuild did, for the result screen.
@@ -63,6 +72,8 @@ pub struct RebuildCounts {
     pub activities_stored: u32,
     /// Monitoring files merged into the new database.
     pub monitoring_stored: u32,
+    /// Garmin Connect JSON files stored in the new database.
+    pub json_stored: u32,
     /// Files skipped because their activity was already stored from another file.
     pub duplicates_skipped: u32,
     /// Files the UI could not read or decode.
@@ -78,6 +89,7 @@ pub struct RebuildSession {
     staging: PathBuf,
     archive_dir: PathBuf,
     hashes: Vec<String>,
+    kinds: Vec<ArchiveKind>,
     remaining: HashSet<String>,
     counts: RebuildCounts,
 }
@@ -102,7 +114,7 @@ pub fn begin_rebuild(paths: &VaultPaths, profile: Uuid) -> Result<RebuildSession
     let staging = folder.join(STAGING_NAME);
     remove_database_files(&staging)?;
     let archive_dir = paths.archive_dir(profile);
-    let hashes = list_archived(&archive_dir)?;
+    let (hashes, kinds): (Vec<String>, _) = list_archived(&archive_dir)?.into_iter().unzip();
     let conn = db::open_app(&staging)?;
     Ok(RebuildSession {
         conn,
@@ -111,6 +123,7 @@ pub fn begin_rebuild(paths: &VaultPaths, profile: Uuid) -> Result<RebuildSession
         archive_dir,
         remaining: hashes.iter().cloned().collect(),
         hashes,
+        kinds,
         counts: RebuildCounts::default(),
     })
 }
@@ -134,7 +147,7 @@ pub fn insert_rebuilt(
     sha: &str,
     parsed: &ParsedActivity,
 ) -> Result<SaveOutcome> {
-    let (name, size) = session.pending_file(sha)?;
+    let (name, size) = session.pending_file(sha, Some(ArchiveKind::Fit))?;
     if activity_exists(&session.conn, parsed.device_serial, parsed.time_created)? {
         let status = FileStatus::DuplicateActivity;
         record_skipped(&session.conn, sha, &name, size, status)?;
@@ -167,7 +180,7 @@ pub fn insert_rebuilt_monitoring(
     parsed: &ParsedMonitoring,
 ) -> Result<SaveOutcome> {
     validate_monitoring(parsed)?;
-    let (name, size) = session.pending_file(sha)?;
+    let (name, size) = session.pending_file(sha, Some(ArchiveKind::Fit))?;
     let size = i64::try_from(size)
         .map_err(|_| Error::InvalidInput("A file is too large to store.".into()))?;
     let tx = session.conn.transaction()?;
@@ -177,6 +190,49 @@ pub fn insert_rebuilt_monitoring(
     session.handled(sha);
     session.counts.monitoring_stored += 1;
     Ok(SaveOutcome::Imported)
+}
+
+/// Parses one archived Garmin Connect JSON file and stores its rows in the new database,
+/// with the same [`classify_and_parse`] and transaction as an import, so a rebuild gives
+/// the same rows (ADR-017).
+///
+/// A file that no longer holds supported records is recorded as `not_activity`, and one
+/// that is not valid JSON as `damaged`.
+///
+/// # Errors
+/// - [`Error::InvalidInput`] when the hash is not a JSON file waiting in this rebuild.
+/// - [`Error::ArchiveDamaged`] when the archived copy no longer matches its hash. Nothing
+///   is written: the UI records it with [`record_rebuilt_skipped`] and goes on.
+/// - [`Error::Io`] when the archived file cannot be read.
+/// - [`Error::Sqlite`] when the database refuses a row. The transaction is rolled back.
+pub fn insert_rebuilt_json(session: &mut RebuildSession, sha: &str) -> Result<JsonImportResult> {
+    let (name, size) = session.pending_file(sha, Some(ArchiveKind::Json))?;
+    let bytes = session.read_verified(sha, ArchiveKind::Json)?;
+    let result = match classify_and_parse(&bytes) {
+        JsonParse::Parsed(parsed) => {
+            let size = i64::try_from(size)
+                .map_err(|_| Error::InvalidInput("A file is too large to store.".into()))?;
+            insert_parsed_json(&mut session.conn, sha, &name, size, &parsed)?;
+            session.counts.json_stored += 1;
+            JsonImportResult::Saved {
+                outcome: SaveOutcome::Imported,
+            }
+        }
+        JsonParse::NotSupported => {
+            record_skipped(&session.conn, sha, &name, size, FileStatus::NotActivity)?;
+            session.counts.not_activity += 1;
+            JsonImportResult::NotActivity
+        }
+        JsonParse::Malformed => {
+            record_skipped(&session.conn, sha, &name, size, FileStatus::Damaged)?;
+            session.counts.damaged += 1;
+            JsonImportResult::Damaged {
+                reason: MALFORMED_REASON.into(),
+            }
+        }
+    };
+    session.handled(sha);
+    Ok(result)
 }
 
 /// Records an archived file that the UI could not decode (`damaged`) or that holds no
@@ -196,7 +252,7 @@ pub fn record_rebuilt_skipped(
             "A rebuild can only record a file as damaged or as not an activity.".into(),
         ));
     }
-    let (name, size) = session.pending_file(sha)?;
+    let (name, size) = session.pending_file(sha, None)?;
     record_skipped(&session.conn, sha, &name, size, status)?;
     session.handled(sha);
     match status {
@@ -262,10 +318,16 @@ pub fn abort_rebuild(session: RebuildSession) -> Result<()> {
 }
 
 impl RebuildSession {
-    /// The archived files to decode, by SHA-256, sorted.
+    /// The archived files to handle, by SHA-256, sorted.
     #[must_use]
     pub fn hashes(&self) -> &[String] {
         &self.hashes
+    }
+
+    /// The kind of each file in [`RebuildSession::hashes`], by index.
+    #[must_use]
+    pub fn kinds(&self) -> &[ArchiveKind] {
+        &self.kinds
     }
 
     /// The counts so far.
@@ -274,18 +336,29 @@ impl RebuildSession {
         self.counts
     }
 
-    /// Reads one archived file of this rebuild and checks its SHA-256. The file is never
-    /// changed, also when it no longer matches.
+    /// Reads one archived FIT file of this rebuild and checks its SHA-256. The file is
+    /// never changed, also when it no longer matches.
     ///
     /// # Errors
-    /// [`Error::InvalidInput`] when the hash is not one of this rebuild's files;
+    /// [`Error::InvalidInput`] when the hash is not one of this rebuild's FIT files;
     /// [`Error::ArchiveDamaged`] when the file no longer matches its hash (the UI records
     /// it as damaged and goes on); [`Error::Io`] when the file cannot be read.
     pub fn read_file(&self, sha: &str) -> Result<Vec<u8>> {
-        if !self.hashes.iter().any(|h| h == sha) {
+        if self.kind_of(sha) != Some(ArchiveKind::Fit) {
             return Err(not_in_rebuild());
         }
-        let bytes = std::fs::read(archive_path(&self.archive_dir, sha)?)?;
+        self.read_verified(sha, ArchiveKind::Fit)
+    }
+
+    /// The kind of one of this rebuild's files.
+    fn kind_of(&self, sha: &str) -> Option<ArchiveKind> {
+        let index = self.hashes.binary_search_by(|h| h.as_str().cmp(sha)).ok()?;
+        self.kinds.get(index).copied()
+    }
+
+    /// The archived bytes, refused when they no longer match their hash.
+    fn read_verified(&self, sha: &str, kind: ArchiveKind) -> Result<Vec<u8>> {
+        let bytes = std::fs::read(archive_path_kind(&self.archive_dir, sha, kind)?)?;
         if sha256_hex(&bytes) != sha {
             return Err(Error::ArchiveDamaged {
                 sha: sha.to_owned(),
@@ -294,14 +367,16 @@ impl RebuildSession {
         Ok(bytes)
     }
 
-    /// The archive file name and size of a file not yet handled in this rebuild.
-    fn pending_file(&self, sha: &str) -> Result<(String, u64)> {
-        if !self.remaining.contains(sha) {
-            return Err(not_in_rebuild());
-        }
-        let path = archive_path(&self.archive_dir, sha)?;
+    /// The archive file name and size of a file not yet handled in this rebuild, refused
+    /// when it is not of `expected` (any kind when `None`).
+    fn pending_file(&self, sha: &str, expected: Option<ArchiveKind>) -> Result<(String, u64)> {
+        let kind = self
+            .kind_of(sha)
+            .filter(|kind| self.remaining.contains(sha) && expected.is_none_or(|e| e == *kind))
+            .ok_or_else(not_in_rebuild)?;
+        let path = archive_path_kind(&self.archive_dir, sha, kind)?;
         let size = std::fs::metadata(&path)?.len();
-        Ok((format!("{sha}.fit"), size))
+        Ok((format!("{sha}.{}", kind.extension()), size))
     }
 
     fn handled(&mut self, sha: &str) {
@@ -316,26 +391,28 @@ fn not_in_rebuild() -> Error {
     )
 }
 
-/// The SHA-256 of every file stored as `<sha[0..2]>/<sha>.fit` in the archive, sorted.
-/// Other files (for example a half-written `.fit.tmp`) are left out. A missing archive
-/// folder means no files.
-fn list_archived(archive_dir: &Path) -> Result<Vec<String>> {
-    let mut hashes = Vec::new();
+/// The SHA-256 and kind of every file stored as `<sha[0..2]>/<sha>.fit` or `.json` in the
+/// archive, sorted by hash, one entry per hash. Other files (for example a half-written
+/// `.fit.tmp`) are left out. A missing archive folder means no files.
+fn list_archived(archive_dir: &Path) -> Result<Vec<(String, ArchiveKind)>> {
+    let mut files = Vec::new();
     for prefix in read_dir_or_empty(archive_dir)? {
         let prefix = prefix?;
         let prefix_name = prefix.file_name();
         for entry in read_dir_or_empty(&prefix.path())? {
             let name = entry?.file_name();
-            let sha = name.to_str().and_then(|n| n.strip_suffix(".fit"));
-            if let Some(sha) =
-                sha.filter(|s| is_sha256_hex(s) && prefix_name.to_str() == Some(&s[..2]))
+            let file = name.to_str().and_then(split_archive_name);
+            if let Some((sha, kind)) =
+                file.filter(|(s, _)| is_sha256_hex(s) && prefix_name.to_str() == Some(&s[..2]))
             {
-                hashes.push(sha.to_owned());
+                files.push((sha.to_owned(), kind));
             }
         }
     }
-    hashes.sort();
-    Ok(hashes)
+    files.sort();
+    // One hash has one content, so it can only be one kind; keep the first if both exist.
+    files.dedup_by(|a, b| a.0 == b.0);
+    Ok(files)
 }
 
 /// The entries of a folder; none when the path is missing or is not a folder.
@@ -403,3 +480,7 @@ fn side_file(db: &Path, suffix: &str) -> PathBuf {
 #[cfg(test)]
 #[path = "rebuild_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "rebuild_json_tests.rs"]
+mod json_tests;

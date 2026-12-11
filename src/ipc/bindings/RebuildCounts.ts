@@ -17,6 +17,10 @@ activitiesStored: number,
  */
 monitoringStored: number, 
 /**
+ * Garmin Connect JSON files stored in the new database.
+ */
+jsonStored: number, 
+/**
  * Files skipped because their activity was already stored from another file.
  */
 duplicatesSkipped: number, 

@@ -7,6 +7,7 @@ import type { ParsedActivity } from './bindings/ParsedActivity';
 import type { ParsedMonitoring } from './bindings/ParsedMonitoring';
 import {
   endImport,
+  importJsonFile,
   readImportFile,
   saveImportFile,
   saveImportMonitoring,
@@ -52,6 +53,12 @@ const cases: WrapperCase[] = [
     () => saveImportFile(SESSION, 2, parsed),
     'save_import_file',
     { sessionId: SESSION, index: 2, parsed },
+  ],
+  [
+    'importJsonFile',
+    () => importJsonFile(SESSION, 3),
+    'import_json_file',
+    { sessionId: SESSION, index: 3 },
   ],
   [
     'saveImportMonitoring',

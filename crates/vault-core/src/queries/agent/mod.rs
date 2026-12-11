@@ -24,8 +24,8 @@ use uuid::Uuid;
 pub use sql::{SQL_MAX_ROWS, SQL_TIME_LIMIT, SqlResult};
 
 use super::{
-    AGENT_MAX_POINTS, ActivityDetail, ActivityFilter, ActivityRow, Series, SeriesOptions,
-    SportTotals, TotalsPeriod,
+    AGENT_MAX_POINTS, ActivityDetail, ActivityFilter, ActivityRow, HealthRange, Series,
+    SeriesOptions, SleepSummary, SportTotals, TotalsPeriod, TrainingFitnessSummary,
 };
 use crate::db::{Refusals, StreamsRule, open_agent};
 use crate::domain::AgentAccess;
@@ -136,6 +136,39 @@ impl AgentVault {
     pub fn totals(&self, profile: &str, period: &TotalsPeriod) -> Result<Vec<SportTotals>> {
         let (_, conn, _) = self.open(profile, false)?;
         super::totals(&conn, period)
+    }
+
+    /// Sleep for `range` ending on `end_date`, the same numbers as the app's Sleep page.
+    /// Sleep holds no positions, so every shared level sees it.
+    ///
+    /// # Errors
+    /// See the module docs; then as [`super::get_sleep_summary`].
+    pub fn sleep_summary(
+        &self,
+        profile: &str,
+        range: HealthRange,
+        start_date: Option<&str>,
+        end_date: &str,
+    ) -> Result<SleepSummary> {
+        let (_, conn, _) = self.open(profile, false)?;
+        super::get_sleep_summary(&conn, range, start_date, end_date)
+    }
+
+    /// VO2 Max, fitness age, training status and load for `range` ending on `end_date`,
+    /// the same numbers as the app's Training & Fitness page. Holds no positions.
+    ///
+    /// # Errors
+    /// See the module docs; then as [`super::get_training_fitness_summary`].
+    pub fn training_fitness(
+        &self,
+        profile: &str,
+        sport: Option<&str>,
+        range: HealthRange,
+        start_date: Option<&str>,
+        end_date: &str,
+    ) -> Result<TrainingFitnessSummary> {
+        let (_, conn, _) = self.open(profile, false)?;
+        super::get_training_fitness_summary(&conn, sport, range, start_date, end_date)
     }
 
     /// Runs one read-only SQL statement, stopped after [`SQL_TIME_LIMIT`], returning at

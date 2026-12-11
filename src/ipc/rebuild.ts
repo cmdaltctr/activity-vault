@@ -4,9 +4,11 @@
  *
  * The UI drives the loop: `beginRebuild`, then for each index `0..total`
  * `readRebuildFile`, decode, and `insertRebuiltFile` or `skipRebuiltFile`, then
- * `commitRebuild`, or `abortRebuild` on an error or a cancel. Every call rejects with an
+ * `commitRebuild`, or `abortRebuild` on an error or a cancel. An index whose
+ * `fileKinds` entry is `json` goes to `insertRebuiltJson` instead (ADR-017). Every call rejects with an
  * `IpcError`.
  */
+import type { JsonImportResult } from './bindings/JsonImportResult';
 import type { ParsedActivity } from './bindings/ParsedActivity';
 import type { ParsedMonitoring } from './bindings/ParsedMonitoring';
 import type { RebuildCounts } from './bindings/RebuildCounts';
@@ -60,6 +62,14 @@ export function insertRebuiltMonitoring(
   parsed: ParsedMonitoring,
 ): Promise<SaveOutcome> {
   return invokeTyped('insert_rebuilt_monitoring', { sessionId, index, parsed });
+}
+
+/**
+ * Parses archived Garmin Connect JSON file `index` in Rust and stores its rows in the new
+ * database. Rejects with kind `ARCHIVE_DAMAGED_KIND` when the copy no longer matches.
+ */
+export function insertRebuiltJson(sessionId: string, index: number): Promise<JsonImportResult> {
+  return invokeTyped('insert_rebuilt_json', { sessionId, index });
 }
 
 /** Records archived file `index` as damaged or not an activity. */

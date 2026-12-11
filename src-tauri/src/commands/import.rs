@@ -1,12 +1,14 @@
 //! Import commands (tasks 5.1, 5.5, spec `activity-import`). Wrapped by `src/ipc/import.ts`.
 //!
 //! The UI drives the loop: `start_import`, then for each new file `read_import_file`,
-//! decode, and `save_import_file` or `skip_import_file`, then `end_import`. The steps are
-//! in `docs/import.md`.
+//! decode, and `save_import_file` or `skip_import_file`, then `end_import`. A Garmin
+//! Connect JSON file (`kind: json`) is not decoded in the UI: `import_json_file` parses
+//! and stores it in Rust (ADR-017). The steps are in `docs/import.md`.
 
 use tauri::ipc::{Channel, Response};
 use tauri::{AppHandle, Runtime, State};
 use vault_core::domain::{FileStatus, ParsedActivity, ParsedMonitoring};
+use vault_core::import::garmin_json::JsonImportResult;
 use vault_core::import::save::SaveOutcome;
 use vault_core::import::session::{ImportPlan, ImportProgress, ImportSource};
 
@@ -70,6 +72,22 @@ pub async fn save_import_monitoring(
     blocking(&state, move |s| {
         s.with_import(&session_id, |session, conn, archive_dir| {
             session.save_monitoring(conn, archive_dir, index, &parsed)
+        })
+    })
+    .await
+}
+
+/// Parses Garmin Connect JSON file `index`, archives it and stores its rows. Malformed and
+/// unsupported files are recorded as `damaged` and `not_activity`.
+#[tauri::command]
+pub async fn import_json_file(
+    state: State<'_, SharedState>,
+    session_id: String,
+    index: u32,
+) -> Result<JsonImportResult, CommandError> {
+    blocking(&state, move |s| {
+        s.with_import(&session_id, |session, conn, archive_dir| {
+            session.import_json(conn, archive_dir, index)
         })
     })
     .await

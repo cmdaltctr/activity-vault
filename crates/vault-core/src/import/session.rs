@@ -12,7 +12,9 @@
 //!    sent to the UI. [`ImportSession::summary`] lists the files the UI must handle.
 //! 4. For each new file the UI calls [`ImportSession::read_file`], decodes the bytes, then
 //!    calls [`ImportSession::save`] (an activity) or [`ImportSession::skip`] (damaged, or no
-//!    activity). Each file is handled once.
+//!    activity). A Garmin Connect JSON file is not decoded in the UI: the UI calls
+//!    [`ImportSession::import_json`], which parses and stores it in Rust (ADR-017). Each
+//!    file is handled once.
 //! 5. [`ImportSession::finish`], or dropping the session, deletes the zip extraction folder.
 
 use std::collections::HashSet;
@@ -24,7 +26,9 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
+use super::garmin_json::JsonImportResult;
 use super::save::{SaveOutcome, SourceFile, record_skipped, save_activity, save_monitoring};
+use super::save_json::save_json;
 use super::scan::{Candidate, Scan};
 use crate::archive::{ArchiveKind, seen_status, sha256_file, sha256_hex};
 use crate::domain::{FileStatus, ParsedActivity, ParsedMonitoring};
@@ -71,6 +75,8 @@ pub struct ImportFile {
     /// Size in bytes.
     #[ts(type = "number")]
     pub size: u64,
+    /// `fit`: read, decode, then save or skip. `json`: call `import_json_file`.
+    pub kind: ArchiveKind,
 }
 
 /// What an import found, before any file is decoded.
@@ -189,6 +195,7 @@ struct SessionFile {
     name: String,
     size: u64,
     sha: String,
+    kind: ArchiveKind,
     state: FileState,
 }
 
@@ -229,6 +236,7 @@ impl ImportSession {
                 name: candidate.source_name,
                 size: candidate.size,
                 sha,
+                kind: candidate.kind,
                 state,
             });
         }
@@ -257,6 +265,7 @@ impl ImportSession {
                 index,
                 name: file.name.clone(),
                 size: file.size,
+                kind: file.kind,
             })
             .collect();
         ImportPlan {
@@ -272,10 +281,11 @@ impl ImportSession {
     /// The bytes of a waiting file, checked against the hash found at the start.
     ///
     /// # Errors
-    /// [`Error::InvalidInput`] when the file is not waiting (a duplicate, already handled
-    /// or out of range) or changed since the start; [`Error::Io`] when it cannot be read.
+    /// [`Error::InvalidInput`] when the file is not a waiting FIT file (a duplicate, a JSON
+    /// file, already handled or out of range) or changed since the start; [`Error::Io`]
+    /// when it cannot be read.
     pub fn read_file(&self, index: u32) -> Result<Vec<u8>> {
-        read_checked(self.waiting(index)?)
+        read_checked(self.waiting_kind(index, ArchiveKind::Fit)?)
     }
 
     /// Archives a waiting file and stores its activity ([`save_activity`]), then marks it
@@ -290,7 +300,7 @@ impl ImportSession {
         index: u32,
         parsed: &ParsedActivity,
     ) -> Result<SaveOutcome> {
-        let file = self.waiting(index)?;
+        let file = self.waiting_kind(index, ArchiveKind::Fit)?;
         let bytes = fs::read(&file.path)?;
         let source = SourceFile {
             sha256: &file.sha,
@@ -314,7 +324,7 @@ impl ImportSession {
         index: u32,
         parsed: &ParsedMonitoring,
     ) -> Result<SaveOutcome> {
-        let file = self.waiting(index)?;
+        let file = self.waiting_kind(index, ArchiveKind::Fit)?;
         let bytes = fs::read(&file.path)?;
         let source = SourceFile {
             sha256: &file.sha,
@@ -324,6 +334,31 @@ impl ImportSession {
         let outcome = save_monitoring(conn, archive_dir, &source, parsed)?;
         self.mark_done(index);
         Ok(outcome)
+    }
+
+    /// Parses a waiting Garmin Connect JSON file, archives it and stores its rows
+    /// ([`save_json`]), then marks it handled. Malformed and unsupported files are recorded
+    /// as `damaged` and `not_activity` and also marked handled. A failed save leaves it
+    /// waiting.
+    ///
+    /// # Errors
+    /// [`Error::InvalidInput`] when the file is not a waiting JSON file; as [`save_json`].
+    pub fn import_json(
+        &mut self,
+        conn: &mut Connection,
+        archive_dir: &Path,
+        index: u32,
+    ) -> Result<JsonImportResult> {
+        let file = self.waiting_kind(index, ArchiveKind::Json)?;
+        let bytes = fs::read(&file.path)?;
+        let source = SourceFile {
+            sha256: &file.sha,
+            source_name: &file.name,
+            bytes: &bytes,
+        };
+        let result = save_json(conn, archive_dir, &source)?;
+        self.mark_done(index);
+        Ok(result)
     }
 
     /// Records a waiting file the UI could not decode (`damaged`) or that holds no activity
@@ -366,6 +401,21 @@ impl ImportSession {
             })
     }
 
+    /// The file at `index` when it waits for the UI and is of `kind`.
+    fn waiting_kind(&self, index: u32, kind: ArchiveKind) -> Result<&SessionFile> {
+        self.waiting(index).and_then(|file| {
+            if file.kind == kind {
+                Ok(file)
+            } else {
+                Err(Error::InvalidInput(
+                    "This file is of another kind than the import step asked for. Start the \
+                     import again."
+                        .into(),
+                ))
+            }
+        })
+    }
+
     fn mark_done(&mut self, index: u32) {
         if let Some(file) = usize::try_from(index)
             .ok()
@@ -397,3 +447,7 @@ fn count(n: usize) -> u32 {
 #[cfg(test)]
 #[path = "session_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "session_json_tests.rs"]
+mod json_tests;

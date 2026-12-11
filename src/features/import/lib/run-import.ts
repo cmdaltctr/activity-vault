@@ -1,6 +1,7 @@
 // The import loop (task 5.5, design D2, ADR-010): start the session, then for each new file
 // read, decode and save or skip it, then end the session. The UI drives the loop because
-// the UI decodes FIT files. `end` runs in a `finally`: an abandoned session blocks
+// the UI decodes FIT files. Garmin Connect JSON files (`kind: 'json'`) are parsed and stored
+// in Rust instead (ADR-017). `end` runs in a `finally`: an abandoned session blocks
 // "Update and restart" until the profile closes.
 import type { ImportFile } from '../../../ipc/bindings/ImportFile';
 import type { ImportPlan } from '../../../ipc/bindings/ImportPlan';
@@ -15,6 +16,8 @@ export interface RunSteps {
   start: () => Promise<ImportPlan | null>;
   /** Reads, decodes and saves or skips one file. Rejects only when an IPC call fails. */
   process: (sessionId: string, file: ImportFile) => Promise<FileResult<SaveOutcome>>;
+  /** Parses and stores one Garmin Connect JSON file in Rust. Rejects only when IPC fails. */
+  processJson: (sessionId: string, file: ImportFile) => Promise<FileResult<SaveOutcome>>;
   end: (sessionId: string) => Promise<unknown>;
   isCancelled: () => boolean;
   onPlan: (plan: ImportPlan) => void;
@@ -26,7 +29,7 @@ type RunOutcome =
   | { kind: 'dialog_cancelled' }
   | {
       kind: 'finished';
-      /** Every FIT file found. 0 means "No activity files were found". */
+      /** Every FIT and supported JSON file found. 0 means "No activity files were found". */
       total: number;
       cancelled: boolean;
       counts: ImportCounts;
@@ -46,7 +49,8 @@ async function handleFile(
   counts: ImportCounts,
 ): Promise<ImportCounts> {
   try {
-    return addResult(counts, file.name, await steps.process(sessionId, file));
+    const step = file.kind === 'json' ? steps.processJson : steps.process;
+    return addResult(counts, file.name, await step(sessionId, file));
   } catch (error: unknown) {
     // A failed save leaves the file waiting (docs/import.md): count it and go on.
     return addFailure(counts, file.name, reasonOf(error));

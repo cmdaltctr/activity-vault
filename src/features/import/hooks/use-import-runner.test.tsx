@@ -20,8 +20,8 @@ const PLAN: ImportPlan = {
   sessionId: 's1',
   total: 3,
   newFiles: [
-    { index: 0, name: 'a.fit', size: 1 },
-    { index: 1, name: 'b.fit', size: 1 },
+    { index: 0, name: 'a.fit', size: 1, kind: 'fit' },
+    { index: 1, name: 'b.fit', size: 1, kind: 'fit' },
   ],
   duplicateFiles: 1,
   unreadableFiles: [],
@@ -147,7 +147,10 @@ test('a cancelled dialog goes back to idle without a summary', async () => {
 test('cancel stops before the next file and still ends the session', async () => {
   let release: (bytes: ArrayBuffer) => void = () => undefined;
   const gate = new Promise<ArrayBuffer>((resolve) => (release = resolve));
-  const three = { ...PLAN, newFiles: [...PLAN.newFiles, { index: 2, name: 'c.fit', size: 1 }] };
+  const three: ImportPlan = {
+    ...PLAN,
+    newFiles: [...PLAN.newFiles, { index: 2, name: 'c.fit', size: 1, kind: 'fit' }],
+  };
   const sent = mockImport({ plan: three, files: { 0: WALK, 1: gate, 2: WALK } });
   const { runner, begin } = await renderRunner();
   const run = begin({ kind: 'folder' });

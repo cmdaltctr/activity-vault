@@ -23,6 +23,7 @@ const COUNTS: RebuildCounts = {
   filesRead: 2,
   activitiesStored: 1,
   monitoringStored: 0,
+  jsonStored: 0,
   duplicatesSkipped: 0,
   damaged: 0,
   notActivity: 1,
@@ -45,7 +46,7 @@ function mockRebuild(fail: Partial<Record<string, { kind: string; message: strin
     if (failure) return throwValue(failure);
     switch (cmd) {
       case 'begin_rebuild':
-        return { sessionId: SESSION, total: FILES.length };
+        return { sessionId: SESSION, total: FILES.length, fileKinds: FILES.map(() => 'fit') };
       case 'read_rebuild_file': {
         const { index } = args as { index: number };
         if (index === 1) await held;

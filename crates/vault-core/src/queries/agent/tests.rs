@@ -1,9 +1,11 @@
 use uuid::Uuid;
 
-use super::fixture::Vault;
+use super::fixture::{Vault, seed_json};
 use super::*;
 use crate::queries::test_support::{Seed, insert};
-use crate::queries::{get_activity, list_activities, totals};
+use crate::queries::{
+    get_activity, get_sleep_summary, get_training_fitness_summary, list_activities, totals,
+};
 
 fn not_available<T: std::fmt::Debug>(result: Result<T>) -> bool {
     matches!(result, Err(Error::ProfileNotAvailable))
@@ -19,6 +21,19 @@ fn every_tool_is_not_available(agent: &AgentVault, profile: &str) {
     assert!(not_available(agent.get_series(profile, 1)));
     assert!(not_available(agent.totals(profile, &year)));
     assert!(not_available(agent.run_sql(profile, "SELECT 1")));
+    assert!(not_available(agent.sleep_summary(
+        profile,
+        HealthRange::Days7,
+        None,
+        "2024-03-03"
+    )));
+    assert!(not_available(agent.training_fitness(
+        profile,
+        None,
+        HealthRange::All,
+        None,
+        "2024-04-01"
+    )));
 }
 
 #[test]
@@ -268,4 +283,63 @@ fn fixed_tools_read_streams_at_stats_while_sql_cannot() {
         vault.agent.run_sql(&profile, "SELECT min_lat FROM streams"),
         Err(Error::PositionsNotShared)
     ));
+}
+
+const JSON_FILES: [&str; 3] = [
+    "DI-Connect-Wellness/2024-02-01_2024-03-02_1000001_sleepData.json",
+    "DI-Connect-Metrics/MetricsMaxMetData_2024-01-01_2024-04-01.json",
+    "DI-Connect-Metrics/TrainingHistory_2024-01-01_2024-04-01.json",
+];
+
+#[test]
+fn sleep_and_training_tools_match_the_app_at_stats_and_hide_off_profiles() {
+    let vault = Vault::new();
+    let shared = vault.profile("A", AgentAccess::Stats);
+    let hidden = vault.profile("B", AgentAccess::Off);
+    seed_json(&vault, shared, &JSON_FILES);
+    seed_json(&vault, hidden, &JSON_FILES);
+    let app = vault.app_db(shared);
+    let a = shared.to_string();
+
+    let sleep = vault
+        .agent
+        .sleep_summary(&a, HealthRange::Weeks4, None, "2024-03-02")
+        .unwrap();
+    assert!(sleep.nights > 0);
+    let expected = get_sleep_summary(&app, HealthRange::Weeks4, None, "2024-03-02").unwrap();
+    assert_eq!(sleep, expected);
+
+    let fitness = vault
+        .agent
+        .training_fitness(&a, None, HealthRange::All, None, "2024-04-01")
+        .unwrap();
+    assert!(!fitness.vo2_max_points.is_empty());
+    let expected =
+        get_training_fitness_summary(&app, None, HealthRange::All, None, "2024-04-01").unwrap();
+    assert_eq!(fitness, expected);
+
+    every_tool_is_not_available(&vault.agent, &hidden.to_string());
+}
+
+#[test]
+fn agent_sql_reads_json_tables_at_stats_but_never_files() {
+    let vault = Vault::new();
+    let id = vault.profile("A", AgentAccess::Stats);
+    seed_json(&vault, id, &JSON_FILES);
+    let a = id.to_string();
+    let nights = vault
+        .agent
+        .run_sql(&a, "SELECT COUNT(*) FROM sleep_nights")
+        .unwrap();
+    assert_ne!(nights.rows[0][0], serde_json::json!(0));
+    assert!(vault.agent.run_sql(&a, "SELECT * FROM files").is_err());
+    assert!(
+        vault
+            .agent
+            .run_sql(
+                &a,
+                "SELECT source_sha256 FROM sleep_nights JOIN files ON sha256 = source_sha256"
+            )
+            .is_err()
+    );
 }
