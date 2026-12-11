@@ -40,5 +40,5 @@ Starts after approval of this proposal. Follow `AGENTS.md` throughout: write tes
 
 - [x] 6.1 Update `docs/api/ipc.md`, `docs/api/mcp.md` (including updated `run_sql` table list plus `get_sleep_summary` and `get_training_fitness`), `docs/api/integrations.md` (Garmin Connect export JSON section) and `docs/research.md`
 - [x] 6.2 Verify `src-tauri/src/mcp/tools.rs` `SQL_DESCRIPTION` and MCP unit tests cover all 10 new tables, `files` denial and access-level enforcement (`off`, `stats`, `stats_routes`)
-- [ ] 6.3 Run light and dark mode visual verification across Sleep, Heart Rate (with abnormal alerts), Training & Fitness (Overview & Load, Gear, Weekly Reports), Overview (Hydration card), Workouts (imported loader) and Settings (updated Garmin Connect banner)
-- [ ] 6.4 Run `npm run check`, `npx astryx doctor`, `node scripts/check-privacy.mjs` and `openspec validate add-garmin-connect-json-import --strict`; verify zero errors or warnings, then prepare PR to `main`
+- [x] 6.3 Run light and dark mode visual verification across Sleep, Heart Rate (with abnormal alerts), Training & Fitness (Overview & Load, Gear, Weekly Reports), Overview (Hydration card), Workouts (imported loader) and Settings (updated Garmin Connect banner)
+- [x] 6.4 Run `npm run check`, `npx astryx doctor`, `node scripts/check-privacy.mjs` and `openspec validate add-garmin-connect-json-import --strict`; verify zero errors or warnings, then prepare PR to `main`
