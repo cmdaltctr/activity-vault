@@ -1,13 +1,13 @@
-//! Integration tests for profile-scoped training calendar storage (task 2.1, design D1, D2).
+//! Integration tests for profile-scoped training calendar storage (design D1 to D3, ADR-019).
 
 use std::fs;
 
 use vault_core::archive::sha256_hex;
 use vault_core::calendar::{
-    FIT_EPOCH_UNIX_S, FORMAT_VERSION, SaveWorkoutTemplateInput, SavedWorkoutBlock,
-    SavedWorkoutDuration, SavedWorkoutIntensity, SavedWorkoutInterval, SavedWorkoutTarget,
-    SetCalendarEntryInput, TrainingCalendar, delete_calendar_entry, delete_workout_template,
-    load_calendar, save_workout_template, set_calendar_entry,
+    FIT_EPOCH_UNIX_S, FORMAT_VERSION, MAX_WORKOUT_NOTES_CHARS, SaveWorkoutTemplateInput,
+    SavedWorkoutBlock, SavedWorkoutDuration, SavedWorkoutStep, SavedWorkoutStepType,
+    SavedWorkoutTarget, SetCalendarEntryInput, TrainingCalendar, delete_calendar_entry,
+    delete_workout_template, load_calendar, save_workout_template, set_calendar_entry,
 };
 use vault_core::db::open_app;
 use vault_core::domain::{ParsedActivity, Streams};
@@ -18,27 +18,43 @@ use vault_core::profiles::ProfileStore;
 use vault_core::queries::{ActivityFilter, list_activities};
 use vault_core::{Error, Uuid};
 
+fn step(
+    step_type: SavedWorkoutStepType,
+    duration: SavedWorkoutDuration,
+    target: SavedWorkoutTarget,
+) -> SavedWorkoutStep {
+    SavedWorkoutStep {
+        step_type,
+        notes: String::new(),
+        duration,
+        target,
+    }
+}
+
 fn sample_blocks() -> Vec<SavedWorkoutBlock> {
     vec![
-        SavedWorkoutBlock::Step {
-            label: "Warm up".into(),
-            intensity: SavedWorkoutIntensity::Warmup,
-            duration: SavedWorkoutDuration::Time { seconds: 600 },
-            target: SavedWorkoutTarget::Open,
-        },
+        SavedWorkoutBlock::Step(step(
+            SavedWorkoutStepType::Warmup,
+            SavedWorkoutDuration::Time { seconds: 600 },
+            SavedWorkoutTarget::Open,
+        )),
         SavedWorkoutBlock::Repeat {
             repeat_count: 4,
-            work: SavedWorkoutInterval {
-                duration: SavedWorkoutDuration::Distance { metres: 400 },
-                target: SavedWorkoutTarget::HeartRate {
-                    low_bpm: 155,
-                    high_bpm: 175,
-                },
-            },
-            rest: SavedWorkoutInterval {
-                duration: SavedWorkoutDuration::Time { seconds: 90 },
-                target: SavedWorkoutTarget::Open,
-            },
+            steps: vec![
+                step(
+                    SavedWorkoutStepType::Active,
+                    SavedWorkoutDuration::Distance { metres: 400 },
+                    SavedWorkoutTarget::HeartRate {
+                        low_bpm: 155,
+                        high_bpm: 175,
+                    },
+                ),
+                step(
+                    SavedWorkoutStepType::Recovery,
+                    SavedWorkoutDuration::Time { seconds: 90 },
+                    SavedWorkoutTarget::HeartRateZone { zone: 1 },
+                ),
+            ],
         },
     ]
 }
@@ -48,6 +64,7 @@ fn single_run_input(id: Option<String>, name: &str, sport: &str) -> SaveWorkoutT
         id,
         name: name.into(),
         sport: sport.into(),
+        notes: "Steady effort".into(),
         blocks: sample_blocks(),
     }
 }
@@ -230,6 +247,144 @@ fn editing_template_bumps_time_created_and_keeps_serial_number() {
         (1_700_000_500 - FIT_EPOCH_UNIX_S) as u32
     );
     assert_eq!(bumped_later.updated_at, 1_700_000_500);
+
+    let mut notes_input = single_run_input(Some(created.id.clone()), "Intervals v2", "cycling");
+    notes_input.notes = "New notes".into();
+    let bumped_notes =
+        save_workout_template(&paths, profile_id, notes_input, 1_700_000_500).unwrap();
+    assert_eq!(bumped_notes.notes, "New notes");
+    assert_eq!(bumped_notes.serial_number, created.serial_number);
+    assert_eq!(bumped_notes.time_created, bumped_later.time_created + 1);
+
+    let mut blocks_input = single_run_input(Some(created.id.clone()), "Intervals v2", "cycling");
+    blocks_input.notes = "New notes".into();
+    blocks_input.blocks.truncate(1);
+    let bumped_blocks =
+        save_workout_template(&paths, profile_id, blocks_input, 1_700_000_500).unwrap();
+    assert_eq!(bumped_blocks.blocks, sample_blocks()[..1]);
+    assert_eq!(bumped_blocks.time_created, bumped_notes.time_created + 1);
+    assert_eq!(
+        load_calendar(&paths, profile_id).unwrap().templates,
+        vec![bumped_blocks]
+    );
+}
+
+#[test]
+fn invalid_notes_or_steps_are_refused_without_writing() {
+    let (_dir, paths) = temp_paths().unwrap();
+    let profile_id = Uuid::new_v4();
+    let file = paths.training_calendar_file(profile_id);
+
+    let mut long_notes = single_run_input(None, "Run", "running");
+    long_notes.notes = "n".repeat(MAX_WORKOUT_NOTES_CHARS + 1);
+    assert!(matches!(
+        save_workout_template(&paths, profile_id, long_notes, 1_700_000_000),
+        Err(Error::InvalidInput(m)) if m.contains("Workout notes")
+    ));
+
+    let mut bad_zone = single_run_input(None, "Run", "running");
+    bad_zone.blocks = vec![SavedWorkoutBlock::Step(step(
+        SavedWorkoutStepType::Active,
+        SavedWorkoutDuration::Open,
+        SavedWorkoutTarget::HeartRateZone { zone: 6 },
+    ))];
+    assert!(matches!(
+        save_workout_template(&paths, profile_id, bad_zone, 1_700_000_000),
+        Err(Error::InvalidInput(m)) if m.contains("Heart rate zone")
+    ));
+    assert!(!file.exists());
+}
+
+#[test]
+fn version_1_calendar_upgrades_on_load_and_is_written_as_version_2_on_next_save() {
+    let (_dir, paths) = temp_paths().unwrap();
+    let profile_id = Uuid::new_v4();
+    let file = paths.training_calendar_file(profile_id);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let v1 = r#"{"version":1,"templates":[{"id":"tpl-1","name":"4x400","sport":"running","blocks":[{"kind":"step","label":"Warm up","intensity":"warmup","duration":{"kind":"time","seconds":600},"target":{"kind":"open"}},{"kind":"repeat","repeatCount":4,"work":{"duration":{"kind":"distance","metres":400},"target":{"kind":"heart_rate","lowBpm":155,"highBpm":175}},"rest":{"duration":{"kind":"time","seconds":90},"target":{"kind":"open"}}},{"kind":"step","label":"Cool down","intensity":"cooldown","duration":{"kind":"open"},"target":{"kind":"open"}}],"serialNumber":123456789,"timeCreated":1100000000,"updatedAt":1731000000}],"entries":[{"id":"ent-1","templateId":"tpl-1","date":"2026-12-07"}]}"#;
+    fs::write(&file, v1).unwrap();
+
+    let loaded = load_calendar(&paths, profile_id).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), v1);
+    let template = &loaded.templates[0];
+    assert_eq!(template.serial_number, 123_456_789);
+    assert_eq!(template.time_created, 1_100_000_000);
+    assert_eq!(template.notes, "");
+    assert_eq!(
+        template.blocks,
+        vec![
+            SavedWorkoutBlock::Step(step(
+                SavedWorkoutStepType::Warmup,
+                SavedWorkoutDuration::Time { seconds: 600 },
+                SavedWorkoutTarget::Open,
+            )),
+            SavedWorkoutBlock::Repeat {
+                repeat_count: 4,
+                steps: vec![
+                    step(
+                        SavedWorkoutStepType::Active,
+                        SavedWorkoutDuration::Distance { metres: 400 },
+                        SavedWorkoutTarget::HeartRate {
+                            low_bpm: 155,
+                            high_bpm: 175,
+                        },
+                    ),
+                    step(
+                        SavedWorkoutStepType::Rest,
+                        SavedWorkoutDuration::Time { seconds: 90 },
+                        SavedWorkoutTarget::Open,
+                    ),
+                ],
+            },
+            SavedWorkoutBlock::Step(step(
+                SavedWorkoutStepType::Cooldown,
+                SavedWorkoutDuration::Open,
+                SavedWorkoutTarget::Open,
+            )),
+        ]
+    );
+
+    // Any save writes version 2 and keeps the FIT identity that pairs watch schedules.
+    set_calendar_entry(
+        &paths,
+        profile_id,
+        SetCalendarEntryInput {
+            id: None,
+            template_id: "tpl-1".into(),
+            date: "2026-12-14".into(),
+        },
+    )
+    .unwrap();
+    let on_disk: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    assert_eq!(on_disk["version"], 2);
+    let after = load_calendar(&paths, profile_id).unwrap();
+    assert_eq!(after.templates, loaded.templates);
+    assert_eq!(after.entries.len(), 2);
+}
+
+#[test]
+fn newer_calendar_is_refused_and_never_overwritten() {
+    let (_dir, paths) = temp_paths().unwrap();
+    let profile_id = Uuid::new_v4();
+    let file = paths.training_calendar_file(profile_id);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let v3 = r#"{"version":3,"templates":[],"entries":[]}"#;
+    fs::write(&file, v3).unwrap();
+
+    assert!(matches!(
+        load_calendar(&paths, profile_id),
+        Err(Error::InvalidInput(m)) if m.contains("Update Activity Vault")
+    ));
+    assert!(matches!(
+        save_workout_template(
+            &paths,
+            profile_id,
+            single_run_input(None, "New", "running"),
+            1_700_000_100,
+        ),
+        Err(Error::InvalidInput(_))
+    ));
+    assert_eq!(fs::read_to_string(&file).unwrap(), v3);
 }
 
 #[test]

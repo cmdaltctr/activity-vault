@@ -18,6 +18,10 @@ name: string,
  */
 sport: string, 
 /**
+ * Workout notes, up to 512 characters (empty for version 1 templates).
+ */
+notes: string, 
+/**
  * Ordered workout blocks matching `WorkoutBlock` in `workout.ts`.
  */
 blocks: Array<SavedWorkoutBlock>, 

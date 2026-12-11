@@ -1,15 +1,10 @@
-// Structured workout builder page: warm-up, interval blocks, cool-down and send to watch.
+// Workouts page (design D4, D5): a Garmin Connect style step editor, then Save and schedule
+// and Send to watch. Imported Garmin Connect workouts load into the same editor.
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { Grid } from '@astryxdesign/core/Grid';
 import { HStack, Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout';
-import { NumberInput } from '@astryxdesign/core/NumberInput';
-import { Selector } from '@astryxdesign/core/Selector';
-import { Switch } from '@astryxdesign/core/Switch';
 import { Heading, Text } from '@astryxdesign/core/Text';
-import { TextInput } from '@astryxdesign/core/TextInput';
-import { useMemo, useRef, useState } from 'react';
 
 import type { Profile } from '../../../ipc/bindings/Profile';
 import type { WatchStatus } from '../../../ipc/bindings/WatchStatus';
@@ -18,292 +13,16 @@ import { sendWorkoutToWatch } from '../../../ipc/watch-ops';
 import { WatchTargetSelect } from '../../watch/components/WatchTargetSelect';
 import type { WatchTargetState } from '../../watch/hooks/use-watch-target';
 import { useWatchTransfer } from '../hooks/use-watch-transfer';
-import { validateWatchName } from '../lib/name';
-import { countWorkoutSteps, encodeWorkout, MAX_WORKOUT_STEPS } from '../lib/workout';
-import {
-  buildWorkoutBlocks,
-  createDefaultRepeat,
-  INITIAL_WORKOUT_DRAFT,
-  type RepeatDraft,
-  type TargetMode,
-  WORKOUT_SPORT_OPTIONS,
-  type WorkoutFormDraft,
-  type WorkoutSport,
-} from '../lib/workout-form';
+import { useWorkoutEditor } from '../hooks/use-workout-editor';
+import { encodeWorkout } from '../lib/workout';
 import { ImportedWorkoutsSection } from './ImportedWorkoutsSection';
 import { SaveAndScheduleCard } from './SaveAndScheduleCard';
-import { WorkoutDurationControls } from './WorkoutDurationControls';
+import { WorkoutEditorFields } from './WorkoutEditorFields';
 
 interface WorkoutsPageProps {
   profile: Profile;
   mountedWatches: WatchStatus[];
   onOpenCalendar?: () => void;
-}
-
-function WorkTargetFields({
-  block,
-  onUpdate,
-}: {
-  block: RepeatDraft;
-  onUpdate: (next: RepeatDraft) => void;
-}) {
-  if (block.targetMode === 'heart_rate') {
-    return (
-      <HStack gap={3} wrap="wrap">
-        <NumberInput
-          label="Low heart rate"
-          value={block.hrLow}
-          min={60}
-          max={230}
-          isIntegerOnly
-          units="bpm"
-          width={160}
-          onChange={(hrLow) => {
-            onUpdate({ ...block, hrLow });
-          }}
-        />
-        <NumberInput
-          label="High heart rate"
-          value={block.hrHigh}
-          min={60}
-          max={230}
-          isIntegerOnly
-          units="bpm"
-          width={160}
-          onChange={(hrHigh) => {
-            onUpdate({ ...block, hrHigh });
-          }}
-        />
-      </HStack>
-    );
-  }
-  if (block.targetMode === 'pace') {
-    return (
-      <HStack gap={3} wrap="wrap">
-        <NumberInput
-          label="Fastest pace"
-          value={block.paceFastSecPerKm}
-          min={120}
-          max={1200}
-          isIntegerOnly
-          units="s/km"
-          width={160}
-          onChange={(paceFastSecPerKm) => {
-            onUpdate({ ...block, paceFastSecPerKm });
-          }}
-        />
-        <NumberInput
-          label="Slowest pace"
-          value={block.paceSlowSecPerKm}
-          min={120}
-          max={1200}
-          isIntegerOnly
-          units="s/km"
-          width={160}
-          onChange={(paceSlowSecPerKm) => {
-            onUpdate({ ...block, paceSlowSecPerKm });
-          }}
-        />
-      </HStack>
-    );
-  }
-  return null;
-}
-
-function RepeatBlockCard({
-  index,
-  block,
-  canRemove,
-  onUpdate,
-  onRemove,
-}: {
-  index: number;
-  block: RepeatDraft;
-  canRemove: boolean;
-  onUpdate: (next: RepeatDraft) => void;
-  onRemove: () => void;
-}) {
-  return (
-    <Card variant="muted" padding={4}>
-      <VStack gap={3}>
-        <HStack hAlign="between" vAlign="center" gap={3}>
-          <Heading level={3}>{`Interval block ${String(index + 1)}`}</Heading>
-          {canRemove && <Button label="Remove block" size="sm" onClick={onRemove} />}
-        </HStack>
-        <HStack gap={3} vAlign="end" wrap="wrap">
-          <NumberInput
-            label="Repeats"
-            value={block.repeats}
-            min={1}
-            max={50}
-            isIntegerOnly
-            width={130}
-            onChange={(repeats) => {
-              onUpdate({ ...block, repeats });
-            }}
-          />
-          <Selector
-            label="Work target"
-            value={block.targetMode}
-            options={[
-              { value: 'open', label: 'No target (open)' },
-              { value: 'heart_rate', label: 'Heart rate zone (bpm)' },
-              { value: 'pace', label: 'Pace range (s/km)' },
-            ]}
-            onChange={(value) => {
-              onUpdate({ ...block, targetMode: value as TargetMode });
-            }}
-          />
-        </HStack>
-        <WorkTargetFields block={block} onUpdate={onUpdate} />
-        <WorkoutDurationControls
-          label="Work"
-          draft={block.workDuration}
-          onChange={(workDuration) => {
-            onUpdate({ ...block, workDuration });
-          }}
-        />
-        <WorkoutDurationControls
-          label="Rest"
-          draft={block.restDuration}
-          onChange={(restDuration) => {
-            onUpdate({ ...block, restDuration });
-          }}
-        />
-      </VStack>
-    </Card>
-  );
-}
-
-function WorkoutStepLimitBanners({ stepCount }: { stepCount: number }) {
-  return (
-    <>
-      <Text type="supporting" color="secondary" hasTabularNumbers>
-        {`Workout size: ${String(stepCount)} / ${String(MAX_WORKOUT_STEPS)} FIT steps`}
-      </Text>
-      {stepCount > MAX_WORKOUT_STEPS && (
-        <Banner
-          status="error"
-          collapsible={false}
-          title={`Garmin FIT workouts allow at most ${String(MAX_WORKOUT_STEPS)} steps (currently ${String(stepCount)}).`}
-          description="Remove an interval block or turn off warm-up or cool-down before sending."
-        />
-      )}
-      {stepCount === 0 && (
-        <Banner
-          status="warning"
-          collapsible={false}
-          title="Add at least one step to send a workout."
-        />
-      )}
-    </>
-  );
-}
-
-function WorkoutEditorCard({
-  draft,
-  nameError,
-  stepCount,
-  onDraftChange,
-  onAddRepeat,
-}: {
-  draft: WorkoutFormDraft;
-  nameError: string | null;
-  stepCount: number;
-  onDraftChange: (updater: (curr: WorkoutFormDraft) => WorkoutFormDraft) => void;
-  onAddRepeat: () => void;
-}) {
-  return (
-    <Card elevation="low" padding={5}>
-      <VStack gap={4}>
-        <Grid columns={2} gap={4} align="end">
-          <TextInput
-            label="Workout name"
-            description="ASCII letters, numbers, spaces, - and _; up to 15 characters."
-            value={draft.name}
-            width="100%"
-            onChange={(name) => {
-              onDraftChange((curr) => ({ ...curr, name }));
-            }}
-            {...(nameError === null ? {} : { status: { type: 'error', message: nameError } })}
-          />
-          <Selector
-            label="Sport"
-            description="Activity type on the watch."
-            value={draft.sport}
-            width="100%"
-            options={WORKOUT_SPORT_OPTIONS}
-            onChange={(value) => {
-              onDraftChange((curr) => ({ ...curr, sport: value as WorkoutSport }));
-            }}
-          />
-        </Grid>
-
-        <Switch
-          label="Warm-up"
-          value={draft.hasWarmup}
-          onChange={(hasWarmup) => {
-            onDraftChange((curr) => ({ ...curr, hasWarmup }));
-          }}
-        />
-        {draft.hasWarmup && (
-          <WorkoutDurationControls
-            label="Warm-up"
-            draft={draft.warmup}
-            onChange={(warmup) => {
-              onDraftChange((curr) => ({ ...curr, warmup }));
-            }}
-          />
-        )}
-
-        <VStack gap={3}>
-          <HStack hAlign="between" vAlign="center" gap={3}>
-            <Heading level={2}>Intervals</Heading>
-            <Button label="Add interval block" size="sm" onClick={onAddRepeat} />
-          </HStack>
-          {draft.repeats.map((block, index) => (
-            <RepeatBlockCard
-              key={block.id}
-              index={index}
-              block={block}
-              canRemove={draft.repeats.length > 1}
-              onUpdate={(next) => {
-                onDraftChange((curr) => ({
-                  ...curr,
-                  repeats: curr.repeats.map((item) => (item.id === block.id ? next : item)),
-                }));
-              }}
-              onRemove={() => {
-                onDraftChange((curr) => ({
-                  ...curr,
-                  repeats: curr.repeats.filter((item) => item.id !== block.id),
-                }));
-              }}
-            />
-          ))}
-        </VStack>
-
-        <Switch
-          label="Cool-down"
-          value={draft.hasCooldown}
-          onChange={(hasCooldown) => {
-            onDraftChange((curr) => ({ ...curr, hasCooldown }));
-          }}
-        />
-        {draft.hasCooldown && (
-          <WorkoutDurationControls
-            label="Cool-down"
-            draft={draft.cooldown}
-            onChange={(cooldown) => {
-              onDraftChange((curr) => ({ ...curr, cooldown }));
-            }}
-          />
-        )}
-
-        <WorkoutStepLimitBanners stepCount={stepCount} />
-      </VStack>
-    </Card>
-  );
 }
 
 function WorkoutSendCard({
@@ -356,35 +75,17 @@ function WorkoutSendCard({
 }
 
 export function WorkoutsPage({ profile, mountedWatches, onOpenCalendar }: WorkoutsPageProps) {
-  const nextId = useRef(2);
-  const [draft, setDraft] = useState<WorkoutFormDraft>(INITIAL_WORKOUT_DRAFT);
+  const state = useWorkoutEditor();
   const transfer = useWatchTransfer(profile.watches, mountedWatches);
-
-  const blocks = useMemo(() => buildWorkoutBlocks(draft), [draft]);
-  const stepCount = countWorkoutSteps(blocks);
-  const nameCheck = validateWatchName(draft.name);
-  const validWorkoutName =
-    nameCheck.ok && stepCount > 0 && stepCount <= MAX_WORKOUT_STEPS ? nameCheck.value : null;
-  const canSend = transfer.target.isMounted && validWorkoutName !== null && !transfer.sending;
-
-  function addRepeatBlock() {
-    const id = nextId.current;
-    nextId.current += 1;
-    setDraft((curr) => ({ ...curr, repeats: [...curr.repeats, createDefaultRepeat(id)] }));
-  }
-
-  function loadImported(next: WorkoutFormDraft) {
-    nextId.current = Math.max(0, ...next.repeats.map((repeat) => repeat.id)) + 1;
-    setDraft(next);
-  }
+  const workout = state.validInput;
+  const canSend = transfer.target.isMounted && workout !== null && !transfer.sending;
 
   async function handleSend() {
-    if (!transfer.target.isMounted || validWorkoutName === null || transfer.sending) return;
-    const workoutName = validWorkoutName;
-    await transfer.runSend((unitId) => {
-      const bytes = encodeWorkout({ name: workoutName, sport: draft.sport, blocks });
-      return sendWorkoutToWatch(unitId, workoutName, bytes);
-    }, 'Could not send workout to watch.');
+    if (!transfer.target.isMounted || workout === null || transfer.sending) return;
+    await transfer.runSend(
+      (unitId) => sendWorkoutToWatch(unitId, workout.name, encodeWorkout(workout)),
+      'Could not send workout to watch.',
+    );
   }
 
   return (
@@ -396,7 +97,7 @@ export function WorkoutsPage({ profile, mountedWatches, onOpenCalendar }: Workou
           <VStack gap={1}>
             <Heading level={1}>Workouts</Heading>
             <Text type="supporting" color="secondary">
-              Build structured interval workouts and copy them into GARMIN/NEWFILES.
+              Build a workout step by step, as in Garmin Connect, and copy it into GARMIN/NEWFILES.
             </Text>
           </VStack>
         </LayoutHeader>
@@ -404,20 +105,13 @@ export function WorkoutsPage({ profile, mountedWatches, onOpenCalendar }: Workou
       content={
         <LayoutContent padding={6}>
           <VStack gap={5}>
-            <ImportedWorkoutsSection profileId={profile.id} onLoad={loadImported} />
-            <WorkoutEditorCard
-              draft={draft}
-              nameError={nameCheck.ok ? null : nameCheck.reason}
-              stepCount={stepCount}
-              onDraftChange={setDraft}
-              onAddRepeat={addRepeatBlock}
-            />
+            <ImportedWorkoutsSection profileId={profile.id} onLoad={state.actions.load} />
+            <Card elevation="low" padding={5}>
+              <WorkoutEditorFields state={state} />
+            </Card>
             <SaveAndScheduleCard
               profileId={profile.id}
-              workoutName={nameCheck.ok ? nameCheck.value : null}
-              sport={draft.sport}
-              blocks={blocks}
-              stepCount={stepCount}
+              workout={workout}
               onOpenCalendar={onOpenCalendar}
             />
             <WorkoutSendCard

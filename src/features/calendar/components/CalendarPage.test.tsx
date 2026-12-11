@@ -27,11 +27,12 @@ const TEMPLATE: SavedWorkoutTemplate = {
   id: 'tpl-1',
   name: '5x1km',
   sport: 'running',
+  notes: '',
   blocks: [
     {
       kind: 'step',
-      label: 'Warmup',
-      intensity: 'warmup',
+      stepType: 'warmup',
+      notes: '',
       duration: { kind: 'time', seconds: 600 },
       target: { kind: 'open' },
     },
@@ -125,6 +126,7 @@ beforeEach(() => {
         id,
         name: input.name,
         sport: input.sport,
+        notes: input.notes,
         blocks: input.blocks,
         serialNumber: 2000 + store.templates.length,
         timeCreated: 1_165_500_000,

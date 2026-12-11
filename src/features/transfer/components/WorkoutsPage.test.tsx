@@ -31,24 +31,60 @@ const MOUNTED: WatchStatus = {
   newFiles: 0,
 };
 
+interface DecodedStep {
+  wktStepName?: string;
+  notes?: string;
+  intensity?: string;
+  durationType?: string;
+  durationValue?: number;
+  targetType?: string;
+  targetValue?: number;
+  customTargetValueLow?: number;
+  customTargetValueHigh?: number;
+}
+
+function decodeWorkout(bytes: number[]) {
+  const decoder = new Decoder(Stream.fromByteArray(Uint8Array.from(bytes)));
+  expect(decoder.checkIntegrity()).toBe(true);
+  const { messages } = decoder.read() as {
+    messages: { workoutMesgs?: { wktName?: string }[]; workoutStepMesgs?: DecodedStep[] };
+  };
+  return { name: messages.workoutMesgs?.[0]?.wktName, steps: messages.workoutStepMesgs ?? [] };
+}
+
 function findButton(container: HTMLElement, label: string): HTMLButtonElement | undefined {
-  return [...container.querySelectorAll('button')].find((b) => b.textContent === label);
+  return [...container.querySelectorAll('button')].find(
+    (b) => b.textContent === label || b.getAttribute('aria-label') === label,
+  );
+}
+
+function isDisabled(button: HTMLElement | undefined): boolean {
+  return (
+    button?.getAttribute('aria-disabled') === 'true' || button?.hasAttribute('disabled') === true
+  );
+}
+
+function labelFor(container: HTMLElement, labelText: string): HTMLLabelElement {
+  const labels = [...container.querySelectorAll('label')];
+  const label =
+    labels.find((el) => el.textContent.trim() === labelText) ??
+    labels.find((el) => el.textContent.startsWith(labelText));
+  if (label === undefined) throw new Error(`No label "${labelText}"`);
+  return label;
 }
 
 function findInputByLabel(container: HTMLElement, labelText: string): HTMLInputElement {
-  const label = [...container.querySelectorAll('label')].find((el) =>
-    el.textContent.includes(labelText),
-  );
-  const forId = label?.getAttribute('for');
-  const input = forId ? document.getElementById(forId) : null;
-  if (!(input instanceof HTMLInputElement)) {
+  const forId = labelFor(container, labelText).getAttribute('for');
+  const input = forId === null ? null : document.getElementById(forId);
+  if (!(input instanceof HTMLInputElement) && !(input instanceof HTMLTextAreaElement)) {
     throw new Error(`Could not find input for label "${labelText}"`);
   }
-  return input;
+  return input as HTMLInputElement;
 }
 
 function setInputValue(input: HTMLInputElement, value: string, blur = false): void {
-  const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  const proto = Object.getPrototypeOf(input) as object;
+  const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
   act(() => {
     descriptor?.set?.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -60,16 +96,67 @@ function setInputValue(input: HTMLInputElement, value: string, blur = false): vo
   }
 }
 
+async function click(element: HTMLElement | undefined): Promise<void> {
+  if (element === undefined) throw new Error('Nothing to click');
+  act(() => {
+    element.click();
+  });
+  await settle();
+}
+
+/** Opens a card's "..." menu and picks an item. */
+async function chooseMenu(container: HTMLElement, menu: string, item: string): Promise<void> {
+  const trigger = findButton(container, menu);
+  await click(trigger);
+  const menuId = trigger?.getAttribute('aria-controls') ?? '';
+  const list = document.getElementById(menuId);
+  const option = [...(list ?? document).querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (el) => el.textContent.trim() === item,
+  );
+  await click(option);
+}
+
+/** Opens the Selector labelled `labelText` and picks `optionText`. */
+async function chooseOption(container: HTMLElement, labelText: string, optionText: string) {
+  const label = labelFor(container, labelText);
+  const trigger = [...container.querySelectorAll<HTMLElement>('[role="combobox"]')].find((el) =>
+    (el.getAttribute('aria-labelledby') ?? '').split(' ').includes(label.id),
+  );
+  await click(trigger);
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((el) =>
+    el.textContent.trim().startsWith(optionText),
+  );
+  await click(option);
+}
+
+function overviewLabel(container: HTMLElement): string {
+  return (
+    container.querySelector('[data-workout-overview]')?.getAttribute('aria-label') ?? 'no overview'
+  );
+}
+
 function makeSavedTemplate(input: SaveWorkoutTemplateInput, id = 'tpl-001'): SavedWorkoutTemplate {
   return {
     id,
     name: input.name,
     sport: input.sport,
+    notes: input.notes,
     blocks: input.blocks,
     serialNumber: 42,
     timeCreated: 1_100_000_000,
     updatedAt: 1_765_000_000,
   };
+}
+
+function mockSend(sent: number[][]) {
+  mockIPC((cmd, args) => {
+    if (cmd === 'list_imported_workouts') return [];
+    if (cmd === 'send_workout_to_watch') {
+      sent.push((args as { bytes: number[] }).bytes);
+      return { written: [{ originalName: 'Run Workout', watchName: 'RUN.FIT', bytes: 180 }] };
+    }
+    return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+  });
 }
 
 beforeEach(() => {
@@ -90,67 +177,167 @@ test('shows "Plug in your watch" and disables send when unmounted', async () => 
   await settle();
 
   expect(container.textContent).toContain('Plug in your watch');
-  const sendBtn = [...container.querySelectorAll('button')].find(
-    (b) => b.textContent === 'Send to watch',
-  );
-  expect(sendBtn?.getAttribute('aria-disabled')).toBe('true');
+  expect(isDisabled(findButton(container, 'Send to watch'))).toBe(true);
 });
 
-test('enforces the 20-step FIT workout limit and sends valid workouts cleanly', async () => {
-  const sent: Array<{ cmd: string; args: { unitId: number; name: string; bytes: number[] } }> = [];
-  mockIPC((cmd, args) => {
-    if (cmd === 'send_workout_to_watch') {
-      sent.push({ cmd, args: args as { unitId: number; name: string; bytes: number[] } });
-      return { written: [{ originalName: '4x400', watchName: '4X400.FIT', bytes: 180 }] };
-    }
-    return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
-  });
-
+test('starts like Garmin Connect and adds steps and repeats up to 20 FIT steps', async () => {
+  mockSend([]);
   const { container } = await render(<WorkoutsPage profile={PROFILE} mountedWatches={[MOUNTED]} />);
   await settle();
 
-  const sendBtn = [...container.querySelectorAll('button')].find(
-    (b) => b.textContent === 'Send to watch',
+  expect(findInputByLabel(container, 'Workout name').value).toBe('Run Workout');
+  expect(container.textContent).toContain('3 / 20 FIT steps');
+  expect(overviewLabel(container)).toBe(
+    'Workout overview: Warm up, Lap Button Press; Run, 1.00 km; Cool down, Lap Button Press',
   );
-  expect(container.textContent).toContain('5 / 20 FIT steps');
-  expect(sendBtn?.getAttribute('aria-disabled')).not.toBe('true');
 
-  // Add 6 more repeat blocks: 5 + 6 * 3 = 23 steps -> over 20-step limit.
-  const addBtn = [...container.querySelectorAll('button')].find(
-    (b) => b.textContent === 'Add interval block',
-  );
-  for (let i = 0; i < 6; i += 1) {
-    act(() => {
-      addBtn?.click();
-    });
-  }
-  await settle();
-  expect(container.textContent).toContain('23 / 20 FIT steps');
-  expect(container.textContent).toContain('at most 20 steps');
-  expect(sendBtn?.getAttribute('aria-disabled')).toBe('true');
+  await click(findButton(container, 'Add Repeat'));
+  expect(container.textContent).toContain('6 / 20 FIT steps');
+  expect(container.textContent).toContain('Repeat');
+  expect(findInputByLabel(container, 'Repeat 4 count').value).toBe('2');
 
-  // Remove the extra repeat block back to 20 steps (5 + 5*3 = 20) and send.
-  const removeBtns = [...container.querySelectorAll('button')].filter(
-    (b) => b.textContent === 'Remove block',
-  );
-  act(() => {
-    removeBtns[0]?.click();
-  });
-  await settle();
+  await click(findButton(container, 'Add Step'));
+  expect(container.textContent).toContain('7 / 20 FIT steps');
+  expect(findButton(container, 'Close step 5')?.getAttribute('aria-expanded')).toBe('true');
+  await click(findButton(container, 'Done'));
+  expect(findButton(container, 'Done')).toBeUndefined();
+  expect(findButton(container, 'Edit step 5')?.getAttribute('aria-expanded')).toBe('false');
+
+  for (let i = 0; i < 4; i += 1) await click(findButton(container, 'Add Repeat'));
+  expect(container.textContent).toContain('19 / 20 FIT steps');
+  expect(isDisabled(findButton(container, 'Add Repeat'))).toBe(true);
+  expect(container.textContent).toContain('A workout has at most 20 steps.');
+
+  await click(findButton(container, 'Add step'));
   expect(container.textContent).toContain('20 / 20 FIT steps');
-  expect(sendBtn?.getAttribute('aria-disabled')).not.toBe('true');
+  expect(isDisabled(findButton(container, 'Add Step'))).toBe(true);
+  expect(isDisabled(findButton(container, 'Add step'))).toBe(true);
+  await click(findButton(container, 'Add Step'));
+  expect(container.textContent).toContain('20 / 20 FIT steps');
+  expect(isDisabled(findButton(container, 'Send to watch'))).toBe(false);
+}, 20_000);
 
-  act(() => {
-    sendBtn?.click();
-  });
+test('edits duration and target, reorders, and sends the edited workout', async () => {
+  const sent: number[][] = [];
+  mockSend(sent);
+  const { container } = await render(<WorkoutsPage profile={PROFILE} mountedWatches={[MOUNTED]} />);
   await settle();
 
+  await click(findButton(container, 'Edit step 2'));
+  await chooseOption(container, 'Target type', 'Pace');
+  expect(findInputByLabel(container, 'Pace from').value).toBe('5:30');
+  expect(findInputByLabel(container, 'Pace to').value).toBe('6:00');
+  setInputValue(findInputByLabel(container, 'Notes'), 'Keep it easy');
+  await click(findButton(container, 'Done'));
+  expect(container.textContent).toContain('5:45 /km (5:30-6:00 /km)');
+  expect(container.textContent).toContain('5:45Est Time');
+
+  await click(findButton(container, 'Add Repeat'));
+  await chooseMenu(container, 'Step 3 options', 'Move down');
+  expect(overviewLabel(container)).toBe(
+    'Workout overview: Warm up, Lap Button Press; Run, 1.00 km; Run, 400 m; Recover, 2:00; ' +
+      'Run, 400 m; Recover, 2:00; Cool down, Lap Button Press',
+  );
+
+  await click(findButton(container, 'Edit step 3.2'));
+  await chooseOption(container, 'Duration type', 'Heart Rate');
+  await chooseOption(container, 'Heart rate is', 'Below');
+  setInputValue(findInputByLabel(container, 'Heart rate'), '0', true);
+  await settle();
+  expect(container.textContent).toContain('0 is not within permissible limits');
+  expect(isDisabled(findButton(container, 'Done'))).toBe(true);
+  expect(isDisabled(findButton(container, 'Send to watch'))).toBe(true);
+  expect(isDisabled(findButton(container, 'Save template'))).toBe(true);
+  setInputValue(findInputByLabel(container, 'Heart rate'), '120', true);
+  await settle();
+  await click(findButton(container, 'Done'));
+  expect(container.textContent).toContain('Below 120 bpm');
+
+  await click(findButton(container, 'Send to watch'));
   expect(sent).toHaveLength(1);
-  expect(sent[0]?.args.name).toBe('4x400');
-  const decoder = new Decoder(Stream.fromByteArray(Uint8Array.from(sent[0]?.args.bytes ?? [])));
-  expect(decoder.checkIntegrity()).toBe(true);
+  const decoded = decodeWorkout(sent[0] ?? []);
+  expect(decoded.name).toBe('Run Workout');
+  expect(decoded.steps.map((s) => [s.intensity, s.wktStepName])).toEqual([
+    ['warmup', 'Warm up'],
+    ['active', 'Run'],
+    ['active', 'Run'],
+    ['recovery', 'Recover'],
+    [undefined, undefined],
+    ['cooldown', 'Cool down'],
+  ]);
+  expect(decoded.steps[1]).toMatchObject({
+    notes: 'Keep it easy',
+    targetType: 'speed',
+    customTargetValueLow: 2778,
+    customTargetValueHigh: 3030,
+  });
+  expect(decoded.steps[3]).toMatchObject({ durationType: 'hrLessThan', durationValue: 220 });
+  expect(decoded.steps[4]).toMatchObject({ durationType: 'repeatUntilStepsCmplt', targetValue: 2 });
   expect(container.textContent).toContain('Eject the watch cleanly from Finder');
-}, 15_000);
+}, 20_000);
+
+test('Reset puts the step back as it was when editing started, even with a bad value', async () => {
+  mockSend([]);
+  const { container } = await render(<WorkoutsPage profile={PROFILE} mountedWatches={[MOUNTED]} />);
+  await settle();
+
+  await click(findButton(container, 'Edit step 1'));
+  expect(isDisabled(findButton(container, 'Reset'))).toBe(true);
+  setInputValue(findInputByLabel(container, 'Notes'), 'Easy jog');
+  await chooseOption(container, 'Duration type', 'Heart Rate');
+  setInputValue(findInputByLabel(container, 'Heart rate'), '0', true);
+  await settle();
+  expect(isDisabled(findButton(container, 'Done'))).toBe(true);
+  expect(isDisabled(findButton(container, 'Reset'))).toBe(false);
+
+  await click(findButton(container, 'Reset'));
+  expect(findInputByLabel(container, 'Notes').value).toBe('');
+  expect(container.textContent).not.toContain('permissible limits');
+  expect(isDisabled(findButton(container, 'Reset'))).toBe(true);
+  await click(findButton(container, 'Done'));
+  expect(overviewLabel(container)).toContain('Warm up, Lap Button Press');
+}, 20_000);
+
+test('the chevron opens one step at a time, and the menu no longer has Edit', async () => {
+  mockSend([]);
+  const { container } = await render(<WorkoutsPage profile={PROFILE} mountedWatches={[MOUNTED]} />);
+  await settle();
+
+  const trigger = findButton(container, 'Step 2 options');
+  await click(trigger);
+  const list = document.getElementById(trigger?.getAttribute('aria-controls') ?? '');
+  const items = [...(list ?? document).querySelectorAll('[role="menuitem"]')].map((el) =>
+    el.textContent.trim(),
+  );
+  expect(items).toEqual(['Duplicate', 'Move up', 'Move down', 'Delete']);
+
+  await click(findButton(container, 'Edit step 2'));
+  expect(findInputByLabel(container, 'Notes')).toBeDefined();
+  await click(findButton(container, 'Edit step 3'));
+  expect(findButton(container, 'Close step 3')).toBeDefined();
+  expect(findButton(container, 'Close step 2')).toBeUndefined();
+  await click(findButton(container, 'Close step 3'));
+  expect(findButton(container, 'Done')).toBeUndefined();
+}, 20_000);
+
+test('duplicates and deletes steps and repeats', async () => {
+  mockSend([]);
+  const { container } = await render(<WorkoutsPage profile={PROFILE} mountedWatches={[]} />);
+  await settle();
+
+  await chooseMenu(container, 'Step 2 options', 'Duplicate');
+  expect(container.textContent).toContain('4 / 20 FIT steps');
+  await chooseMenu(container, 'Step 1 options', 'Delete');
+  expect(overviewLabel(container)).toBe(
+    'Workout overview: Run, 1.00 km; Run, 1.00 km; Cool down, Lap Button Press',
+  );
+  await click(findButton(container, 'Add Repeat'));
+  await chooseMenu(container, 'Repeat 4 options', 'Duplicate');
+  expect(container.textContent).toContain('9 / 20 FIT steps');
+  await chooseMenu(container, 'Step 5.1 options', 'Delete');
+  await chooseMenu(container, 'Step 5.1 options', 'Delete');
+  expect(container.textContent).toContain('6 / 20 FIT steps');
+});
 
 test('saves a workout template, schedules it on the chosen date, invalidates calendar cache and opens Calendar', async () => {
   const savedInputs: SaveWorkoutTemplateInput[] = [];
@@ -182,44 +369,28 @@ test('saves a workout template, schedules it on the chosen date, invalidates cal
   const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
 
   setInputValue(findInputByLabel(container, 'Workout name'), 'Tempo 5k');
+  setInputValue(findInputByLabel(container, 'Workout notes'), 'Flat route');
   setInputValue(findInputByLabel(container, 'Schedule date'), '2026-12-15', true);
   await settle();
+  expect(container.textContent).toContain('10/512');
 
   const saveAndScheduleBtn = findButton(container, 'Save and schedule');
-  expect(saveAndScheduleBtn).toBeDefined();
-  expect(saveAndScheduleBtn?.getAttribute('aria-disabled')).not.toBe('true');
-
-  act(() => {
-    saveAndScheduleBtn?.click();
-  });
-  await settle();
+  expect(isDisabled(saveAndScheduleBtn)).toBe(false);
+  await click(saveAndScheduleBtn);
 
   expect(savedInputs).toHaveLength(1);
   expect(savedInputs[0]).toMatchObject({
     id: null,
     name: 'Tempo 5k',
     sport: 'running',
+    notes: 'Flat route',
   });
-  expect(savedInputs[0]?.blocks.length).toBeGreaterThan(0);
-
-  expect(entryInputs).toHaveLength(1);
-  expect(entryInputs[0]).toEqual({
-    id: null,
-    templateId: 'tpl-scheduled-1',
-    date: '2026-12-15',
-  });
-
-  expect(invalidateSpy).toHaveBeenCalledWith({
-    queryKey: ['profile', PROFILE.id, 'calendar'],
-  });
-  expect(container.textContent).toContain('Tempo 5k');
+  expect(savedInputs[0]?.blocks).toHaveLength(3);
+  expect(entryInputs).toEqual([{ id: null, templateId: 'tpl-scheduled-1', date: '2026-12-15' }]);
+  expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['profile', PROFILE.id, 'calendar'] });
   expect(container.textContent).toContain('2026-12-15');
 
-  const openCalendarBtn = findButton(container, 'Open Calendar');
-  expect(openCalendarBtn).toBeDefined();
-  act(() => {
-    openCalendarBtn?.click();
-  });
+  await click(findButton(container, 'Open Calendar'));
   expect(onOpenCalendar).toHaveBeenCalledTimes(1);
 });
 
@@ -235,28 +406,16 @@ test('saves a workout template without scheduling when Save template is clicked'
     return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
   });
 
-  const { container, client } = await render(
-    <WorkoutsPage profile={PROFILE} mountedWatches={[]} />,
-  );
-  await settle();
-  const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
-
-  const saveTemplateBtn = findButton(container, 'Save template');
-  expect(saveTemplateBtn).toBeDefined();
-  act(() => {
-    saveTemplateBtn?.click();
-  });
+  const { container } = await render(<WorkoutsPage profile={PROFILE} mountedWatches={[]} />);
   await settle();
 
+  await click(findButton(container, 'Save template'));
   expect(calls).toEqual(['save_workout_template']);
-  expect(invalidateSpy).toHaveBeenCalledWith({
-    queryKey: ['profile', PROFILE.id, 'calendar'],
-  });
-  expect(container.textContent).toContain('4x400');
+  expect(container.textContent).toContain('Saved "Run Workout" to your workout templates');
   expect(findButton(container, 'Open Calendar')).toBeUndefined();
 });
 
-test('disables save and schedule actions cleanly on invalid workout or invalid date without calling IPC', async () => {
+test('disables save actions on an invalid name or date without calling IPC', async () => {
   const calls: string[] = [];
   mockIPC((cmd) => {
     if (cmd === 'list_imported_workouts') return [];
@@ -267,66 +426,19 @@ test('disables save and schedule actions cleanly on invalid workout or invalid d
   const { container } = await render(<WorkoutsPage profile={PROFILE} mountedWatches={[]} />);
   await settle();
 
-  const nameInput = findInputByLabel(container, 'Workout name');
-  const dateInput = findInputByLabel(container, 'Schedule date');
-
-  // Empty workout name disables both save buttons.
-  setInputValue(nameInput, '');
+  setInputValue(findInputByLabel(container, 'Workout name'), '');
   await settle();
-  expect(findButton(container, 'Save and schedule')?.getAttribute('aria-disabled')).toBe('true');
-  expect(findButton(container, 'Save template')?.getAttribute('aria-disabled')).toBe('true');
-
-  act(() => {
-    findButton(container, 'Save and schedule')?.click();
-    findButton(container, 'Save template')?.click();
-  });
-  await settle();
+  expect(isDisabled(findButton(container, 'Save and schedule'))).toBe(true);
+  expect(isDisabled(findButton(container, 'Save template'))).toBe(true);
+  await click(findButton(container, 'Save template'));
   expect(calls).toHaveLength(0);
 
-  // Restore valid name, then exceed 20 steps -> disables both save buttons.
-  setInputValue(nameInput, '4x400');
-  const addBtn = findButton(container, 'Add interval block');
-  for (let i = 0; i < 6; i += 1) {
-    act(() => {
-      addBtn?.click();
-    });
-  }
+  setInputValue(findInputByLabel(container, 'Workout name'), 'Easy');
+  setInputValue(findInputByLabel(container, 'Schedule date'), '2026-02-30', true);
   await settle();
-  expect(findButton(container, 'Save and schedule')?.getAttribute('aria-disabled')).toBe('true');
-  expect(findButton(container, 'Save template')?.getAttribute('aria-disabled')).toBe('true');
-
-  // Remove extra block back to 20 steps -> valid again.
-  const removeBtn = [...container.querySelectorAll('button')].find(
-    (b) => b.textContent === 'Remove block',
-  );
-  act(() => {
-    removeBtn?.click();
-  });
-  await settle();
-  expect(findButton(container, 'Save and schedule')?.getAttribute('aria-disabled')).not.toBe(
-    'true',
-  );
-
-  // Nonexistent calendar date disables Save and schedule while keeping Save template enabled.
-  setInputValue(dateInput, '2026-02-30', true);
-  await settle();
-  expect(findButton(container, 'Save and schedule')?.getAttribute('aria-disabled')).toBe('true');
-  expect(findButton(container, 'Save template')?.getAttribute('aria-disabled')).not.toBe('true');
-
-  act(() => {
-    findButton(container, 'Save and schedule')?.click();
-  });
-  await settle();
-  expect(calls).toHaveLength(0);
-
-  // Empty date also disables Save and schedule.
-  setInputValue(dateInput, '', true);
-  await settle();
-  expect(findButton(container, 'Save and schedule')?.getAttribute('aria-disabled')).toBe('true');
-  act(() => {
-    findButton(container, 'Save and schedule')?.click();
-  });
-  await settle();
+  expect(isDisabled(findButton(container, 'Save and schedule'))).toBe(true);
+  expect(isDisabled(findButton(container, 'Save template'))).toBe(false);
+  await click(findButton(container, 'Save and schedule'));
   expect(calls).toHaveLength(0);
 });
 
@@ -352,18 +464,12 @@ test('shows an error banner when saving a template or scheduling fails via IPC',
   const { container } = await render(<WorkoutsPage profile={PROFILE} mountedWatches={[]} />);
   await settle();
 
-  act(() => {
-    findButton(container, 'Save and schedule')?.click();
-  });
-  await settle();
+  await click(findButton(container, 'Save and schedule'));
   expect(calls).toEqual(['save_workout_template']);
   expect(container.textContent).toContain('Could not write training calendar.');
 
   failOn = 'schedule';
-  act(() => {
-    findButton(container, 'Save and schedule')?.click();
-  });
-  await settle();
+  await click(findButton(container, 'Save and schedule'));
   expect(calls).toEqual(['save_workout_template', 'save_workout_template', 'set_calendar_entry']);
   expect(container.textContent).toContain('Disk full while scheduling.');
 });
@@ -401,6 +507,7 @@ const IMPORTED: ImportedWorkoutRow[] = [
         steps: [
           garminStep({ endCondition: 'distance', endValue: 400 }),
           garminStep({ stepType: 'recovery', endValue: 90 }),
+          garminStep({ stepType: 'rest', endValue: 30 }),
         ],
       }),
       garminStep({ stepType: 'cooldown', endCondition: 'lap.button', endValue: null }),
@@ -414,11 +521,14 @@ const IMPORTED: ImportedWorkoutRow[] = [
     estimatedDurationS: null,
     estimatedDistanceM: null,
     updatedDate: null,
-    steps: [garminStep({ endValue: 1800 }), garminStep({ stepType: 'recovery', endValue: 60 })],
+    steps: [
+      garminStep({ endValue: 1800, endCondition: 'heart.rate' }),
+      garminStep({ stepType: 'recovery', endValue: 60 }),
+    ],
   },
 ];
 
-test('loads an imported Garmin Connect workout into the builder and lists what changed', async () => {
+test('loads an imported Garmin Connect workout step for step and lists what changed', async () => {
   mockIPC((cmd) => {
     if (cmd === 'list_imported_workouts') return IMPORTED;
     return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
@@ -428,35 +538,24 @@ test('loads an imported Garmin Connect workout into the builder and lists what c
 
   expect(container.textContent).toContain('Imported from Garmin Connect');
   expect(container.textContent).toContain('Running · 45:00 · 7.2 km');
-  expect(container.textContent).toContain('– · – · –');
   const loadButtons = [...container.querySelectorAll('button')].filter(
     (b) => b.textContent === 'Load into builder',
   );
   expect(loadButtons).toHaveLength(2);
 
-  act(() => {
-    loadButtons[0]?.click();
-  });
-  await settle();
+  await click(loadButtons[0]);
   expect(findInputByLabel(container, 'Workout name').value).toBe('Hill 8x400');
-  expect(findInputByLabel(container, 'Repeats').value).toBe('8');
-  expect(container.textContent).toContain('5 / 20 FIT steps');
-  expect(container.textContent).toContain('Loaded "Hill 8x400" into the builder with changes');
-  expect(container.textContent).toContain('Step 3 ends when you press Lap');
-
-  act(() => {
-    findButton(container, 'Add interval block')?.click();
-  });
-  await settle();
-  expect(container.textContent).toContain('8 / 20 FIT steps');
-
-  act(() => {
-    loadButtons[1]?.click();
-  });
-  await settle();
-  expect(findInputByLabel(container, 'Workout name').value).toBe('Easy');
-  expect(container.textContent).toContain('Loaded "Easy" into the builder');
+  expect(findInputByLabel(container, 'Repeat 2 count').value).toBe('8');
+  expect(container.textContent).toContain('6 / 20 FIT steps');
+  expect(container.textContent).toContain('Loaded "Hill 8x400" into the builder');
   expect(container.textContent).toContain('Check the steps below');
+  expect(container.textContent).toContain('Lap Button Press');
+  expect(overviewLabel(container)).toContain('Run, 400 m; Recover, 1:30; Rest, 0:30; Run, 400 m');
+
+  await click(loadButtons[1]);
+  expect(findInputByLabel(container, 'Workout name').value).toBe('Easy');
+  expect(container.textContent).toContain('Loaded "Easy" into the builder with changes');
+  expect(container.textContent).toContain('ends when you press Lap');
 });
 
 test('hides the imported section when there are no Garmin Connect workouts', async () => {

@@ -40,11 +40,12 @@ function makeTemplate(index: number): SavedWorkoutTemplate {
     id: `tpl-${String(index)}`,
     name: `Tempo ${String(index)}`,
     sport: 'running',
+    notes: '',
     blocks: [
       {
         kind: 'step',
-        label: 'Main',
-        intensity: 'active',
+        stepType: 'active',
+        notes: '',
         duration: { kind: 'time', seconds: 900 },
         target: { kind: 'open' },
       },

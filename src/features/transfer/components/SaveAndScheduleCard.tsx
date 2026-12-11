@@ -12,15 +12,12 @@ import { useRef, useState } from 'react';
 import { saveWorkoutTemplate, setCalendarEntry } from '../../../ipc/calendar';
 import { IpcError } from '../../../ipc/invoke';
 import { parseIsoDate, todayLocalDate } from '../../calendar/lib/dates';
-import { MAX_WORKOUT_STEPS, type WorkoutBlock } from '../lib/workout';
-import type { WorkoutSport } from '../lib/workout-form';
+import type { WorkoutInput } from '../lib/workout';
 
 interface SaveAndScheduleCardProps {
   profileId: string;
-  workoutName: string | null;
-  sport: WorkoutSport;
-  blocks: WorkoutBlock[];
-  stepCount: number;
+  /** The workout to save, or `null` while its name or steps are invalid. */
+  workout: WorkoutInput | null;
   onOpenCalendar?: (() => void) | undefined;
 }
 
@@ -53,14 +50,12 @@ function resolveScheduleDate(
 }
 
 async function saveAndPinWorkout(
-  name: string,
-  sport: WorkoutSport,
-  blocks: WorkoutBlock[],
+  workout: WorkoutInput,
   date: ISODateString,
 ): Promise<{ outcome: SavedOutcome | null; problem: string | null }> {
   let saved;
   try {
-    saved = await saveWorkoutTemplate({ id: null, name, sport, blocks });
+    saved = await saveWorkoutTemplate({ id: null, ...workout });
   } catch (err: unknown) {
     return { outcome: null, problem: formatIpcError(err, 'Could not save workout template.') };
   }
@@ -105,12 +100,10 @@ function SavedOutcomeBanner({
 }
 
 async function saveOnlyWorkout(
-  name: string,
-  sport: WorkoutSport,
-  blocks: WorkoutBlock[],
+  workout: WorkoutInput,
 ): Promise<{ outcome: SavedOutcome | null; problem: string | null }> {
   try {
-    const saved = await saveWorkoutTemplate({ id: null, name, sport, blocks });
+    const saved = await saveWorkoutTemplate({ id: null, ...workout });
     return { outcome: { templateName: saved.name, scheduledDate: null }, problem: null };
   } catch (err: unknown) {
     return { outcome: null, problem: formatIpcError(err, 'Could not save workout template.') };
@@ -121,7 +114,7 @@ function useSaveAndSchedule(
   props: Omit<SaveAndScheduleCardProps, 'onOpenCalendar'>,
   readRawDate: () => string | undefined,
 ) {
-  const { profileId, workoutName, sport, blocks, stepCount } = props;
+  const { profileId, workout } = props;
   const queryClient = useQueryClient();
   const [scheduleDate, setScheduleDate] = useState<ISODateString | undefined>(
     () => toIsoDate(todayLocalDate()) ?? undefined,
@@ -131,8 +124,6 @@ function useSaveAndSchedule(
   const [problem, setProblem] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<SavedOutcome | null>(null);
 
-  const validWorkoutName =
-    workoutName !== null && stepCount > 0 && stepCount <= MAX_WORKOUT_STEPS ? workoutName : null;
   const validDate =
     dateError === null && scheduleDate !== undefined ? toIsoDate(scheduleDate) : null;
   const isBusy = savingMode !== null;
@@ -155,20 +146,18 @@ function useSaveAndSchedule(
   }
 
   async function onSaveTemplate() {
-    if (validWorkoutName === null || isBusy) return;
-    await runSave('template', () => saveOnlyWorkout(validWorkoutName, sport, blocks));
+    if (workout === null || isBusy) return;
+    await runSave('template', () => saveOnlyWorkout(workout));
   }
 
   async function onSaveAndSchedule() {
-    if (validWorkoutName === null || validDate === null || isBusy) return;
+    if (workout === null || validDate === null || isBusy) return;
     const resolvedDate = resolveScheduleDate(readRawDate(), validDate);
     if (resolvedDate === null) {
       setProblem('Enter a valid calendar date (YYYY-MM-DD) before scheduling.');
       return;
     }
-    await runSave('schedule', () =>
-      saveAndPinWorkout(validWorkoutName, sport, blocks, resolvedDate),
-    );
+    await runSave('schedule', () => saveAndPinWorkout(workout, resolvedDate));
   }
 
   return {
@@ -176,8 +165,8 @@ function useSaveAndSchedule(
     savingMode,
     problem,
     outcome,
-    canSaveTemplate: validWorkoutName !== null && !isBusy,
-    canSaveAndSchedule: validWorkoutName !== null && validDate !== null && !isBusy,
+    canSaveTemplate: workout !== null && !isBusy,
+    canSaveAndSchedule: workout !== null && validDate !== null && !isBusy,
     onDateChange: (next: ISODateString | undefined) => {
       setScheduleDate(next);
       setProblem(null);
