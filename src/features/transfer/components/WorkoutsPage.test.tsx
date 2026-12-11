@@ -58,15 +58,6 @@ function findButton(container: HTMLElement, label: string): HTMLButtonElement | 
   );
 }
 
-/** The Collapsible title row that opens and closes step `position` (for example "3.2"). */
-function stepToggle(container: HTMLElement, position: string): HTMLButtonElement | undefined {
-  return (
-    container.querySelector<HTMLButtonElement>(
-      `[data-testid="step-${position}"] button[aria-expanded]`,
-    ) ?? undefined
-  );
-}
-
 function isDisabled(button: HTMLElement | undefined): boolean {
   return (
     button?.getAttribute('aria-disabled') === 'true' || button?.hasAttribute('disabled') === true
@@ -207,10 +198,10 @@ test('starts like Garmin Connect and adds steps and repeats up to 20 FIT steps',
 
   await click(findButton(container, 'Add Step'));
   expect(container.textContent).toContain('7 / 20 FIT steps');
-  expect(stepToggle(container, '5')?.getAttribute('aria-expanded')).toBe('true');
+  expect(findButton(container, 'Close step 5')?.getAttribute('aria-expanded')).toBe('true');
   await click(findButton(container, 'Done'));
   expect(findButton(container, 'Done')).toBeUndefined();
-  expect(stepToggle(container, '5')?.getAttribute('aria-expanded')).toBe('false');
+  expect(findButton(container, 'Edit step 5')?.getAttribute('aria-expanded')).toBe('false');
 
   for (let i = 0; i < 4; i += 1) await click(findButton(container, 'Add Repeat'));
   expect(container.textContent).toContain('19 / 20 FIT steps');
@@ -232,7 +223,7 @@ test('edits duration and target, reorders, and sends the edited workout', async 
   const { container } = await render(<WorkoutsPage profile={PROFILE} mountedWatches={[MOUNTED]} />);
   await settle();
 
-  await click(stepToggle(container, '2'));
+  await click(findButton(container, 'Edit step 2'));
   await chooseOption(container, 'Target type', 'Pace');
   expect(findInputByLabel(container, 'Pace from').value).toBe('5:30');
   expect(findInputByLabel(container, 'Pace to').value).toBe('6:00');
@@ -248,7 +239,7 @@ test('edits duration and target, reorders, and sends the edited workout', async 
       'Run, 400 m; Recover, 2:00; Cool down, Lap Button Press',
   );
 
-  await click(stepToggle(container, '3.2'));
+  await click(findButton(container, 'Edit step 3.2'));
   await chooseOption(container, 'Duration type', 'Heart Rate');
   await chooseOption(container, 'Heart rate is', 'Below');
   setInputValue(findInputByLabel(container, 'Heart rate'), '0', true);
@@ -290,7 +281,7 @@ test('Reset puts the step back as it was when editing started, even with a bad v
   const { container } = await render(<WorkoutsPage profile={PROFILE} mountedWatches={[MOUNTED]} />);
   await settle();
 
-  await click(stepToggle(container, '1'));
+  await click(findButton(container, 'Edit step 1'));
   expect(isDisabled(findButton(container, 'Reset'))).toBe(true);
   setInputValue(findInputByLabel(container, 'Notes'), 'Easy jog');
   await chooseOption(container, 'Duration type', 'Heart Rate');
@@ -307,7 +298,7 @@ test('Reset puts the step back as it was when editing started, even with a bad v
   expect(overviewLabel(container)).toContain('Warm up, Lap Button Press');
 }, 20_000);
 
-test('the step row opens one step at a time, and the menu no longer has Edit', async () => {
+test('the chevron opens one step at a time, and the menu no longer has Edit', async () => {
   mockSend([]);
   const { container } = await render(<WorkoutsPage profile={PROFILE} mountedWatches={[MOUNTED]} />);
   await settle();
@@ -320,12 +311,12 @@ test('the step row opens one step at a time, and the menu no longer has Edit', a
   );
   expect(items).toEqual(['Duplicate', 'Move up', 'Move down', 'Delete']);
 
-  await click(stepToggle(container, '2'));
+  await click(findButton(container, 'Edit step 2'));
   expect(findInputByLabel(container, 'Notes')).toBeDefined();
-  await click(stepToggle(container, '3'));
-  expect(stepToggle(container, '3')?.getAttribute('aria-expanded')).toBe('true');
-  expect(stepToggle(container, '2')?.getAttribute('aria-expanded')).toBe('false');
-  await click(stepToggle(container, '3'));
+  await click(findButton(container, 'Edit step 3'));
+  expect(findButton(container, 'Close step 3')).toBeDefined();
+  expect(findButton(container, 'Close step 2')).toBeUndefined();
+  await click(findButton(container, 'Close step 3'));
   expect(findButton(container, 'Done')).toBeUndefined();
 }, 20_000);
 

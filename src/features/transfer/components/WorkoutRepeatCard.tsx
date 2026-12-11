@@ -4,7 +4,6 @@ import { Card } from '@astryxdesign/core/Card';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { MoreMenu } from '@astryxdesign/core/MoreMenu';
 import { NumberInput } from '@astryxdesign/core/NumberInput';
-import type { AnimatedLayout } from '@astryxdesign/core/hooks';
 import { Text } from '@astryxdesign/core/Text';
 
 import type { WorkoutEditorActions } from '../hooks/use-workout-editor';
@@ -24,16 +23,9 @@ interface WorkoutRepeatCardProps {
   repeat: EditorRepeat;
   place: ItemPlace;
   actions: WorkoutEditorActions;
-  animatedLayout: AnimatedLayout;
 }
 
-export function WorkoutRepeatCard({
-  editor,
-  repeat,
-  place,
-  actions,
-  animatedLayout,
-}: WorkoutRepeatCardProps) {
+export function WorkoutRepeatCard({ editor, repeat, place, actions }: WorkoutRepeatCardProps) {
   const countProblem = repeatCountProblem(repeat.repeatCount);
   const canAddStep = addStepToRepeat(editor, repeat.id) !== editor;
   return (
@@ -78,7 +70,6 @@ export function WorkoutRepeatCard({
               }}
               isEditing={editor.editingId === step.id}
               actions={actions}
-              animatedLayout={animatedLayout}
             />
           ))}
         </VStack>
