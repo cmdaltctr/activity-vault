@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
+    "preinstall": "node scripts/check-package-manager.mjs",
     "prepare": "[ -n \"$CI\" ] || lefthook install",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
