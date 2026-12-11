@@ -275,6 +275,28 @@ test('edits duration and target, reorders, and sends the edited workout', async 
   expect(container.textContent).toContain('Eject the watch cleanly from Finder');
 }, 20_000);
 
+test('Reset puts the step back as it was when editing started, even with a bad value', async () => {
+  mockSend([]);
+  const { container } = await render(<WorkoutsPage profile={PROFILE} mountedWatches={[MOUNTED]} />);
+  await settle();
+
+  await chooseMenu(container, 'Step 1 options', 'Edit');
+  expect(isDisabled(findButton(container, 'Reset'))).toBe(true);
+  setInputValue(findInputByLabel(container, 'Notes'), 'Easy jog');
+  await chooseOption(container, 'Duration type', 'Heart Rate');
+  setInputValue(findInputByLabel(container, 'Heart rate'), '0', true);
+  await settle();
+  expect(isDisabled(findButton(container, 'Done'))).toBe(true);
+  expect(isDisabled(findButton(container, 'Reset'))).toBe(false);
+
+  await click(findButton(container, 'Reset'));
+  expect(findInputByLabel(container, 'Notes').value).toBe('');
+  expect(container.textContent).not.toContain('permissible limits');
+  expect(isDisabled(findButton(container, 'Reset'))).toBe(true);
+  await click(findButton(container, 'Done'));
+  expect(overviewLabel(container)).toContain('Warm up, Lap Button Press');
+}, 20_000);
+
 test('duplicates and deletes steps and repeats', async () => {
   mockSend([]);
   const { container } = await render(<WorkoutsPage profile={PROFILE} mountedWatches={[]} />);

@@ -1,5 +1,6 @@
 // The "Editing Step" panel a step card turns into: Step Info (type and notes), Duration,
-// Intensity Target and Done. Out-of-range values show a message next to their field.
+// Intensity Target, Reset and Done. Out-of-range values show a message next to their field.
+// Reset puts the step back as it was when the panel opened (the panel stays mounted while open).
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { Divider } from '@astryxdesign/core/Divider';
@@ -7,6 +8,7 @@ import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { TextArea } from '@astryxdesign/core/TextArea';
+import { useState } from 'react';
 
 import { charCount, hasStepProblem, stepProblems } from '../lib/workout-form';
 import {
@@ -29,8 +31,10 @@ interface WorkoutStepEditorProps {
 }
 
 export function WorkoutStepEditor({ step, sport, onChange, onDone }: WorkoutStepEditorProps) {
+  const [original] = useState(step);
   const problems = stepProblems(step);
   const hasProblem = hasStepProblem(step);
+  const isChanged = JSON.stringify(step) !== JSON.stringify(original);
   return (
     <Card variant="muted" padding={4}>
       <VStack gap={4}>
@@ -84,6 +88,14 @@ export function WorkoutStepEditor({ step, sport, onChange, onDone }: WorkoutStep
               Fix the values above to finish this step.
             </Text>
           )}
+          <Button
+            label="Reset"
+            tooltip="Undo the changes made since you started editing this step"
+            isDisabled={!isChanged}
+            onClick={() => {
+              onChange(original);
+            }}
+          />
           <Button label="Done" variant="primary" isDisabled={hasProblem} onClick={onDone} />
         </HStack>
       </VStack>
