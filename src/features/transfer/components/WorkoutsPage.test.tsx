@@ -198,9 +198,10 @@ test('starts like Garmin Connect and adds steps and repeats up to 20 FIT steps',
 
   await click(findButton(container, 'Add Step'));
   expect(container.textContent).toContain('7 / 20 FIT steps');
-  expect(container.textContent).toContain('Editing Step…');
+  expect(findButton(container, 'Close step 5')?.getAttribute('aria-expanded')).toBe('true');
   await click(findButton(container, 'Done'));
-  expect(container.textContent).not.toContain('Editing Step…');
+  expect(findButton(container, 'Done')).toBeUndefined();
+  expect(findButton(container, 'Edit step 5')?.getAttribute('aria-expanded')).toBe('false');
 
   for (let i = 0; i < 4; i += 1) await click(findButton(container, 'Add Repeat'));
   expect(container.textContent).toContain('19 / 20 FIT steps');
@@ -222,7 +223,7 @@ test('edits duration and target, reorders, and sends the edited workout', async 
   const { container } = await render(<WorkoutsPage profile={PROFILE} mountedWatches={[MOUNTED]} />);
   await settle();
 
-  await chooseMenu(container, 'Step 2 options', 'Edit');
+  await click(findButton(container, 'Edit step 2'));
   await chooseOption(container, 'Target type', 'Pace');
   expect(findInputByLabel(container, 'Pace from').value).toBe('5:30');
   expect(findInputByLabel(container, 'Pace to').value).toBe('6:00');
@@ -238,7 +239,7 @@ test('edits duration and target, reorders, and sends the edited workout', async 
       'Run, 400 m; Recover, 2:00; Cool down, Lap Button Press',
   );
 
-  await chooseMenu(container, 'Step 3.2 options', 'Edit');
+  await click(findButton(container, 'Edit step 3.2'));
   await chooseOption(container, 'Duration type', 'Heart Rate');
   await chooseOption(container, 'Heart rate is', 'Below');
   setInputValue(findInputByLabel(container, 'Heart rate'), '0', true);
@@ -280,7 +281,7 @@ test('Reset puts the step back as it was when editing started, even with a bad v
   const { container } = await render(<WorkoutsPage profile={PROFILE} mountedWatches={[MOUNTED]} />);
   await settle();
 
-  await chooseMenu(container, 'Step 1 options', 'Edit');
+  await click(findButton(container, 'Edit step 1'));
   expect(isDisabled(findButton(container, 'Reset'))).toBe(true);
   setInputValue(findInputByLabel(container, 'Notes'), 'Easy jog');
   await chooseOption(container, 'Duration type', 'Heart Rate');
@@ -295,6 +296,28 @@ test('Reset puts the step back as it was when editing started, even with a bad v
   expect(isDisabled(findButton(container, 'Reset'))).toBe(true);
   await click(findButton(container, 'Done'));
   expect(overviewLabel(container)).toContain('Warm up, Lap Button Press');
+}, 20_000);
+
+test('the chevron opens one step at a time, and the menu no longer has Edit', async () => {
+  mockSend([]);
+  const { container } = await render(<WorkoutsPage profile={PROFILE} mountedWatches={[MOUNTED]} />);
+  await settle();
+
+  const trigger = findButton(container, 'Step 2 options');
+  await click(trigger);
+  const list = document.getElementById(trigger?.getAttribute('aria-controls') ?? '');
+  const items = [...(list ?? document).querySelectorAll('[role="menuitem"]')].map((el) =>
+    el.textContent.trim(),
+  );
+  expect(items).toEqual(['Duplicate', 'Move up', 'Move down', 'Delete']);
+
+  await click(findButton(container, 'Edit step 2'));
+  expect(findInputByLabel(container, 'Notes')).toBeDefined();
+  await click(findButton(container, 'Edit step 3'));
+  expect(findButton(container, 'Close step 3')).toBeDefined();
+  expect(findButton(container, 'Close step 2')).toBeUndefined();
+  await click(findButton(container, 'Close step 3'));
+  expect(findButton(container, 'Done')).toBeUndefined();
 }, 20_000);
 
 test('duplicates and deletes steps and repeats', async () => {

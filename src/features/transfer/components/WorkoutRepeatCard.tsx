@@ -53,7 +53,7 @@ export function WorkoutRepeatCard({ editor, repeat, place, actions }: WorkoutRep
             label={`Repeat ${place.position} options`}
             size="sm"
             alignment="end"
-            items={itemMenu(repeat.id, place, actions, false)}
+            items={itemMenu(repeat.id, place, actions)}
           />
         </HStack>
         <VStack gap={2}>

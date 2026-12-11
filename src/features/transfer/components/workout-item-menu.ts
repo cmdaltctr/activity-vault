@@ -1,4 +1,5 @@
-// The menu on a step or repeat card: Edit, Duplicate, Move up, Move down and Delete.
+// The menu on a step or repeat card: Duplicate, Move up, Move down and Delete. Steps open
+// for editing with the chevron on the card, not from this menu.
 import type { DropdownMenuOption } from '@astryxdesign/core/DropdownMenu';
 
 import type { WorkoutEditorActions } from '../hooks/use-workout-editor';
@@ -11,24 +12,13 @@ export interface ItemPlace {
   canDuplicate: boolean;
 }
 
-/** Edit, Duplicate, Move up, Move down and Delete for a step or a repeat. */
+/** Duplicate, Move up, Move down and Delete for a step or a repeat. */
 export function itemMenu(
   id: number,
   place: ItemPlace,
   actions: WorkoutEditorActions,
-  canEdit: boolean,
 ): DropdownMenuOption[] {
   return [
-    ...(canEdit
-      ? [
-          {
-            label: 'Edit',
-            onClick: () => {
-              actions.edit(id);
-            },
-          },
-        ]
-      : []),
     {
       label: 'Duplicate',
       isDisabled: !place.canDuplicate,
