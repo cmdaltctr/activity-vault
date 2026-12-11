@@ -128,3 +128,17 @@ fn abnormal_events_are_listed_in_range_in_time_order() {
     );
     assert!(list_abnormal_hr_events(&conn, "2024-03-10", "2024-03-04").is_err());
 }
+
+#[test]
+fn available_years_lists_every_year_with_a_night_newest_first() {
+    let (_dir, conn) = seeded(&[
+        night("2022-12-31", 3600, 14400, None, 600),
+        night("2024-03-10", 3600, 14400, None, 600),
+        night("2024-03-11", 3600, 14400, None, 600),
+    ]);
+    let s = get_sleep_summary(&conn, HealthRange::Days7, None, "2024-03-11").unwrap();
+    assert_eq!(s.available_years, [2024, 2022]);
+    let (_dir, empty) = test_db();
+    let s = get_sleep_summary(&empty, HealthRange::Days7, None, "2024-03-11").unwrap();
+    assert!(s.available_years.is_empty());
+}

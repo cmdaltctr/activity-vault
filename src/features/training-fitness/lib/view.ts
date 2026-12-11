@@ -14,10 +14,6 @@ export function isTrainingRange(value: string): value is TrainingRange {
 
 export type TrainingTab = 'overview' | 'gear' | 'weekly';
 
-export function isTrainingTab(value: string): value is TrainingTab {
-  return value === 'overview' || value === 'gear' || value === 'weekly';
-}
-
 /** Sport filter options: "All sports", then each sport; the `all` key is folded into it. */
 export function sportOptions(sports: readonly string[]): { value: string; label: string }[] {
   return [

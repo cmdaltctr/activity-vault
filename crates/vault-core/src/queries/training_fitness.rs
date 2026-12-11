@@ -10,7 +10,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use super::health_common::HealthRange;
-use super::json_range::window;
+use super::json_range::{calendar_years, window};
 use crate::Result;
 
 /// One VO2 Max value.
@@ -79,6 +79,8 @@ pub struct TrainingFitnessSummary {
     pub load_points: Vec<TrainingLoadPoint>,
     /// Training status entries in the range, newest first.
     pub status_history: Vec<TrainingStatusPoint>,
+    /// Every year with any metric, newest first, for the Year picker.
+    pub available_years: Vec<i32>,
 }
 
 const SPORT_FILTER: &str = "(?1 IS NULL OR sport = ?1)";
@@ -137,6 +139,10 @@ pub fn get_training_fitness_summary(
         vo2_max_points: vo2_max(conn, sport, (start, end), Pick::All)?,
         load_points: loads(conn, sport, (start, end), Pick::All)?,
         status_history: statuses(conn, sport, (start, end), Pick::All)?,
+        available_years: calendar_years(
+            conn,
+            &["vo2_max_records", "max_met_metrics", "training_history"],
+        )?,
         start_date: w.start_date.clone(),
         end_date: w.end_date.clone(),
     })

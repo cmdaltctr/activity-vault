@@ -34,6 +34,21 @@ pub(super) struct Bucket {
 ///
 /// # Errors
 /// [`crate::Error::InvalidInput`] for an invalid date, or a custom range with no start date
+/// Every year that has a `calendar_date` in one of `tables`, newest first. Only the date
+/// text is read, so the result never depends on the Mac's time zone.
+pub(super) fn calendar_years(conn: &rusqlite::Connection, tables: &[&str]) -> Result<Vec<i32>> {
+    let union = tables
+        .iter()
+        .map(|t| format!("SELECT CAST(substr(calendar_date, 1, 4) AS INTEGER) AS year FROM {t}"))
+        .collect::<Vec<_>>()
+        .join(" UNION ");
+    let mut stmt = conn.prepare_cached(&format!(
+        "SELECT DISTINCT year FROM ({union}) WHERE year IS NOT NULL ORDER BY year DESC"
+    ))?;
+    let years = stmt.query_map([], |r| r.get::<_, i32>(0))?;
+    Ok(years.collect::<rusqlite::Result<_>>()?)
+}
+
 /// or a start after its end.
 pub(super) fn window(
     range: HealthRange,

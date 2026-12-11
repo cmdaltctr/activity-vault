@@ -39,7 +39,13 @@ export function OverviewLoadTab({ profileId }: { profileId: string }) {
   const today = todayIso();
   const dateState = useHealthDateState(today, stepEndDate);
   const [sport, setSport] = useState<string | null>(null);
-  const query = useTrainingFitness(profileId, sport, dateState.range, dateState.endDate);
+  const query = useTrainingFitness(
+    profileId,
+    sport,
+    dateState.range,
+    dateState.endDate,
+    dateState.startDate,
+  );
   const summary = query.data;
   const vo2 = useMemo(() => buildVo2Model(summary?.vo2MaxPoints ?? []), [summary]);
   const load = useMemo(() => buildLoadModel(summary?.loadPoints ?? []), [summary]);
@@ -67,6 +73,7 @@ export function OverviewLoadTab({ profileId }: { profileId: string }) {
         dateState={dateState}
         dateLabel={dateLabel}
         canNext={canStepNext(dateState.endDate, today)}
+        availableYears={summary?.availableYears ?? []}
       />
       {query.error !== null && (
         <Banner status="error" collapsible={false} title={query.error.message} />

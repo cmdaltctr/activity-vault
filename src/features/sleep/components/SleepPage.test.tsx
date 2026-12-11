@@ -31,6 +31,7 @@ vi.mock('uplot', () => {
 interface Sent {
   range: HealthRange;
   endDate: string;
+  startDate?: string;
 }
 let sent: Sent[] = [];
 let reply: (args: Sent) => SleepSummary;
@@ -53,6 +54,7 @@ function withNights(args: Sent): SleepSummary {
         ? { sleepStartUtc: null, sleepEndUtc: null, confirmation: null, retro: false }
         : null,
     points: [{ label: '26 Feb', date: '2024-02-26', ...NIGHT }],
+    availableYears: [2024, 2023],
   };
 }
 
@@ -162,6 +164,32 @@ describe('SleepPage', () => {
     expect(page.textContent).toContain('No sleep data in this period');
     expect(plots).toHaveLength(0);
     expect(page.textContent).not.toContain('Avg Sleep');
+  });
+
+  test('picking a year asks for that whole year, like Heart Rate and Steps', async () => {
+    const container = await open();
+    const trigger = [...container.querySelectorAll<HTMLElement>('[role="combobox"]')].find((el) =>
+      el.textContent.includes('All years'),
+    );
+    if (trigger === undefined) throw new Error('no Year picker');
+    act(() => {
+      trigger.click();
+    });
+    await settle();
+    const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (el) => el.textContent.trim() === '2023',
+    );
+    if (option === undefined) throw new Error('no 2023 option');
+    act(() => {
+      option.click();
+    });
+    await settle();
+    expect(sent.at(-1)).toEqual({
+      range: 'custom',
+      startDate: '2023-01-01',
+      endDate: '2023-12-31',
+    });
+    expect(container.textContent).toContain('Start date');
   });
 
   test('an IPC error shows its message', async () => {

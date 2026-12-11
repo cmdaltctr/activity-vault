@@ -15,6 +15,7 @@ const BASE: SleepSummary = {
   avgAwakeS: 1800,
   night: null,
   points: [],
+  availableYears: [],
 };
 
 /** Unix seconds for a local wall-clock time, so the test holds under any `TZ`. */

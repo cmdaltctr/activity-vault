@@ -1,11 +1,11 @@
 // The Settings view (task 7.4): tabbed sections that wrap onto the next line on narrow
 // windows so the page stays compact instead of scrolling across all seven sections.
-import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { Divider } from '@astryxdesign/core/Divider';
-import { HStack, Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout';
+import { Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { useId, useState, type ReactNode } from 'react';
+
+import { PillTabs } from '../../../shared/ui/PillTabs';
 
 interface SettingsPageProps {
   /** Global theme and map style preference (not scoped to one profile). */
@@ -173,28 +173,13 @@ export function SettingsPage({
       content={
         <LayoutContent padding={6}>
           <VStack gap={5}>
-            <VStack gap={3}>
-              <HStack role="tablist" aria-label="Settings sections" gap={2} wrap="wrap">
-                {tabs.map((tab) => {
-                  const isSelected = tab.id === activeTab;
-                  return (
-                    <Button
-                      key={tab.id}
-                      role="tab"
-                      aria-selected={isSelected}
-                      aria-controls={panelId}
-                      label={tab.tabLabel}
-                      size="sm"
-                      variant={isSelected ? 'primary' : 'secondary'}
-                      onClick={() => {
-                        setActiveTab(tab.id);
-                      }}
-                    />
-                  );
-                })}
-              </HStack>
-              <Divider />
-            </VStack>
+            <PillTabs
+              label="Settings sections"
+              tabs={tabs.map((tab) => ({ id: tab.id, label: tab.tabLabel }))}
+              value={activeTab}
+              onChange={setActiveTab}
+              panelId={panelId}
+            />
             {current !== undefined && (
               <VStack id={panelId} role="tabpanel" gap={3}>
                 <SettingsSection title={current.title} description={current.description}>

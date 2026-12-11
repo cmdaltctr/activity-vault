@@ -16,6 +16,7 @@ const empty: TrainingFitnessSummary = {
   vo2MaxPoints: [],
   loadPoints: [],
   statusHistory: [],
+  availableYears: [],
 };
 
 describe('statusLabel', () => {

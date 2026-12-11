@@ -93,6 +93,7 @@ export function SleepPage({ profileId }: { profileId: string }) {
               dateState={dateState}
               dateLabel={dateLabel}
               canNext={canStepNext(endDate, today)}
+              availableYears={summary?.availableYears ?? []}
             />
           </VStack>
         </LayoutHeader>

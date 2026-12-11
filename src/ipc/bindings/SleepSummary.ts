@@ -18,4 +18,8 @@ avgTotalS: number | null, avgDeepS: number | null, avgLightS: number | null, avg
 /**
  * The night itself, for the `1 Day` range only.
  */
-night: SleepNightDetail | null, points: Array<SleepPoint>, };
+night: SleepNightDetail | null, points: Array<SleepPoint>, 
+/**
+ * Every year with a night, newest first, for the Year picker.
+ */
+availableYears: Array<number>, };

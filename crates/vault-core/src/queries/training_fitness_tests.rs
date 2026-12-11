@@ -103,3 +103,21 @@ fn all_range_spans_the_sport_data_and_an_empty_profile_is_empty() {
     let none = summary(&empty, None, "2024-03-20");
     assert!(none.sports.is_empty() && none.latest_status.is_none() && none.load_points.is_empty());
 }
+
+#[test]
+fn available_years_covers_every_training_table_newest_first() {
+    let (_dir, mut conn) = seeded();
+    store(
+        &mut conn,
+        &serde_json::to_vec(&json!([{
+            "calendarDate": "2021-06-01",
+            "sport": "RUNNING",
+            "timestamp": "2021-06-01T08:00:00.0",
+            "weeklyTrainingLoadSum": 300,
+            "trainingStatus": "PRODUCTIVE",
+        }]))
+        .unwrap(),
+    );
+    let s = summary(&conn, None, "2024-03-20");
+    assert_eq!(s.available_years, [2024, 2021]);
+}

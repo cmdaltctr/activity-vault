@@ -27,4 +27,8 @@ loadPoints: Array<TrainingLoadPoint>,
 /**
  * Training status entries in the range, newest first.
  */
-statusHistory: Array<TrainingStatusPoint>, };
+statusHistory: Array<TrainingStatusPoint>, 
+/**
+ * Every year with any metric, newest first, for the Year picker.
+ */
+availableYears: Array<number>, };

@@ -88,6 +88,7 @@ const SUMMARY: TrainingFitnessSummary = {
     { date: '2026-12-01', sport: 'running', weeklyLoad: 900, tunnelMin: 400, tunnelMax: 800 },
   ],
   statusHistory: [],
+  availableYears: [2024, 2023],
 };
 
 beforeEach(() => {
@@ -249,6 +250,26 @@ describe('Overview & Load', () => {
     await click(control(container, 'All'));
     expect(sent.at(-1)).toEqual({ range: 'all', endDate: '2026-12-06' });
     expect(() => control(container, 'Previous year')).toThrow();
+  });
+
+  test('picking a year asks for that whole year, like Heart Rate and Steps', async () => {
+    const { container } = await openPage();
+    const trigger = [...container.querySelectorAll<HTMLElement>('[role="combobox"]')].find((el) =>
+      el.textContent.includes('All years'),
+    );
+    if (trigger === undefined) throw new Error('no Year picker');
+    await click(trigger);
+    const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (el) => el.textContent.trim() === '2023',
+    );
+    if (option === undefined) throw new Error('no 2023 option');
+    await click(option);
+    expect(sent.at(-1)).toEqual({
+      range: 'custom',
+      startDate: '2023-01-01',
+      endDate: '2023-12-31',
+    });
+    expect(container.textContent).toContain('Start date');
   });
 
   test('shows an empty state when no training data exists', async () => {

@@ -10,7 +10,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use super::health_common::{HealthGranularity, HealthRange};
-use super::json_range::window;
+use super::json_range::{calendar_years, window};
 use super::period::parse_local_days;
 use crate::{Error, Result};
 
@@ -66,6 +66,8 @@ pub struct SleepSummary {
     /// The night itself, for the `1 Day` range only.
     pub night: Option<SleepNightDetail>,
     pub points: Vec<SleepPoint>,
+    /// Every year with a night, newest first, for the Year picker.
+    pub available_years: Vec<i32>,
 }
 
 /// One abnormal heart-rate alert for the Heart Rate page. The device is never returned.
@@ -217,6 +219,7 @@ pub fn get_sleep_summary(
         avg_awake_s: overall.awake.get(),
         night,
         points,
+        available_years: calendar_years(conn, &["sleep_nights"])?,
     })
 }
 

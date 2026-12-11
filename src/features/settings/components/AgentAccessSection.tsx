@@ -6,11 +6,11 @@ import { CodeBlock } from '@astryxdesign/core/CodeBlock';
 import { VStack } from '@astryxdesign/core/Layout';
 import { RadioList, RadioListItem } from '@astryxdesign/core/RadioList';
 import { Switch } from '@astryxdesign/core/Switch';
-import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { Text } from '@astryxdesign/core/Text';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
 import type { Profile } from '../../../ipc/bindings/Profile';
+import { PillTabs } from '../../../shared/ui/PillTabs';
 import { useAppInfo } from '../../updates/hooks/use-app-info';
 import { useAgentAccess } from '../hooks/use-agent-access';
 import { claudeCodeCommand, claudeDesktopEntry, openCodeEntry } from '../lib/mcp-setup';
@@ -22,6 +22,12 @@ interface AgentAccessSectionProps {
 }
 
 type SetupClientTab = 'opencode' | 'claude-code' | 'others';
+
+const SETUP_TABS = [
+  { id: 'opencode', label: 'OpenCode' },
+  { id: 'claude-code', label: 'Claude Code' },
+  { id: 'others', label: 'Others' },
+] as const satisfies readonly { id: SetupClientTab; label: string }[];
 
 function SetupTabPanel({ tab, executablePath }: { tab: SetupClientTab; executablePath: string }) {
   switch (tab) {
@@ -63,20 +69,20 @@ function SetupTabPanel({ tab, executablePath }: { tab: SetupClientTab; executabl
 
 function SetupTabs({ executablePath }: { executablePath: string }) {
   const [tab, setTab] = useState<SetupClientTab>('opencode');
+  const panelId = useId();
   return (
     <VStack gap={3}>
-      <TabList
+      <PillTabs
+        label="MCP client setup"
+        tabs={SETUP_TABS}
         value={tab}
-        hasDivider
-        onChange={(value) => {
-          setTab(value as SetupClientTab);
-        }}
-      >
-        <Tab value="opencode" label="OpenCode" />
-        <Tab value="claude-code" label="Claude Code" />
-        <Tab value="others" label="Others" />
-      </TabList>
-      <SetupTabPanel tab={tab} executablePath={executablePath} />
+        onChange={setTab}
+        panelId={panelId}
+        hasDivider={false}
+      />
+      <VStack id={panelId} role="tabpanel">
+        <SetupTabPanel tab={tab} executablePath={executablePath} />
+      </VStack>
     </VStack>
   );
 }

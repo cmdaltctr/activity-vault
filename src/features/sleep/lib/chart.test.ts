@@ -42,6 +42,7 @@ function summary(points: SleepPoint[], granularity: SleepSummary['granularity'] 
     avgAwakeS: null,
     night: null,
     points,
+    availableYears: [],
   } satisfies SleepSummary;
 }
 
