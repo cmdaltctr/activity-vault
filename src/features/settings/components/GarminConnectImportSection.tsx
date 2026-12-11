@@ -1,6 +1,6 @@
 // Settings section for importing a full Garmin Connect export folder or .zip via Finder,
-// with a live progress bar and an info notice explaining which JSON-only export files are
-// not used yet. Reuses the profile's shared ImportRunner so only one import runs at a time.
+// with a live progress bar and an info notice listing what imports (ADR-017). Reuses the
+// profile's shared ImportRunner so only one import runs at a time.
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
@@ -19,11 +19,11 @@ interface GarminConnectImportSectionProps {
   runner: ImportRunner;
 }
 
-const UNSUPPORTED_JSON_ITEMS: readonly string[] = [
-  'DI-Connect-Wellness/ (*_sleepData.json and *_AbnormalHrEvents.json)',
-  'DI-Connect-Metrics/ (VO2 Max and Training History JSONs)',
-  'DI-Connect-Fitness/ (gear.json, trainingPlan.json, workout.json and weekly_training_report.json)',
-  'DI-Connect-Aggregator/HydrationLogFile_*.json',
+const IMPORTED_JSON_ITEMS: readonly string[] = [
+  'DI-Connect-Wellness/: sleep and abnormal heart-rate alerts',
+  'DI-Connect-Metrics/: VO2 Max, fitness age, training status and load',
+  'DI-Connect-Aggregator/: hydration',
+  'DI-Connect-Fitness/: gear, workouts, training plans and weekly reports',
 ];
 
 function ImportProgressBlock({ phase, onDismiss }: { phase: ImportPhase; onDismiss: () => void }) {
@@ -104,23 +104,24 @@ export function GarminConnectImportSection({ runner }: GarminConnectImportSectio
 
       <ImportProgressBlock phase={runner.phase} onDismiss={runner.dismiss} />
 
-      <Banner status="info" collapsible={false} title="What imports now and what is not used yet">
+      <Banner status="info" collapsible={false} title="What Activity Vault imports">
         <VStack gap={2}>
           <Text type="supporting">
             Activity Vault automatically opens nested .zip files inside
             DI_CONNECT/DI-Connect-Uploaded-Files/ and imports all original .FIT activities, 24/7
-            Heart Rate, 24/7 Steps and Personal Records. Duplicates are skipped safely.
-          </Text>
-          <Text type="supporting" weight="semibold">
-            Not used yet (JSON-only export files):
+            Heart Rate, 24/7 Steps and Personal Records. It also imports these Garmin Connect JSON
+            files:
           </Text>
           <VStack gap={1}>
-            {UNSUPPORTED_JSON_ITEMS.map((item) => (
+            {IMPORTED_JSON_ITEMS.map((item) => (
               <Text key={item} type="supporting" color="secondary">
                 {`• ${item}`}
               </Text>
             ))}
           </VStack>
+          <Text type="supporting">
+            Account and profile files are skipped and never copied. Duplicates are skipped safely.
+          </Text>
         </VStack>
       </Banner>
     </VStack>

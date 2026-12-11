@@ -19,15 +19,22 @@ function makeRunner(phase: ImportPhase): ImportRunner {
 }
 
 describe('GarminConnectImportSection', () => {
-  test('starts folder or zip import and lists unsupported JSON export files in an info box', async () => {
+  test('starts folder or zip import and says every supported family imports automatically', async () => {
     const runner = makeRunner({ name: 'idle' });
     const { container } = await render(<GarminConnectImportSection runner={runner} />);
 
-    expect(container.textContent).toContain('What imports now and what is not used yet');
-    expect(container.textContent).toContain('DI-Connect-Wellness/');
-    expect(container.textContent).toContain('DI-Connect-Metrics/');
-    expect(container.textContent).toContain('DI-Connect-Fitness/');
-    expect(container.textContent).toContain('DI-Connect-Aggregator/HydrationLogFile_*.json');
+    const text = container.textContent;
+    expect(text).toContain('What Activity Vault imports');
+    expect(text).not.toContain('Not used yet');
+    for (const family of [
+      'DI-Connect-Wellness/',
+      'DI-Connect-Metrics/',
+      'DI-Connect-Aggregator/',
+      'DI-Connect-Fitness/',
+    ]) {
+      expect(text).toContain(family);
+    }
+    expect(text).toContain('Account and profile files are skipped');
 
     const buttons = [...container.querySelectorAll('button')];
     const folderBtn = buttons.find((b) => b.textContent.includes('Import folder'));
