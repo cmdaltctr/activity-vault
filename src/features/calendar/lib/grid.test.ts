@@ -38,6 +38,7 @@ function makeTemplate(overrides: Partial<SavedWorkoutTemplate> = {}): SavedWorko
     id: 'tpl-1',
     name: 'Tempo 5k',
     sport: 'running',
+    notes: '',
     blocks: [],
     serialNumber: 101,
     timeCreated: 1_165_000_000,

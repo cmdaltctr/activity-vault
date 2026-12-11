@@ -1,6 +1,6 @@
-// "Imported from Garmin Connect" (task 5.4, ADR-017): the workouts saved in Garmin Connect,
-// each with "Load into builder". Loading only fills the builder form; sending still goes
-// through the builder's own NEWFILES path (ADR-011). Hidden when there are none.
+// "Imported from Garmin Connect" (ADR-017, design D6): the workouts saved in Garmin Connect,
+// each with "Load into builder". Loading fills the step editor step for step; sending still
+// goes through the editor's own NEWFILES path (ADR-011). Hidden when there are none.
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
@@ -15,11 +15,11 @@ import { listImportedWorkouts } from '../../../ipc/fitness-library';
 import { sportName } from '../../../shared/lib/sports';
 import { DASH, formatClock, formatDistance } from '../../../shared/lib/units';
 import { convertGarminWorkout } from '../lib/garmin-workout';
-import type { WorkoutFormDraft } from '../lib/workout-form';
+import type { WorkoutInput } from '../lib/workout';
 
 interface ImportedWorkoutsSectionProps {
   profileId: string;
-  onLoad: (draft: WorkoutFormDraft) => void;
+  onLoad: (input: WorkoutInput) => void;
 }
 
 interface Loaded {
@@ -71,9 +71,9 @@ export function ImportedWorkoutsSection({ profileId, onLoad }: ImportedWorkoutsS
   if (workouts.length === 0) return null;
 
   function load(workout: ImportedWorkoutRow) {
-    const { draft, warnings } = convertGarminWorkout(workout);
-    onLoad(draft);
-    setLoaded({ name: draft.name, warnings });
+    const { input, warnings } = convertGarminWorkout(workout);
+    onLoad(input);
+    setLoaded({ name: input.name, warnings });
   }
 
   return (

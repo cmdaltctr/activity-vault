@@ -69,6 +69,7 @@ function toSchedulableTemplate(template: SavedWorkoutTemplate): SchedulableWorko
     id: template.id,
     name: template.name,
     sport: toWorkoutSport(template.sport),
+    notes: template.notes,
     blocks: template.blocks,
     serialNumber: template.serialNumber,
     timeCreated: template.timeCreated,
