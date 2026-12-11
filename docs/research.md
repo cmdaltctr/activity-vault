@@ -169,7 +169,7 @@ Verified on 2026-12-06 and 2026-12-07 against the Fenix 3 HR and `@garmin/fitsdk
 - Export files cover overlapping date windows, so the same night or day appears in two files. Rows merge by a fixed rank with the file hash as the last tie-break.
 - Dates are local `calendarDate` values. Queries group by these strings and never use the Mac's time zone (tested under two `TZ` values).
 - Parsing is in Rust (`serde_json`, already a dependency), not TypeScript: JSON needs no FIT SDK, and Rust already owns hashing and SQLite (ADR-017).
-- Not yet checked against a real 2026 export: the parsers follow synthetic fixtures (`fixtures/json/`) built from Garmin's field names. Check the structure (key names only, never values) when a real export is available.
+- Checked against the owner's real export on 2026-12-11 (TDR-015): 24 allowlisted files, about 1,700 records, none damaged, and no account ID or email in the database. The real export has no REM or sleep scores, empty gear and plan lists, and a weekly report file that holds only report settings.
 
 ## 12. Sources
 

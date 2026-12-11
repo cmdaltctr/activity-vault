@@ -64,6 +64,20 @@ fn max_met_keeps_fitness_age_and_calibration() {
 }
 
 #[test]
+fn max_met_drops_zero_and_negative_values_but_keeps_small_positive_ones() {
+    let rows = parse_max_met(&json!([
+        { "calendarDate": "2024-03-02", "vo2MaxValue": 0.0, "maxMet": -1.0, "fitnessAge": 40 },
+        { "calendarDate": "2024-03-03", "vo2MaxValue": 0.5, "maxMet": 0.0 },
+        { "calendarDate": "2024-03-04", "vo2MaxValue": -2.0, "maxMet": 0.25 },
+    ]));
+    let values: Vec<_> = rows.iter().map(|r| (r.vo2_max, r.max_met)).collect();
+    assert_eq!(
+        values,
+        [(None, None), (Some(0.5), None), (None, Some(0.25))]
+    );
+}
+
+#[test]
 fn training_history_keeps_text_or_numeric_status_and_load() {
     let rows = parse_training_history(&value(TRAINING));
     assert_eq!(rows.len(), 3);

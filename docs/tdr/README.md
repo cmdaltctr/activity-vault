@@ -31,6 +31,7 @@ For decisions about direction (stack, storage, data model, privacy, distribution
 | [012](./012-macos-relaunch-without-duplicate-dock-icon.md)        | macOS relaunch without a duplicate Dock icon                                        | Superseded by [014](./014-macos-relaunch-wait-launchservices-and-retry.md) | 2026-12-07 |
 | [013](./013-relaxed-table-widths-and-excel-column-resize.md)      | Relaxed table widths and independent Excel-style column resizing                    | Accepted                                                                   | 2026-12-08 |
 | [014](./014-macos-relaunch-wait-launchservices-and-retry.md)      | Wait for LaunchServices teardown and retry macOS relaunch after update              | Accepted                                                                   | 2026-12-08 |
+| [015](./015-garmin-connect-json-real-export-check.md)             | Garmin Connect JSON parsers checked against a real export                           | Accepted                                                                   | 2026-12-11 |
 
 ## How to add a TDR
 
