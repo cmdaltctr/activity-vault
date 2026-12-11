@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { SleepSummary } from '../../../ipc/bindings/SleepSummary';
-import { chartTitle, nightTimes, stageTiles } from './summary';
+import { chartTitle, confirmationLabel, nightTimes, stageTiles } from './summary';
 
 const BASE: SleepSummary = {
   granularity: 'daily',
@@ -75,5 +75,30 @@ describe('nightTimes', () => {
         retro: true,
       }),
     ).toEqual({ bedtime: '01:00', wake: '–', inBed: '–' });
+  });
+});
+
+describe('nightTimes with an end before its start', () => {
+  it('shows a dash for time in bed instead of a negative duration', () => {
+    const times = nightTimes({
+      sleepStartUtc: localSeconds(7, 0, 2),
+      sleepEndUtc: localSeconds(23, 0, 1),
+      confirmation: null,
+      retro: false,
+    });
+    expect(times?.inBed).toBe('–');
+    expect(times?.bedtime).toBe('07:00');
+  });
+});
+
+describe('confirmationLabel', () => {
+  it('turns Garmin confirmation codes into plain words', () => {
+    expect(confirmationLabel('ENHANCED_CONFIRMED_FINAL')).toBe('Enhanced confirmed final');
+    expect(confirmationLabel('UNCONFIRMED')).toBe('Unconfirmed');
+  });
+
+  it('is null without a confirmation', () => {
+    expect(confirmationLabel(null)).toBeNull();
+    expect(confirmationLabel('  ')).toBeNull();
   });
 });

@@ -29,11 +29,6 @@ pub(super) struct Bucket {
     pub label: String,
 }
 
-/// The window for `range` ending on `end_date`. `All` spans `bounds` (the table's first and
-/// last date), or just `end_date` when the table is empty.
-///
-/// # Errors
-/// [`crate::Error::InvalidInput`] for an invalid date, or a custom range with no start date
 /// Every year that has a `calendar_date` in one of `tables`, newest first. Only the date
 /// text is read, so the result never depends on the Mac's time zone.
 pub(super) fn calendar_years(conn: &rusqlite::Connection, tables: &[&str]) -> Result<Vec<i32>> {
@@ -49,6 +44,11 @@ pub(super) fn calendar_years(conn: &rusqlite::Connection, tables: &[&str]) -> Re
     Ok(years.collect::<rusqlite::Result<_>>()?)
 }
 
+/// The window for `range` ending on `end_date`. `All` spans `bounds` (the table's first and
+/// last date), or just `end_date` when the table is empty.
+///
+/// # Errors
+/// [`crate::Error::InvalidInput`] for an invalid date, or a custom range with no start date
 /// or a start after its end.
 pub(super) fn window(
     range: HealthRange,
@@ -93,11 +93,8 @@ fn span(start_days: i64, end_days: i64) -> Window {
     } else {
         HealthGranularity::Monthly
     };
-    let start_days = if granularity == HealthGranularity::Weekly {
-        monday_of_week(start_days)
-    } else {
-        start_days
-    };
+    // The window keeps its exact first day, so a filter never reaches back before it; only
+    // the week buckets start on the Monday (see `buckets`).
     Window {
         granularity,
         start_date: format_local_date(start_days),
@@ -108,17 +105,17 @@ fn span(start_days: i64, end_days: i64) -> Window {
 impl Window {
     /// Every bucket of the window, oldest first, including empty ones.
     pub(super) fn buckets(&self) -> Result<Vec<Bucket>> {
-        let start = parse_local_days(&self.start_date)?;
+        let first = parse_local_days(&self.start_date)?;
         let end = parse_local_days(&self.end_date)?;
-        let days = |step: usize| {
+        let days = |start: i64, step: usize| {
             (start..=end).step_by(step).map(|day| Bucket {
                 date: format_local_date(day),
                 label: short_day_label(day),
             })
         };
         Ok(match self.granularity {
-            HealthGranularity::Intraday | HealthGranularity::Daily => days(1).collect(),
-            HealthGranularity::Weekly => days(7).collect(),
+            HealthGranularity::Intraday | HealthGranularity::Daily => days(first, 1).collect(),
+            HealthGranularity::Weekly => days(monday_of_week(first), 7).collect(),
             HealthGranularity::Monthly => month_starts_between(&self.start_date, &self.end_date)?
                 .into_iter()
                 .map(|(date, year, month)| Bucket {
@@ -178,11 +175,30 @@ mod tests {
         assert_eq!(dates(&empty), ["2024-03-10"]);
         let custom = window(HealthRange::Custom, Some("2024-01-03"), "2024-03-10", None).unwrap();
         assert_eq!(custom.granularity, HealthGranularity::Weekly);
-        assert_eq!(custom.start_date, "2024-01-01");
+        assert_eq!(custom.start_date, "2024-01-03");
+        assert_eq!(
+            dates(&custom).first().map(String::as_str),
+            Some("2024-01-01")
+        );
         let short = window(HealthRange::Custom, Some("2024-03-01"), "2024-03-10", None).unwrap();
         assert_eq!(short.granularity, HealthGranularity::Daily);
         assert!(window(HealthRange::Custom, None, "2024-03-10", None).is_err());
         assert!(window(HealthRange::Days7, None, "2024-13-10", None).is_err());
+    }
+
+    #[test]
+    fn a_year_that_starts_midweek_keeps_its_first_day() {
+        let year = window(HealthRange::Custom, Some("2025-01-01"), "2025-12-31", None).unwrap();
+        assert_eq!(year.granularity, HealthGranularity::Weekly);
+        assert_eq!(
+            (year.start_date.as_str(), year.end_date.as_str()),
+            ("2025-01-01", "2025-12-31")
+        );
+        // The first week bucket still starts on the Monday, so bucket_of finds it.
+        let weeks = dates(&year);
+        assert_eq!(weeks.first().map(String::as_str), Some("2024-12-30"));
+        assert_eq!(weeks.last().map(String::as_str), Some("2025-12-29"));
+        assert_eq!(year.bucket_of("2025-01-01").unwrap(), "2024-12-30");
     }
 
     #[test]

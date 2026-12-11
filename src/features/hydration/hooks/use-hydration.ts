@@ -10,5 +10,8 @@ export function useHydration(profileId: string, range: HealthRange, endDate: str
   return useQuery({
     queryKey: ['profile', profileId, 'hydration', range, endDate],
     queryFn: () => getHydrationSummary(range, endDate),
+    // Keep the card on screen while a new range loads, so it does not vanish and reappear.
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[1] === profileId ? previousData : undefined,
   });
 }

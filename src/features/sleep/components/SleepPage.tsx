@@ -1,9 +1,10 @@
 // Sleep page: range controls, stacked sleep-stage chart, average night and stage tiles,
 // the night's bed and wake times on 1 Day, and an empty state when no night is recorded.
+import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Card } from '@astryxdesign/core/Card';
 import { Grid } from '@astryxdesign/core/Grid';
-import { Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout';
+import { HStack, Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { useMemo } from 'react';
 
@@ -18,7 +19,7 @@ import {
 } from '../../../shared/lib/health-range';
 import { useSleep } from '../hooks/use-sleep';
 import { buildSleepModel } from '../lib/chart';
-import { nightTimes, type SleepTile, stageTiles } from '../lib/summary';
+import { confirmationLabel, nightTimes, type SleepTile, stageTiles } from '../lib/summary';
 import { SleepChart } from './SleepChart';
 import { SleepControls } from './SleepControls';
 
@@ -44,14 +45,25 @@ function Tiles({ tiles }: { tiles: readonly SleepTile[] }) {
 function NightCard({ summary }: { summary: SleepSummary }) {
   const times = nightTimes(summary.night);
   if (times === null) return null;
+  const confirmation = confirmationLabel(summary.night?.confirmation ?? null);
   return (
-    <Tiles
-      tiles={[
-        { label: 'Bedtime', value: times.bedtime },
-        { label: 'Wake', value: times.wake },
-        { label: 'Time in Bed', value: times.inBed },
-      ]}
-    />
+    <VStack gap={3}>
+      {confirmation !== null && (
+        <HStack gap={2} vAlign="center">
+          <Text type="supporting" color="secondary" weight="medium">
+            Sleep window
+          </Text>
+          <Badge label={confirmation} variant="neutral" />
+        </HStack>
+      )}
+      <Tiles
+        tiles={[
+          { label: 'Bedtime', value: times.bedtime },
+          { label: 'Wake', value: times.wake },
+          { label: 'Time in Bed', value: times.inBed },
+        ]}
+      />
+    </VStack>
   );
 }
 

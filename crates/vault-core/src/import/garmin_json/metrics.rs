@@ -53,7 +53,8 @@ pub struct TrainingHistoryRow {
 /// Sport name used when a record has none.
 const ANY_SPORT: &str = "all";
 
-const TIMESTAMP_KEYS: [&str; 4] = [
+/// The keys a VO2 Max or training record's time may sit under.
+pub(super) const TIMESTAMP_KEYS: [&str; 4] = [
     "timestampGmt",
     "timestampGMT",
     "timestamp",

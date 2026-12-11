@@ -156,3 +156,26 @@ fn any_has_ignores_nulls() {
     assert!(!any_has(&[&a], "x"));
     assert!(any_has(&[&a, &b], "y"));
 }
+
+#[test]
+fn signed_or_out_of_range_clock_and_offset_parts_are_none() {
+    for text in [
+        "2024-03-02T01:-5:00Z",
+        "2024-03-02T-1:05:00Z",
+        "2024-03-02T01:05:-1Z",
+        "2024-03-02T+1:05:00Z",
+        "2024-03-02T10:00:00+99:99",
+        "2024-03-02T10:00:00+24:00",
+        "2024-03-02T10:00:00+05:60",
+        "2024-03-02T10:00:00+-5:00",
+        "2024-03-02T10:00:00+05:",
+    ] {
+        assert_eq!(parse_utc(text), None, "{text}");
+    }
+    // The largest offsets still parse.
+    assert_eq!(parse_utc("2024-03-02T23:59:00+23:59"), Some(1_709_337_600));
+    assert_eq!(
+        parse_utc("2024-03-01T00:00:00-23:59"),
+        Some(1_709_251_200 + 86_340)
+    );
+}

@@ -1,11 +1,14 @@
-// Overview hydration card (task 4.2, ADR-017): average intake and sweat loss over the last
-// 4 weeks and a daily intake vs sweat-loss chart. A profile with no hydration entries sees
-// nothing, so the Overview page is unchanged for it.
+// Overview hydration card (task 4.2, ADR-017): average intake and sweat loss over the chosen
+// period (7 Days, 4 Weeks, 1 Year or All) and a daily intake vs sweat-loss chart. A profile
+// with no hydration entries sees nothing, so the Overview page is unchanged for it.
 import { Card } from '@astryxdesign/core/Card';
 import { Grid } from '@astryxdesign/core/Grid';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
 import { Heading, Text } from '@astryxdesign/core/Text';
-import { useMemo } from 'react';
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { useMemo, useState } from 'react';
+
+import type { HealthRange } from '../../../ipc/bindings/HealthRange';
 
 import { todayIso } from '../../../shared/lib/health-range';
 import { useChartHover } from '../../../shared/lib/use-chart-hover';
@@ -18,6 +21,15 @@ import {
   hoverReadout,
   summaryTiles,
 } from '../lib/hydration';
+
+type HydrationRange = Extract<HealthRange, 'days7' | 'weeks4' | 'year1' | 'all'>;
+
+const RANGES: readonly { value: HydrationRange; label: string; period: string; empty: string }[] = [
+  { value: 'days7', label: '7 Days', period: 'Last 7 days', empty: 'the last 7 days' },
+  { value: 'weeks4', label: '4 Weeks', period: 'Last 4 weeks', empty: 'the last 4 weeks' },
+  { value: 'year1', label: '1 Year', period: 'Last year', empty: 'the last year' },
+  { value: 'all', label: 'All', period: 'All time', empty: 'any period' },
+];
 
 interface HydrationCardProps {
   profileId: string;
@@ -60,7 +72,9 @@ function HydrationChart({ model }: { model: HydrationChartModel }) {
 }
 
 export function HydrationCard({ profileId }: HydrationCardProps) {
-  const summary = useHydration(profileId, 'weeks4', todayIso()).data;
+  const [range, setRange] = useState<HydrationRange>('weeks4');
+  const period = RANGES.find((r) => r.value === range) ?? RANGES[1];
+  const summary = useHydration(profileId, range, todayIso()).data;
   const model = useMemo(
     () => (summary?.hasData === true ? buildHydrationModel(summary) : null),
     [summary],
@@ -70,12 +84,27 @@ export function HydrationCard({ profileId }: HydrationCardProps) {
   return (
     <Card elevation="low" padding={5}>
       <VStack gap={4}>
-        <VStack gap={1}>
-          <Heading level={2}>Hydration</Heading>
-          <Text type="supporting" color="secondary">
-            Last 4 weeks
-          </Text>
-        </VStack>
+        <HStack hAlign="between" vAlign="center" gap={3} wrap="wrap">
+          <VStack gap={1}>
+            <Heading level={2}>Hydration</Heading>
+            <Text type="supporting" color="secondary">
+              {period?.period}
+            </Text>
+          </VStack>
+          <SegmentedControl
+            label="Hydration range"
+            size="sm"
+            value={range}
+            onChange={(value) => {
+              const next = RANGES.find((r) => r.value === value);
+              if (next !== undefined) setRange(next.value);
+            }}
+          >
+            {RANGES.map((r) => (
+              <SegmentedControlItem key={r.value} value={r.value} label={r.label} />
+            ))}
+          </SegmentedControl>
+        </HStack>
         <Grid columns={{ minWidth: 165, max: 4 }} gap={3}>
           {summaryTiles(summary).map((tile) => (
             <VStack key={tile.label} gap={1}>
@@ -90,7 +119,7 @@ export function HydrationCard({ profileId }: HydrationCardProps) {
         </Grid>
         {model === null ? (
           <Text type="supporting" color="secondary">
-            No hydration logged in the last 4 weeks.
+            {`No hydration logged in ${period?.empty ?? 'this period'}.`}
           </Text>
         ) : (
           <HydrationChart model={model} />

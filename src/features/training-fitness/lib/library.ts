@@ -16,7 +16,12 @@ export interface GearTableRow extends Record<string, unknown> {
   distance: string;
   limit: string;
   activities: string;
+  /** Reported distance as a share of the limit (1 = at the limit), or null without both. */
+  progress: number | null;
 }
+
+/** The Gear tab's status filter. */
+export type GearFilter = 'all' | 'active' | 'retired';
 
 export interface WeeklyTableRow extends Record<string, unknown> {
   id: string;
@@ -29,6 +34,8 @@ export interface WeeklyTableRow extends Record<string, unknown> {
 
 const date = (iso: string | null): string => (iso === null ? DASH : formatCalendarDate(iso));
 const count = (n: number | null): string => (n === null ? DASH : whole.format(n));
+const share = (done: number | null, limit: number | null): number | null =>
+  done === null || limit === null || limit <= 0 ? null : done / limit;
 const text = (value: string | null): string | null => {
   const trimmed = value?.trim() ?? '';
   return trimmed === '' ? null : trimmed;
@@ -50,8 +57,16 @@ export function gearRows(gear: readonly GearRow[]): GearTableRow[] {
       distance: formatDistance(item.reportedDistanceM),
       limit: formatDistance(item.maxDistanceM),
       activities: count(item.reportedActivities),
+      progress: share(item.reportedDistanceM, item.maxDistanceM),
     };
   });
+}
+
+/** Gear with the chosen status, in the same order. */
+export function filterGear(rows: readonly GearTableRow[], filter: GearFilter): GearTableRow[] {
+  if (filter === 'all') return [...rows];
+  const retired = filter === 'retired';
+  return rows.filter((row) => row.retired === retired);
 }
 
 /** Weekly reports, newest week first. */

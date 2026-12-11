@@ -209,3 +209,46 @@ fn a_folder_skips_apple_double_copies_of_allowlisted_json() {
         ["2024-03-01_2024-03-31_sleepData.json"]
     );
 }
+
+/// Sets an encrypted flag on `name`'s local and central headers, so `by_index` refuses it.
+fn encrypt(bytes: &mut [u8], name: &[u8]) {
+    for (signature, name_at, at) in [(b"PK\x03\x04", 30, 6), (b"PK\x01\x02", 46, 8)] {
+        let header = (0..bytes.len() - name_at)
+            .find(|&i| bytes[i..].starts_with(signature) && bytes[i + name_at..].starts_with(name))
+            .unwrap();
+        bytes[header + at..header + at + 2].copy_from_slice(&1u16.to_le_bytes());
+    }
+}
+
+#[test]
+fn damaged_json_entries_are_reported_by_their_clean_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let broken = format!("{}_0_sleepData.json", email());
+    let locked = "12345678_2024-01-01_2024-02-01_gear.json".to_owned();
+    let mut zip = zip_bytes(&[
+        (broken.as_str(), b"BROKEN-JSON-DATA"),
+        (locked.as_str(), b"[]"),
+    ]);
+    // A bad checksum on one entry, an encrypted flag on the other.
+    let at = zip
+        .windows(16)
+        .position(|w| w == b"BROKEN-JSON-DATA")
+        .unwrap();
+    zip[at] = b'X';
+    encrypt(&mut zip, locked.as_bytes());
+    let zip_path = dir.path().join("export.zip");
+    fs::write(&zip_path, zip).unwrap();
+
+    let scan = scan_source(&zip_path, &dir.path().join("cache")).unwrap();
+    let mut damaged = scan.damaged_entries().to_vec();
+    damaged.sort();
+    assert_eq!(
+        damaged,
+        ["2024-01-01_2024-02-01_gear.json", "sleepData.json"]
+    );
+    assert!(
+        damaged
+            .iter()
+            .all(|n| !n.contains('@') && !n.contains("12345678"))
+    );
+}

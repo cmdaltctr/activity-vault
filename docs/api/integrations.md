@@ -96,7 +96,7 @@ default-src 'self'; connect-src ipc: http://ipc.localhost https://tiles.openfree
 
 ## Garmin Connect export
 
-- **Version:** the 2026 export layout is UNVERIFIED (design Open Questions). Check it with a real export when one is available.
+- **Version:** the 2026 export layout was checked against a real export on 2026-12-11 (TDR-016). Gear, training plans and weekly reports were empty in that export, so those three parsers are still checked against synthetic files only.
 - **What it is:** the bulk "Export your data" zip, or one activity's "Export Original". Both give `.FIT` files; the bulk export also holds the JSON files below. The user picks the folder or zip in a Rust dialog.
 - **Terms:** the user's own data, downloaded by the user. The app makes no call to Garmin Connect. Connect API libraries are not used (`garth` broke after a login change in March 2026).
 - **Failure behaviour:**

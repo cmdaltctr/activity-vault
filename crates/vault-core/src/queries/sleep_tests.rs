@@ -142,3 +142,18 @@ fn available_years_lists_every_year_with_a_night_newest_first() {
     let s = get_sleep_summary(&empty, HealthRange::Days7, None, "2024-03-11").unwrap();
     assert!(s.available_years.is_empty());
 }
+
+#[test]
+fn a_year_that_starts_midweek_leaves_out_the_december_before() {
+    let (_dir, conn) = seeded(&[
+        night("2024-12-30", 3600, 14400, None, 600),
+        night("2024-12-31", 3600, 14400, None, 600),
+        night("2025-01-01", 7200, 14400, None, 600),
+    ]);
+    let s =
+        get_sleep_summary(&conn, HealthRange::Custom, Some("2025-01-01"), "2025-12-31").unwrap();
+    assert_eq!(s.start_date, "2025-01-01");
+    assert_eq!(s.nights, 1);
+    assert_eq!(s.avg_deep_s, Some(7200));
+    assert_eq!(s.points.first().map(|p| p.nights), Some(1));
+}

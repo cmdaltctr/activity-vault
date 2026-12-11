@@ -97,7 +97,7 @@ All 10 new tables hold **zero GPS coordinates or place names** and use `WITHOUT 
    - Deterministic merge on conflict (`calendar_date`): prefer higher confirmation rank (`ENHANCED_CONFIRMED_FINAL` / `CONFIRMED` > `AUTO_CONFIRMED` > `UNCONFIRMED` > `OFF_WRIST` / other), then non-retro over retro, then greater measured sleep seconds (`deep + light + COALESCE(rem, 0)`), then lexicographically greater `source_sha256`. This guarantees identical rows regardless of import or rebuild order.
 2. **`abnormal_hr_events`** (`PRIMARY KEY (event_utc, hr_value)`):
    - Columns: `calendar_date`, `event_utc`, `hr_value` (20..250), `threshold_value` (nullable 20..250), `device_serial` (nullable u32), `source_sha256`. Index on `(calendar_date)`.
-   - Conflict merge: keep existing row and fill `threshold_value` / `device_serial` with `COALESCE` when newly supplied.
+   - Conflict merge: keep the whole row that ranks highest by (has `threshold_value`, has `device_serial`, greater `source_sha256`). Ranking whole rows (not filling fields one by one) keeps the result the same for any import order across three or more overlapping files.
 3. **`vo2_max_records`** (`PRIMARY KEY (calendar_date, sport, timestamp_utc)`):
    - Columns: `calendar_date`, `timestamp_utc`, `sport` (normalised lowercase), `sub_sport`, `vo2_max` (`REAL > 0`), `garmin_activity_id` (nullable integer), `source_sha256`. Index on `(sport, calendar_date)`.
    - Conflict merge: deterministic upsert preferring non-null `sub_sport` / `garmin_activity_id` and lexicographically greater `source_sha256`.

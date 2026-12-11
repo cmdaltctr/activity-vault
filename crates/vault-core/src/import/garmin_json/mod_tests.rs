@@ -155,3 +155,23 @@ fn the_import_result_has_the_ui_file_result_shape() {
         json!({ "kind": "damaged", "reason": "x" })
     );
 }
+
+#[test]
+fn vo2_max_with_any_timestamp_key_and_measured_only_hydration_are_classified() {
+    for key in [
+        "timestampGmt",
+        "timestampGMT",
+        "timestamp",
+        "updateTimestamp",
+    ] {
+        let file =
+            json!([{ "vo2MaxValue": 52.0, key: "2024-03-01T08:00:00.0", "sport": "RUNNING" }]);
+        assert_eq!(classify(&file), Some(JsonKind::ActivityVo2Max), "{key}");
+    }
+    let by_activity = json!([{ "vo2MaxValue": 52.0, "activityId": 7 }]);
+    assert_eq!(classify(&by_activity), Some(JsonKind::ActivityVo2Max));
+    let no_time = json!([{ "vo2MaxValue": 52.0, "sport": "RUNNING" }]);
+    assert_eq!(classify(&no_time), None);
+    let measured = json!([{ "calendarDate": "2024-03-01", "measuredSweatLossInML": 400.0 }]);
+    assert_eq!(classify(&measured), Some(JsonKind::HydrationLog));
+}

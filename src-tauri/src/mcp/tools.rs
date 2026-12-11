@@ -12,7 +12,8 @@ use serde::Serialize;
 use vault_core::queries::agent::AgentVault;
 
 use super::params::{
-    ActivityInput, JsonRangeInput, ListActivitiesInput, LogsInput, SqlInput, TotalsInput,
+    ActivityInput, ListActivitiesInput, LogsInput, SleepRangeInput, SqlInput, TotalsInput,
+    TrainingFitnessInput,
 };
 
 /// What a tool returns: JSON text on success, a plain message on failure.
@@ -161,9 +162,14 @@ impl VaultServer {
         description = "Get sleep for a profile: nights counted, average total, deep, light, \
         REM and awake seconds, and one point per day, week or month. range is day1, days7, \
         weeks4, year1, all or custom (custom needs start_date). end_date (YYYY-MM-DD) is the \
-        last local date. day1 also returns that night's scores and stages."
+        last local date. day1 also returns that night's sleepStartUtc and sleepEndUtc (Unix \
+        seconds), its confirmation type and Garmin's retro flag. availableYears lists \
+        the years with nights, newest first."
     )]
-    async fn get_sleep_summary(&self, Parameters(input): Parameters<JsonRangeInput>) -> ToolResult {
+    async fn get_sleep_summary(
+        &self,
+        Parameters(input): Parameters<SleepRangeInput>,
+    ) -> ToolResult {
         self.call("get_sleep_summary", move |v| {
             let range = input.parsed_range()?;
             plain(v.sleep_summary(
@@ -177,15 +183,17 @@ impl VaultServer {
     }
 
     #[tool(
-        description = "Get training and fitness for a profile: VO2 Max and fitness age, \
-        training status, acute and chronic load, with their history. Optional sport (for \
+        description = "Get training and fitness for a profile: the latest VO2 Max, fitness \
+        age, training status and weekly training load (weeklyLoad, with the optimal load \
+        tunnel tunnelMin and tunnelMax), and their history (vo2MaxPoints, loadPoints, \
+        statusHistory). availableYears lists the years with values, newest first. Optional sport (for \
         example running or cycling); the reply lists the sports that have values. range is \
         day1, days7, weeks4, year1, all or custom (custom needs start_date). end_date \
         (YYYY-MM-DD) is the last local date."
     )]
     async fn get_training_fitness(
         &self,
-        Parameters(input): Parameters<JsonRangeInput>,
+        Parameters(input): Parameters<TrainingFitnessInput>,
     ) -> ToolResult {
         self.call("get_training_fitness", move |v| {
             let range = input.parsed_range()?;

@@ -44,6 +44,12 @@ export function nightTimes(
   return {
     bedtime: localClock(start),
     wake: localClock(end),
-    inBed: start === null || end === null ? DASH : formatDuration(end - start),
+    inBed: start === null || end === null || end < start ? DASH : formatDuration(end - start),
   };
+}
+
+/** Garmin's confirmation code in plain words (`ENHANCED_CONFIRMED_FINAL` → `Enhanced confirmed final`). */
+export function confirmationLabel(code: string | null): string | null {
+  const words = (code ?? '').trim().toLowerCase().replaceAll('_', ' ');
+  return words === '' ? null : `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 }

@@ -78,10 +78,10 @@ impl TotalsInput {
     }
 }
 
-/// Input of `get_sleep_summary` and `get_training_fitness`.
+/// Input of `get_sleep_summary`.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[schemars(crate = "rmcp::schemars")]
-pub struct JsonRangeInput {
+pub struct SleepRangeInput {
     /// Profile ID from `list_profiles`.
     pub profile_id: String,
     /// `day1`, `days7`, `weeks4`, `year1`, `all` or `custom`.
@@ -90,25 +90,54 @@ pub struct JsonRangeInput {
     pub start_date: Option<String>,
     /// Last local date to include, `YYYY-MM-DD`.
     pub end_date: String,
-    /// `get_training_fitness` only: a sport key such as `running`; omit for the overall values.
-    pub sport: Option<String>,
 }
 
-impl JsonRangeInput {
+impl SleepRangeInput {
     /// The range as a [`HealthRange`].
     ///
     /// # Errors
     /// A plain message when `range` is not one of the six names.
     pub fn parsed_range(&self) -> Result<HealthRange, String> {
-        match self.range.trim().to_ascii_lowercase().as_str() {
-            "day1" => Ok(HealthRange::Day1),
-            "days7" => Ok(HealthRange::Days7),
-            "weeks4" => Ok(HealthRange::Weeks4),
-            "year1" => Ok(HealthRange::Year1),
-            "all" => Ok(HealthRange::All),
-            "custom" => Ok(HealthRange::Custom),
-            _ => Err("Unknown range. Use day1, days7, weeks4, year1, all or custom.".to_owned()),
-        }
+        parse_range(&self.range)
+    }
+}
+
+/// Input of `get_training_fitness`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[schemars(crate = "rmcp::schemars")]
+pub struct TrainingFitnessInput {
+    /// Profile ID from `list_profiles`.
+    pub profile_id: String,
+    /// `day1`, `days7`, `weeks4`, `year1`, `all` or `custom`.
+    pub range: String,
+    /// First local date, `YYYY-MM-DD`; only for `custom`.
+    pub start_date: Option<String>,
+    /// Last local date to include, `YYYY-MM-DD`.
+    pub end_date: String,
+    /// A sport key such as `running`; omit for the overall values.
+    pub sport: Option<String>,
+}
+
+impl TrainingFitnessInput {
+    /// The range as a [`HealthRange`].
+    ///
+    /// # Errors
+    /// A plain message when `range` is not one of the six names.
+    pub fn parsed_range(&self) -> Result<HealthRange, String> {
+        parse_range(&self.range)
+    }
+}
+
+/// A range name as a [`HealthRange`], ignoring case and spaces around it.
+fn parse_range(range: &str) -> Result<HealthRange, String> {
+    match range.trim().to_ascii_lowercase().as_str() {
+        "day1" => Ok(HealthRange::Day1),
+        "days7" => Ok(HealthRange::Days7),
+        "weeks4" => Ok(HealthRange::Weeks4),
+        "year1" => Ok(HealthRange::Year1),
+        "all" => Ok(HealthRange::All),
+        "custom" => Ok(HealthRange::Custom),
+        _ => Err("Unknown range. Use day1, days7, weeks4, year1, all or custom.".to_owned()),
     }
 }
 
@@ -234,14 +263,57 @@ mod tests {
         );
     }
 
-    fn range_input(range: &str) -> JsonRangeInput {
-        JsonRangeInput {
+    fn range_input(range: &str) -> TrainingFitnessInput {
+        TrainingFitnessInput {
             profile_id: String::new(),
             range: range.into(),
             start_date: None,
             end_date: "2024-03-02".into(),
             sport: None,
         }
+    }
+
+    fn property_names<T: rmcp::schemars::JsonSchema>() -> Vec<String> {
+        let schema = serde_json::to_value(rmcp::schemars::schema_for!(T)).unwrap();
+        let mut names: Vec<String> = schema["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn only_the_training_tool_offers_a_sport() {
+        assert_eq!(
+            property_names::<SleepRangeInput>(),
+            ["end_date", "profile_id", "range", "start_date"]
+        );
+        assert_eq!(
+            property_names::<TrainingFitnessInput>(),
+            ["end_date", "profile_id", "range", "sport", "start_date"]
+        );
+        let sleep = SleepRangeInput {
+            profile_id: String::new(),
+            range: "Year1".into(),
+            start_date: None,
+            end_date: "2024-03-02".into(),
+        };
+        assert_eq!(sleep.parsed_range(), Ok(HealthRange::Year1));
+        assert!(sleep_range_error("week").starts_with("Unknown range"));
+    }
+
+    fn sleep_range_error(range: &str) -> String {
+        SleepRangeInput {
+            profile_id: String::new(),
+            range: range.into(),
+            start_date: None,
+            end_date: "2024-03-02".into(),
+        }
+        .parsed_range()
+        .unwrap_err()
     }
 
     #[test]

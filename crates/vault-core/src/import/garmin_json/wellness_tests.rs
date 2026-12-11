@@ -166,3 +166,32 @@ fn repeated_abnormal_events_fill_missing_values_in_any_order() {
     assert_eq!(forward[0].len(), 1);
     assert!(forward[0][0].contains("|115|7|"), "{:?}", forward[0]);
 }
+
+#[test]
+fn three_overlapping_abnormal_alert_files_give_one_row_in_every_order() {
+    let alert = |threshold: Option<u32>, note: &str| {
+        let mut e = json!({ "calendarDate": "2024-03-09", "abnormalHrEventGMT": "2024-03-09T02:05:00.0",
+            "abnormalHrValue": 124, "note": note });
+        if let Some(t) = threshold {
+            e["abnormalHrThresholdValue"] = json!(t);
+        }
+        serde_json::to_vec(&json!([e])).unwrap()
+    };
+    let (a, b, c) = (
+        alert(Some(180), "a"),
+        alert(Some(190), "b"),
+        alert(None, "c"),
+    );
+    let files: [&[u8]; 3] = [&a, &b, &c];
+    let first = store_in_order(&files, &["abnormal_hr_events"]);
+    for order in [[0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+        let shuffled = order.map(|i| files[i]);
+        assert_eq!(
+            store_in_order(&shuffled, &["abnormal_hr_events"]),
+            first,
+            "{order:?}"
+        );
+    }
+    assert_eq!(first[0].len(), 1);
+    assert!(!first[0][0].contains("|NULL|NULL|"), "{:?}", first[0]);
+}

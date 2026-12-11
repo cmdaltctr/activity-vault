@@ -107,7 +107,12 @@ const MARKERS: [(JsonKind, &[&str]); 10] = [
     ),
     (
         JsonKind::HydrationLog,
-        &["valueInML", "estimatedSweatLossInML", "hydrationSource"],
+        &[
+            "valueInML",
+            "estimatedSweatLossInML",
+            "measuredSweatLossInML",
+            "hydrationSource",
+        ],
     ),
 ];
 
@@ -131,7 +136,12 @@ pub fn classify(value: &Value) -> Option<JsonKind> {
 fn extra_check(kind: JsonKind, items: &[&Obj]) -> bool {
     match kind {
         JsonKind::AbnormalHrEvents => any_has(items, "abnormalHrValue"),
-        JsonKind::ActivityVo2Max => any_has(items, "timestampGmt") || any_has(items, "activityId"),
+        JsonKind::ActivityVo2Max => {
+            metrics::TIMESTAMP_KEYS
+                .iter()
+                .any(|key| any_has(items, key))
+                || any_has(items, "activityId")
+        }
         JsonKind::Workout => any_has(items, "workoutName"),
         _ => true,
     }

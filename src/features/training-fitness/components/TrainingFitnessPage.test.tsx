@@ -326,6 +326,38 @@ describe('Gear and Weekly Reports tabs', () => {
     }
   });
 
+  test('filters gear by status and shows distance progress toward the limit', async () => {
+    const shoe: GearRow = {
+      gearKey: 'g1',
+      displayName: 'Trail shoes',
+      makeName: null,
+      modelName: null,
+      gearType: 'Shoes',
+      status: 'active',
+      retired: false,
+      dateBegin: null,
+      dateEnd: null,
+      maxDistanceM: 800_000,
+      reportedDistanceM: 400_000,
+      reportedActivities: 10,
+    };
+    gear = [shoe, { ...shoe, gearKey: 'g2', displayName: 'Old bike', retired: true }];
+    const { container } = await openPage();
+    await click(tab(container, 'Gear'));
+    expect(container.textContent).toContain('Trail shoes');
+    expect(container.textContent).toContain('Old bike');
+    const bar = container.querySelector('[role="progressbar"]');
+    expect(bar?.getAttribute('aria-valuenow')).toBe('50');
+
+    await click(control(container, 'Active'));
+    expect(container.textContent).toContain('Trail shoes');
+    expect(container.textContent).not.toContain('Old bike');
+
+    await click(control(container, 'Retired'));
+    expect(container.textContent).not.toContain('Trail shoes');
+    expect(container.textContent).toContain('Old bike');
+  });
+
   test('lists weekly reports and shows empty states', async () => {
     weeks = [
       {

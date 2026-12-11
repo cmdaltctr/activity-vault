@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { GearRow } from '../../../ipc/bindings/GearRow';
 import { DASH } from '../../../shared/lib/units';
-import { gearRows, weeklyRows } from './library';
+import { filterGear, gearRows, weeklyRows } from './library';
 
 const gear: GearRow = {
   gearKey: 'g1',
@@ -33,6 +33,7 @@ describe('gearRows', () => {
         distance: '412.3 km',
         limit: '800.0 km',
         activities: '61',
+        progress: 412_345 / 800_000,
       },
     ]);
   });
@@ -62,13 +63,31 @@ describe('gearRows', () => {
       distance: DASH,
       limit: DASH,
       activities: DASH,
+      progress: null,
     });
+  });
+
+  it('gives progress only when both distances are known and the limit is above zero', () => {
+    expect(gearRows([{ ...gear, maxDistanceM: 0 }])[0]?.progress).toBeNull();
+    expect(gearRows([{ ...gear, reportedDistanceM: null }])[0]?.progress).toBeNull();
+    expect(gearRows([{ ...gear, reportedDistanceM: 0 }])[0]?.progress).toBe(0);
+    expect(gearRows([{ ...gear, reportedDistanceM: 900_000 }])[0]?.progress).toBe(1.125);
   });
 
   it('names gear with nothing at all as Unnamed gear', () => {
     const [row] = gearRows([{ ...gear, displayName: ' ', makeName: null, modelName: null }]);
     expect(row?.name).toBe('Unnamed gear');
     expect(row?.makeModel).toBe(DASH);
+  });
+});
+
+describe('filterGear', () => {
+  const rows = gearRows([gear, { ...gear, gearKey: 'g2', retired: true }]);
+
+  it('keeps every item for All, and splits active from retired', () => {
+    expect(filterGear(rows, 'all').map((r) => r.id)).toEqual(['g1', 'g2']);
+    expect(filterGear(rows, 'active').map((r) => r.id)).toEqual(['g1']);
+    expect(filterGear(rows, 'retired').map((r) => r.id)).toEqual(['g2']);
   });
 });
 

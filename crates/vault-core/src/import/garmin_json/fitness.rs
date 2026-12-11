@@ -277,33 +277,40 @@ pub(super) fn parse_plans(value: &Value) -> Vec<ImportedPlan> {
         .collect()
 }
 
-/// Weekly report keys stored in their own columns or never kept.
-const REPORT_COLUMNS: [&str; 6] = [
-    "weekStartDate",
-    "weekEndDate",
-    "activityCount",
-    "totalDistance",
-    "totalDuration",
-    "totalCalories",
+/// Weekly report metrics kept in `summary_json`, besides the columns of their own. Only
+/// these names are read, so an unknown account, device or location key never reaches the
+/// database (ADR-017).
+const SUMMARY_KEYS: [&str; 19] = [
+    "totalAscent",
+    "totalDescent",
+    "totalSteps",
+    "totalActiveCalories",
+    "totalTrainingLoad",
+    "trainingLoad",
+    "averageHeartRate",
+    "maxHeartRate",
+    "averageSpeed",
+    "maxSpeed",
+    "averagePace",
+    "averageCadence",
+    "averageStrideLength",
+    "averagePower",
+    "aerobicTrainingEffect",
+    "anaerobicTrainingEffect",
+    "intensityMinutes",
+    "moderateIntensityMinutes",
+    "vigorousIntensityMinutes",
 ];
-
-/// True for keys that may name a person or an account: never kept in `summary_json`.
-fn is_identifier(key: &str) -> bool {
-    let lower = key.to_ascii_lowercase();
-    ["id", "pk", "profile", "user", "owner", "name", "email"]
-        .iter()
-        .any(|word| lower.contains(word))
-}
 
 pub(super) fn parse_weekly_reports(value: &Value) -> Vec<WeeklyReport> {
     records(value, &["weeklyTrainingReportExport"])
         .into_iter()
         .filter_map(|r| {
-            let summary = r
+            let summary = SUMMARY_KEYS
                 .iter()
-                .filter(|(key, _)| !REPORT_COLUMNS.contains(&key.as_str()) && !is_identifier(key))
-                .filter_map(|(key, value)| {
-                    Some((key.clone(), value.as_f64().filter(|v| v.is_finite())?))
+                .filter_map(|key| {
+                    let value = r.get(*key)?.as_f64().filter(|v| v.is_finite())?;
+                    Some(((*key).to_owned(), value))
                 })
                 .collect();
             Some(WeeklyReport {

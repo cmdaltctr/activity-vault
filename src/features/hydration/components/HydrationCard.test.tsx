@@ -1,4 +1,5 @@
 import { mockIPC } from '@tauri-apps/api/mocks';
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import type { HydrationSummary } from '../../../ipc/bindings/HydrationSummary';
@@ -95,6 +96,9 @@ beforeEach(() => {
       observe() {
         // jsdom has no layout, so nothing ever resizes.
       }
+      unobserve() {
+        // Nothing to stop.
+      }
       disconnect() {
         // Nothing to stop.
       }
@@ -128,6 +132,48 @@ describe('HydrationCard (spec "Hydration on Overview")', () => {
   test('asks for the last 4 weeks ending today', async () => {
     await open();
     expect(sent).toEqual([['get_hydration_summary', { range: 'weeks4', endDate: '2026-12-06' }]]);
+  });
+
+  test('switches between 7 Days, 4 Weeks, 1 Year and All, and names the period', async () => {
+    const { container } = await open();
+    const press = async (name: string) => {
+      const item = [...container.querySelectorAll<HTMLElement>('[role="radio"], button')].find(
+        (el) => (el.getAttribute('aria-label') ?? el.textContent.trim()) === name,
+      );
+      if (item === undefined) throw new Error(`no control "${name}"`);
+      act(() => {
+        item.click();
+      });
+      await settle();
+    };
+    await press('1 Year');
+    expect(sent.at(-1)).toEqual([
+      'get_hydration_summary',
+      { range: 'year1', endDate: '2026-12-06' },
+    ]);
+    expect(container.textContent).toContain('Last year');
+    await press('All');
+    expect(sent.at(-1)).toEqual(['get_hydration_summary', { range: 'all', endDate: '2026-12-06' }]);
+    expect(container.textContent).toContain('All time');
+    await press('7 Days');
+    expect(sent.at(-1)).toEqual([
+      'get_hydration_summary',
+      { range: 'days7', endDate: '2026-12-06' },
+    ]);
+    expect(container.textContent).toContain('Last 7 days');
+  });
+
+  test('names the chosen period when it has no entries', async () => {
+    reply = summary({ days: 0, avgIntakeMl: null, avgEstimatedSweatLossMl: null, points: [] });
+    const { container } = await open();
+    const year = [...container.querySelectorAll<HTMLElement>('[role="radio"], button')].find(
+      (el) => el.textContent.trim() === '1 Year',
+    );
+    act(() => {
+      year?.click();
+    });
+    await settle();
+    expect(container.textContent).toContain('No hydration logged in the last year.');
   });
 
   test('renders nothing when the profile has no hydration data', async () => {

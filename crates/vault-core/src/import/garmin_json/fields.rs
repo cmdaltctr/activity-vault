@@ -148,9 +148,9 @@ pub(super) fn parse_utc(text: &str) -> Option<i64> {
     let (clock, offset) = split_offset(rest)?;
     let clock = clock.split('.').next()?;
     let mut parts = clock.split(':');
-    let hours: i64 = parts.next()?.parse().ok()?;
-    let minutes: i64 = parts.next()?.parse().ok()?;
-    let seconds: i64 = parts.next().map_or(Some(0), |s| s.parse().ok())?;
+    let hours = digits(parts.next()?)?;
+    let minutes = digits(parts.next()?)?;
+    let seconds = parts.next().map_or(Some(0), digits)?;
     if parts.next().is_some() || hours > 23 || minutes > 59 || seconds > 60 {
         return None;
     }
@@ -168,9 +168,20 @@ fn split_offset(rest: &str) -> Option<(&str, i64)> {
     let (clock, zone) = rest.split_at(at);
     let sign = if zone.starts_with('-') { -1 } else { 1 };
     let (h, m) = zone.get(1..)?.split_once(':')?;
-    let hours: i64 = h.parse().ok()?;
-    let minutes: i64 = m.parse().ok()?;
+    let hours = digits(h)?;
+    let minutes = digits(m)?;
+    if hours > 23 || minutes > 59 {
+        return None;
+    }
     Some((clock, sign * (hours * 3600 + minutes * 60)))
+}
+
+/// A clock or offset part: one or more ASCII digits, so a sign or a blank part is refused.
+fn digits(part: &str) -> Option<i64> {
+    if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    part.parse().ok()
 }
 
 /// A `YYYY-MM-DD` date: the first ten characters of a date or time text, or the UTC day of

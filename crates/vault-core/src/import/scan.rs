@@ -303,7 +303,7 @@ impl Scanner<'_> {
             match archive.by_index(index) {
                 Ok(mut entry) => self.write_entry(&mut entry, &dest)?,
                 // Encrypted, or a broken local header: listed as damaged, the scan goes on.
-                Err(_) => self.damaged.push(name),
+                Err(_) => self.damaged.push(report_name(&name)),
             }
         }
         Ok(())
@@ -346,7 +346,7 @@ impl Scanner<'_> {
         else {
             drop(out);
             fs::remove_file(dest)?;
-            self.damaged.push(file_name(dest));
+            self.damaged.push(report_name(&file_name(dest)));
             return Ok(());
         };
         self.bytes = self.bytes.saturating_add(written);
@@ -454,6 +454,12 @@ fn candidate_name(path: &Path) -> Option<(String, ArchiveKind)> {
         return None;
     }
     sanitise_json_source_name(&file_name(path)).map(|name| (name, ArchiveKind::Json))
+}
+
+/// The name a damaged entry is reported under. An allowlisted JSON name loses its email
+/// and account number, as a stored file's name does (ADR-017); other names are kept.
+fn report_name(name: &str) -> String {
+    sanitise_json_source_name(name).unwrap_or_else(|| name.to_owned())
 }
 
 fn has_extension(path: &Path, extension: &str) -> bool {

@@ -121,3 +121,30 @@ fn available_years_covers_every_training_table_newest_first() {
     let s = summary(&conn, None, "2024-03-20");
     assert_eq!(s.available_years, [2024, 2021]);
 }
+
+#[test]
+fn a_year_that_starts_midweek_leaves_out_the_december_before() {
+    let (_dir, mut conn) = test_db();
+    let record = |date: &str, load: u32| {
+        json!({ "calendarDate": date, "sport": "RUNNING", "timestamp": format!("{date}T08:00:00.0"),
+            "weeklyTrainingLoadSum": load, "trainingStatus": "PRODUCTIVE" })
+    };
+    let rows = json!([
+        record("2024-12-30", 100),
+        record("2024-12-31", 200),
+        record("2025-01-02", 300)
+    ]);
+    store(&mut conn, &serde_json::to_vec(&rows).unwrap());
+    let s = get_training_fitness_summary(
+        &conn,
+        None,
+        HealthRange::Custom,
+        Some("2025-01-01"),
+        "2025-12-31",
+    )
+    .unwrap();
+    assert_eq!(s.start_date, "2025-01-01");
+    let loads: Vec<_> = s.load_points.iter().map(|p| p.date.as_str()).collect();
+    assert_eq!(loads, ["2025-01-02"]);
+    assert_eq!(s.status_history.len(), 1);
+}

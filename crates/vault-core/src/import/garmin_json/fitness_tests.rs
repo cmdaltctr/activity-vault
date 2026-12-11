@@ -155,6 +155,35 @@ fn weekly_reports_keep_numbers_but_never_identifiers() {
 }
 
 #[test]
+fn weekly_report_summaries_keep_only_known_metrics() {
+    let weeks = parse_weekly_reports(&json!([{
+        "weekStartDate": "2024-03-04",
+        "accountNumber": 987_654,
+        "deviceSerial": 3_912_345_678_u64,
+        "serialNumber": 5,
+        "latitude": 51.5,
+        "longitude": -0.1,
+        "averageStrideLength": 1.15,
+        "maxHeartRate": 181,
+        "totalAscent": 350.0,
+        "averageHeartRate": "142",
+        "trainingLoad": f64::NAN.to_string()
+    }]));
+    assert_eq!(
+        weeks[0]
+            .summary
+            .iter()
+            .map(|(k, v)| (k.as_str(), *v))
+            .collect::<Vec<_>>(),
+        [
+            ("averageStrideLength", 1.15),
+            ("maxHeartRate", 181.0),
+            ("totalAscent", 350.0)
+        ]
+    );
+}
+
+#[test]
 fn account_fields_never_reach_the_fitness_tables() {
     let (_dir, mut conn) = test_db();
     for file in [GEAR, WORKOUT, PLAN, WEEKLY] {

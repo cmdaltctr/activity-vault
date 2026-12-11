@@ -156,36 +156,47 @@ pub(super) fn store_sleep(conn: &Connection, sha: &str, nights: &[SleepNight]) -
     Ok(())
 }
 
-/// Stores each alert. A repeat of the same alert fills a missing threshold or device from
-/// the file with the greater hash first, so the result does not depend on file order.
+/// Stores each alert. A repeat of the same alert keeps the fuller row: one with a threshold,
+/// then one with a device, then the greater file hash. That is a total order, so the result
+/// never depends on which files came first.
 pub(super) fn store_abnormal_hr(
     conn: &Connection,
     sha: &str,
     events: &[AbnormalHrEvent],
 ) -> Result<()> {
+    let mut read = conn.prepare_cached(
+        "SELECT threshold_value IS NOT NULL, device_serial IS NOT NULL, source_sha256 \
+         FROM abnormal_hr_events WHERE event_utc = ?1 AND hr_value = ?2",
+    )?;
     let mut write = conn.prepare_cached(
-        "INSERT INTO abnormal_hr_events (event_utc, hr_value, calendar_date, threshold_value, \
-         device_serial, source_sha256) VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
-         ON CONFLICT (event_utc, hr_value) DO UPDATE SET \
-           calendar_date = CASE WHEN excluded.source_sha256 > source_sha256 \
-             THEN excluded.calendar_date ELSE calendar_date END, \
-           threshold_value = CASE WHEN excluded.source_sha256 > source_sha256 \
-             THEN COALESCE(excluded.threshold_value, threshold_value) \
-             ELSE COALESCE(threshold_value, excluded.threshold_value) END, \
-           device_serial = CASE WHEN excluded.source_sha256 > source_sha256 \
-             THEN COALESCE(excluded.device_serial, device_serial) \
-             ELSE COALESCE(device_serial, excluded.device_serial) END, \
-           source_sha256 = max(source_sha256, excluded.source_sha256)",
+        "INSERT OR REPLACE INTO abnormal_hr_events (event_utc, hr_value, calendar_date, \
+         threshold_value, device_serial, source_sha256) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
     )?;
     for e in events {
-        write.execute(params![
-            e.event_utc,
-            e.hr_value,
-            e.calendar_date,
-            e.threshold,
-            e.device_serial,
-            sha
-        ])?;
+        let stored = read
+            .query_row(params![e.event_utc, e.hr_value], |r| {
+                Ok((
+                    r.get::<_, bool>(0)?,
+                    r.get::<_, bool>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            })
+            .optional()?;
+        let new = (
+            e.threshold.is_some(),
+            e.device_serial.is_some(),
+            sha.to_owned(),
+        );
+        if keeps_new(stored, &new) {
+            write.execute(params![
+                e.event_utc,
+                e.hr_value,
+                e.calendar_date,
+                e.threshold,
+                e.device_serial,
+                sha
+            ])?;
+        }
     }
     Ok(())
 }

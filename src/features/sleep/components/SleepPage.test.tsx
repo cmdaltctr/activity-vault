@@ -158,6 +158,21 @@ describe('SleepPage', () => {
     expect(sent.at(-1)?.endDate).toBe('2024-03-03');
   });
 
+  test('1 Day shows the night confirmation as a badge', async () => {
+    reply = (args) => ({
+      ...withNights(args),
+      night: {
+        sleepStartUtc: null,
+        sleepEndUtc: null,
+        confirmation: 'ENHANCED_CONFIRMED_FINAL',
+        retro: false,
+      },
+    });
+    const page = await open();
+    await press(page, '1 Day');
+    expect(page.textContent).toContain('Enhanced confirmed final');
+  });
+
   test('a range with no nights shows the empty state and no chart', async () => {
     reply = noNights;
     const page = await open();
