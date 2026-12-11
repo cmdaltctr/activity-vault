@@ -1,0 +1,139 @@
+{
+  "workoutList": [
+    {
+      "workoutId": 4000001,
+      "ownerId": 1000001,
+      "author": {
+        "userProfilePk": 1000001,
+        "displayName": "owner"
+      },
+      "workoutName": "5 x 1 km",
+      "description": "Track intervals",
+      "updatedDate": "2024-02-20T10:00:00.0",
+      "sportType": {
+        "sportTypeId": 1,
+        "sportTypeKey": "running"
+      },
+      "estimatedDurationInSecs": 3300,
+      "estimatedDistanceInMeters": 9000.0,
+      "workoutSegments": [
+        {
+          "segmentOrder": 1,
+          "sportType": {
+            "sportTypeId": 1,
+            "sportTypeKey": "running"
+          },
+          "workoutSteps": [
+            {
+              "type": "ExecutableStepDTO",
+              "stepOrder": 1,
+              "stepType": {
+                "stepTypeKey": "warmup"
+              },
+              "endCondition": {
+                "conditionTypeKey": "time"
+              },
+              "endConditionValue": 600.0,
+              "targetType": {
+                "workoutTargetTypeKey": "no.target"
+              },
+              "targetValueOne": null,
+              "targetValueTwo": null
+            },
+            {
+              "type": "RepeatGroupDTO",
+              "stepOrder": 2,
+              "stepType": {
+                "stepTypeKey": "repeat"
+              },
+              "numberOfIterations": 5,
+              "workoutSteps": [
+                {
+                  "type": "ExecutableStepDTO",
+                  "stepOrder": 3,
+                  "stepType": {
+                    "stepTypeKey": "interval"
+                  },
+                  "endCondition": {
+                    "conditionTypeKey": "distance"
+                  },
+                  "endConditionValue": 1000.0,
+                  "targetType": {
+                    "workoutTargetTypeKey": "pace.zone"
+                  },
+                  "targetValueOne": 4.0,
+                  "targetValueTwo": 4.4
+                },
+                {
+                  "type": "ExecutableStepDTO",
+                  "stepOrder": 4,
+                  "stepType": {
+                    "stepTypeKey": "recovery"
+                  },
+                  "endCondition": {
+                    "conditionTypeKey": "time"
+                  },
+                  "endConditionValue": 120.0,
+                  "targetType": {
+                    "workoutTargetTypeKey": "heart.rate.zone"
+                  },
+                  "targetValueOne": 120,
+                  "targetValueTwo": 140
+                }
+              ]
+            },
+            {
+              "type": "ExecutableStepDTO",
+              "stepOrder": 5,
+              "stepType": {
+                "stepTypeKey": "cooldown"
+              },
+              "endCondition": {
+                "conditionTypeKey": "lap.button"
+              },
+              "endConditionValue": null,
+              "targetType": {
+                "workoutTargetTypeKey": "no.target"
+              },
+              "targetValueOne": null,
+              "targetValueTwo": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "workoutId": 4000002,
+      "ownerId": 1000001,
+      "workoutName": "Easy spin",
+      "updatedDate": "2024-01-05T07:00:00.0",
+      "sportType": {
+        "sportTypeId": 2,
+        "sportTypeKey": "cycling"
+      },
+      "workoutSegments": [
+        {
+          "segmentOrder": 1,
+          "workoutSteps": [
+            {
+              "type": "ExecutableStepDTO",
+              "stepOrder": 1,
+              "stepType": {
+                "stepTypeKey": "interval"
+              },
+              "endCondition": {
+                "conditionTypeKey": "time"
+              },
+              "endConditionValue": 2700.0,
+              "targetType": {
+                "workoutTargetTypeKey": "power.zone"
+              },
+              "targetValueOne": 150,
+              "targetValueTwo": 180
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

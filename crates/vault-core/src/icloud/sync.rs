@@ -9,7 +9,7 @@ use ts_rs::TS;
 use uuid::Uuid;
 
 use super::settings::load_icloud_settings;
-use crate::archive::{is_sha256_hex, sha256_hex, write_archive};
+use crate::archive::{archive_path_kind, sha256_hex, split_archive_name, write_archive_kind};
 use crate::domain::AgentAccess;
 use crate::paths::VaultPaths;
 use crate::profiles::{Profile, store};
@@ -221,21 +221,22 @@ fn merge_watches(target: &Profile, other: Option<&Profile>) -> Profile {
     merged
 }
 
+/// Copies every archive file (`.fit` and `.json`, ADR-017) that `dst` lacks, after checking
+/// its SHA-256. Returns how many files it copied.
 fn sync_archive_one_way(src: &Path, dst: &Path) -> Result<usize> {
     if !src.is_dir() {
         return Ok(0);
     }
     let mut copied = 0_usize;
     for file_path in list_archive_files(src)? {
-        let Some(sha) = file_path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .filter(|s| is_sha256_hex(s))
+        let Some((sha, kind)) = file_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(split_archive_name)
         else {
             continue;
         };
-        let target = dst.join(&sha[..2]).join(format!("{sha}.fit"));
-        if target.is_file() {
+        if archive_path_kind(dst, sha, kind)?.is_file() {
             continue;
         }
         let bytes = fs::read(&file_path)?;
@@ -245,7 +246,7 @@ fn sync_archive_one_way(src: &Path, dst: &Path) -> Result<usize> {
             });
         }
         fs::create_dir_all(dst)?;
-        write_archive(dst, sha, &bytes)?;
+        write_archive_kind(dst, sha, kind, &bytes)?;
         copied += 1;
     }
     Ok(copied)
@@ -333,6 +334,8 @@ fn copy_dir_all(src: &Path, dst: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Every `<sha>.fit` and `<sha>.json` file in its own two-hex bucket. Temporary and
+/// unknown files are left out.
 fn list_archive_files(archive_dir: &Path) -> Result<Vec<PathBuf>> {
     let mut out = Vec::new();
     for bucket in child_dirs(archive_dir)? {
@@ -352,8 +355,11 @@ fn list_archive_files(archive_dir: &Path) -> Result<Vec<PathBuf>> {
                 continue;
             }
             let name = entry.file_name();
-            let s = name.to_string_lossy();
-            if !s.starts_with('.') && s.ends_with(".fit") {
+            let in_bucket = name
+                .to_str()
+                .and_then(split_archive_name)
+                .is_some_and(|(sha, _)| sha.starts_with(bname));
+            if in_bucket {
                 out.push(entry.path());
             }
         }
@@ -376,14 +382,7 @@ fn count_remote_items(profiles_root: &Path) -> Result<(usize, usize)> {
         }
         let archive_dir = prof.join("archive");
         if archive_dir.is_dir() {
-            archives += list_archive_files(&archive_dir)?
-                .into_iter()
-                .filter(|p| {
-                    p.file_stem()
-                        .and_then(|s| s.to_str())
-                        .is_some_and(is_sha256_hex)
-                })
-                .count();
+            archives += list_archive_files(&archive_dir)?.len();
         }
         let backups_dir = prof.join("watch-backups");
         if backups_dir.is_dir() {

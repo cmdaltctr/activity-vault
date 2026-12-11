@@ -1,0 +1,22 @@
+[
+  {
+    "userProfilePK": 1000001,
+    "calendarDate": "2024-03-02",
+    "sport": "RUNNING",
+    "subSport": "GENERIC",
+    "vo2MaxValue": 48.0,
+    "maxMet": 13.71,
+    "maxMetCategory": 0,
+    "fitnessAge": 31,
+    "fitnessAgeDescription": "Excellent",
+    "calibratedData": true
+  },
+  {
+    "userProfilePK": 1000001,
+    "calendarDate": "2024-03-10",
+    "sport": "CYCLING",
+    "vo2MaxValue": 51.0,
+    "maxMet": 14.57,
+    "calibratedData": false
+  }
+]

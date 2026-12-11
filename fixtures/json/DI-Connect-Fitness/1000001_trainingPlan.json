@@ -1,0 +1,39 @@
+{
+  "trainingPlanList": [
+    {
+      "trainingPlanId": 5000001,
+      "ownerId": 1000001,
+      "name": "10k build",
+      "trainingPlanCategory": "FBT_ADAPTIVE",
+      "trainingType": {
+        "typeKey": "running"
+      },
+      "startDate": "2024-03-04",
+      "endDate": "2024-04-28",
+      "trainingStatus": {
+        "statusKey": "Scheduled"
+      },
+      "taskList": [
+        {
+          "calendarDate": "2024-03-05",
+          "taskWorkout": {
+            "workoutId": 4000001,
+            "workoutName": "5 x 1 km",
+            "sportType": {
+              "sportTypeKey": "running"
+            }
+          }
+        },
+        {
+          "calendarDate": "2024-03-07",
+          "taskWorkout": {
+            "workoutName": "Easy run",
+            "sportType": {
+              "sportTypeKey": "running"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

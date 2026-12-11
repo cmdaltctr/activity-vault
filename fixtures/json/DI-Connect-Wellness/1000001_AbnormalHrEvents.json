@@ -1,0 +1,16 @@
+[
+  {
+    "userProfilePK": 1000001,
+    "calendarDate": "2024-03-05",
+    "abnormalHrEventGMT": "2024-03-05T14:21:00.0",
+    "abnormalHrValue": 128,
+    "abnormalHrThresholdValue": 120,
+    "deviceId": 3999000001
+  },
+  {
+    "userProfilePK": 1000001,
+    "calendarDate": "2024-03-09",
+    "abnormalHrEventGMT": "2024-03-09T02:05:00.0",
+    "abnormalHrValue": 124
+  }
+]

@@ -4,7 +4,9 @@ use std::time::Duration;
 use tempfile::TempDir;
 
 use super::*;
-use crate::archive::{read_archived, sha256_hex, write_archive};
+use crate::archive::{
+    ArchiveKind, read_archived, read_archived_kind, sha256_hex, write_archive, write_archive_kind,
+};
 use crate::domain::AgentAccess;
 use crate::profiles::{Profile, ProfileStore, Watch};
 use crate::watch::snapshot::{list_snapshots, take_snapshot};
@@ -163,6 +165,116 @@ fn corrupt_remote_archive_is_rejected_without_saving_locally() {
     let err = sync_with_icloud(&paths).unwrap_err();
     assert_eq!(err.kind(), "archive_damaged");
     assert!(!paths.archive_dir(id).join(&good_sha[..2]).exists());
+}
+
+/// A profile in the iCloud Drive `profiles.json` only, so a sync pulls it.
+fn remote_profile(paths: &VaultPaths) -> Uuid {
+    let id = Uuid::new_v4();
+    let profile = Profile {
+        id,
+        name: "Test".into(),
+        colour: "blue".into(),
+        time_zone: "Europe/London".into(),
+        agent_access: AgentAccess::Off,
+        watches: vec![],
+    };
+    store::save(&paths.icloud_vault_dir().join("profiles.json"), &[profile]).unwrap();
+    id
+}
+
+fn remote_archive(paths: &VaultPaths, id: Uuid) -> PathBuf {
+    paths
+        .icloud_vault_dir()
+        .join("profiles")
+        .join(id.hyphenated().to_string())
+        .join("archive")
+}
+
+#[test]
+fn json_archive_files_push_count_and_pull_with_their_extension() {
+    let dir_a = TempDir::new().unwrap();
+    let dir_b = TempDir::new().unwrap();
+    let paths_a = mk_paths(dir_a.path());
+    fs::create_dir_all(paths_a.icloud_drive_dir()).unwrap();
+    let store_a = ProfileStore::with_zone_source(paths_a.clone(), || "Europe/London".into());
+    let prof = store_a.create("Runner A", "blue").unwrap();
+    let json = br#"[{"calendarDate":"2024-03-02","deepSleepSeconds":5400}]"#;
+    let sha_json = sha256_hex(json);
+    let fit = b"fit-bytes-next-to-json";
+    let sha_fit = sha256_hex(fit);
+    let archive_a = paths_a.archive_dir(prof.id);
+    write_archive_kind(&archive_a, &sha_json, ArchiveKind::Json, json).unwrap();
+    write_archive(&archive_a, &sha_fit, fit).unwrap();
+
+    let pushed = sync_with_icloud(&paths_a).unwrap();
+    assert_eq!(pushed.archives_pushed, 2);
+    let remote = remote_archive(&paths_a, prof.id);
+    assert!(
+        remote
+            .join(&sha_json[..2])
+            .join(format!("{sha_json}.json"))
+            .is_file()
+    );
+    assert!(
+        !remote
+            .join(&sha_json[..2])
+            .join(format!("{sha_json}.fit"))
+            .exists()
+    );
+
+    let paths_b = mk_paths(dir_b.path());
+    super::copy_dir_all(&paths_a.icloud_drive_dir(), &paths_b.icloud_drive_dir()).unwrap();
+    assert_eq!(icloud_status(&paths_b).unwrap().remote_archive_files, 2);
+    let pulled = sync_with_icloud(&paths_b).unwrap();
+    assert_eq!(pulled.archives_pulled, 2);
+    assert_eq!(
+        pulled.profiles_needing_rebuild,
+        vec![prof.id.hyphenated().to_string()]
+    );
+    let archive_b = paths_b.archive_dir(prof.id);
+    assert_eq!(
+        read_archived_kind(&archive_b, &sha_json, ArchiveKind::Json).unwrap(),
+        json
+    );
+    assert_eq!(read_archived(&archive_b, &sha_fit).unwrap(), fit);
+
+    // A repeat sync copies nothing in either direction.
+    let repeat = sync_with_icloud(&paths_b).unwrap();
+    assert_eq!((repeat.archives_pushed, repeat.archives_pulled), (0, 0));
+}
+
+#[test]
+fn corrupt_remote_json_archive_is_rejected_without_saving_locally() {
+    let dir = TempDir::new().unwrap();
+    let paths = mk_paths(dir.path());
+    fs::create_dir_all(paths.icloud_drive_dir()).unwrap();
+    let id = remote_profile(&paths);
+    let good_sha = sha256_hex(b"[]");
+    let bucket = remote_archive(&paths, id).join(&good_sha[..2]);
+    fs::create_dir_all(&bucket).unwrap();
+    fs::write(bucket.join(format!("{good_sha}.json")), b"[1]").unwrap();
+
+    let err = sync_with_icloud(&paths).unwrap_err();
+    assert_eq!(err.kind(), "archive_damaged");
+    assert!(!paths.archive_dir(id).join(&good_sha[..2]).exists());
+}
+
+#[test]
+fn unknown_and_temporary_archive_files_are_not_synced() {
+    let dir = TempDir::new().unwrap();
+    let paths = mk_paths(dir.path());
+    fs::create_dir_all(paths.icloud_drive_dir()).unwrap();
+    let id = remote_profile(&paths);
+    let sha = sha256_hex(b"[]");
+    let bucket = remote_archive(&paths, id).join(&sha[..2]);
+    fs::create_dir_all(&bucket).unwrap();
+    fs::write(bucket.join(format!("{sha}.json.tmp")), b"[]").unwrap();
+    fs::write(bucket.join(format!("{sha}.zip")), b"[]").unwrap();
+
+    assert_eq!(icloud_status(&paths).unwrap().remote_archive_files, 0);
+    let outcome = sync_with_icloud(&paths).unwrap();
+    assert_eq!(outcome.archives_pulled, 0);
+    assert!(outcome.profiles_needing_rebuild.is_empty());
 }
 
 #[test]

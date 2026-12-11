@@ -1,0 +1,27 @@
+[
+  {
+    "userProfilePK": 1000001,
+    "activityId": 20000000001,
+    "calendarDate": "2024-03-02",
+    "timestampGmt": "2024-03-02T07:00:00.0",
+    "sport": "RUNNING",
+    "subSport": "GENERIC",
+    "vo2MaxValue": 48.0
+  },
+  {
+    "userProfilePK": 1000001,
+    "activityId": 20000000002,
+    "calendarDate": "2024-03-09",
+    "timestampGmt": "2024-03-09T07:30:00.0",
+    "sport": "RUNNING",
+    "subSport": "TRAIL",
+    "vo2MaxValue": 48.5
+  },
+  {
+    "userProfilePK": 1000001,
+    "calendarDate": "2024-03-10",
+    "timestampGmt": "2024-03-10T09:00:00.0",
+    "sport": "CYCLING",
+    "vo2MaxValue": 51.0
+  }
+]
