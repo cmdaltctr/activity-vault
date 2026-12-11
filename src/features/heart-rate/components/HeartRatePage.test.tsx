@@ -79,6 +79,24 @@ let abnormalEvents: AbnormalHrEventRow[] = [];
 
 const realComputedStyle = window.getComputedStyle.bind(window);
 
+// The start date and bucket size the mock replies with for each preset range.
+const DEFAULT_STARTS: Record<HealthRange, string> = {
+  day1: '2026-12-06',
+  days7: '2026-11-30',
+  weeks4: '2026-11-09',
+  year1: '2025-12-08',
+  all: '2024-01-01',
+  custom: '2025-12-08',
+};
+const GRANULARITY: Record<HealthRange, HeartRateSummary['granularity']> = {
+  day1: 'intraday',
+  days7: 'daily',
+  weeks4: 'daily',
+  year1: 'weekly',
+  all: 'monthly',
+  custom: 'weekly',
+};
+
 function sampleSummary(range: HealthRange, endDate: string, startDate?: string): HeartRateSummary {
   if (range === 'day1') {
     return {
@@ -95,19 +113,10 @@ function sampleSummary(range: HealthRange, endDate: string, startDate?: string):
       ],
     };
   }
-  const resolvedStart =
-    startDate ??
-    (range === 'days7'
-      ? '2026-11-30'
-      : range === 'weeks4'
-        ? '2026-11-09'
-        : range === 'all'
-          ? '2024-01-01'
-          : '2025-12-08');
+  const resolvedStart = startDate ?? DEFAULT_STARTS[range];
   return {
     source: 'monitoring',
-    granularity:
-      range === 'all' ? 'monthly' : range === 'year1' || range === 'custom' ? 'weekly' : 'daily',
+    granularity: GRANULARITY[range],
     startDate: resolvedStart,
     endDate,
     availableYears: [2026, 2025, 2024],

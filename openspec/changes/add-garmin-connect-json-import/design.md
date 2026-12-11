@@ -153,7 +153,7 @@ Follow `AGENTS.md` section 10 strictly (Astryx components and tokens only; uPlot
 - **Heart Rate page (`src/features/heart-rate/`):**
   - Plot subtle abnormal HR event markers on the existing uPlot chart when events fall inside the active range, and render an "Abnormal Heart Rate Events" card below the summary tiles only when events exist for that range.
 - **Training & Fitness page (`src/features/training-fitness/`):**
-  - Tabbed layout (`Overview & Load`, `Gear`, `Weekly Reports`) so the sidebar stays compact.
+  - Tabbed layout (`Overview & Load`, `Gear`, `Weekly Reports`) so the sidebar stays compact. All three tabs are always shown, even with no data, so the page layout does not change between profiles (owner decision, 2026-12-11); an empty tab shows a plain empty state. Tabs use the shared `PillTabs` component.
   - `Overview & Load`: sport selector, range selector, metric tiles (VO2 Max, Fitness Age, Training Status, Weekly Load vs Tunnel), VO2 Max trend uPlot chart, and Weekly Training Load vs Optimal Load Tunnel shaded band uPlot chart plus status history list.
   - `Gear`: active/retired filter, gear cards/table showing name, make/model, type badge, status badge, start/end dates and distance progress toward `max_distance_m` when set.
   - `Weekly Reports`: chronological table of imported weekly training reports (week range, activities, distance, duration, calories).

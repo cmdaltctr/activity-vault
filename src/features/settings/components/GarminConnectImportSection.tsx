@@ -26,53 +26,66 @@ const IMPORTED_JSON_ITEMS: readonly string[] = [
   'DI-Connect-Fitness/: gear, workouts, training plans and weekly reports',
 ];
 
+type RunningPhase = Extract<ImportPhase, { name: 'scanning' | 'importing' }>;
+type FinishedPhase = Extract<ImportPhase, { name: 'finished' }>;
+
+function RunningProgress({ phase }: { phase: RunningPhase }) {
+  const label =
+    phase.name === 'scanning'
+      ? scanText(phase.done, phase.total)
+      : progressText(phase.done, phase.total);
+  return (
+    <ProgressBar
+      label={label}
+      value={phase.done}
+      max={phase.total || 1}
+      isIndeterminate={phase.total === 0}
+      hasValueLabel
+      formatValueLabel={(done, total) => `${String(done)} of ${String(total)} files`}
+    />
+  );
+}
+
+/** The summary line, with the skipped-entries note when there is one. */
+function finishedDescription(counts: FinishedPhase['counts']): string {
+  const skippedNote = skippedEntriesText(counts.skippedEntries);
+  return skippedNote === null ? summaryText(counts) : `${summaryText(counts)}. ${skippedNote}`;
+}
+
+function FinishedBanner({ phase, onDismiss }: { phase: FinishedPhase; onDismiss: () => void }) {
+  return (
+    <Banner
+      status={phase.counts.failed.length > 0 ? 'warning' : 'success'}
+      collapsible={false}
+      isDismissable
+      onDismiss={onDismiss}
+      title={phase.cancelled ? 'Import cancelled' : 'Garmin Connect import complete'}
+      description={finishedDescription(phase.counts)}
+    />
+  );
+}
+
 function ImportProgressBlock({ phase, onDismiss }: { phase: ImportPhase; onDismiss: () => void }) {
-  if (phase.name === 'scanning' || phase.name === 'importing') {
-    const label =
-      phase.name === 'scanning'
-        ? scanText(phase.done, phase.total)
-        : progressText(phase.done, phase.total);
-    return (
-      <ProgressBar
-        label={label}
-        value={phase.done}
-        max={phase.total || 1}
-        isIndeterminate={phase.total === 0}
-        hasValueLabel
-        formatValueLabel={(done, total) => `${String(done)} of ${String(total)} files`}
-      />
-    );
+  switch (phase.name) {
+    case 'scanning':
+    case 'importing':
+      return <RunningProgress phase={phase} />;
+    case 'finished':
+      return <FinishedBanner phase={phase} onDismiss={onDismiss} />;
+    case 'failed':
+      return (
+        <Banner
+          status="error"
+          collapsible={false}
+          isDismissable
+          onDismiss={onDismiss}
+          title="Garmin Connect import failed"
+          description={phase.message}
+        />
+      );
+    default:
+      return null;
   }
-  if (phase.name === 'finished') {
-    const skippedNote = skippedEntriesText(phase.counts.skippedEntries);
-    const description =
-      skippedNote === null
-        ? summaryText(phase.counts)
-        : `${summaryText(phase.counts)}. ${skippedNote}`;
-    return (
-      <Banner
-        status={phase.counts.failed.length > 0 ? 'warning' : 'success'}
-        collapsible={false}
-        isDismissable
-        onDismiss={onDismiss}
-        title={phase.cancelled ? 'Import cancelled' : 'Garmin Connect import complete'}
-        description={description}
-      />
-    );
-  }
-  if (phase.name === 'failed') {
-    return (
-      <Banner
-        status="error"
-        collapsible={false}
-        isDismissable
-        onDismiss={onDismiss}
-        title="Garmin Connect import failed"
-        description={phase.message}
-      />
-    );
-  }
-  return null;
 }
 
 export function GarminConnectImportSection({ runner }: GarminConnectImportSectionProps) {

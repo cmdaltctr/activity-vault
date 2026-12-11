@@ -26,7 +26,7 @@ Result: 10 families, 24 files, about 1,700 records parsed, 0 files damaged. The 
 
 - Keep the parsers unchanged: every family with data parses and every column is filled except REM.
 - A file with an empty list, or the weekly report settings file, is recorded as `not_activity` and not archived. This is the expected result.
-- Keep the weekly report parser for its documented shape, and mark it unverified. The Weekly Reports tab shows a plain empty state when no report figures exist.
+- Keep the weekly report parser for its documented shape, and mark it unverified. The Gear and Weekly Reports tabs are always shown (owner decision); each shows a plain empty state when it has no rows.
 - Pin the AppleDouble skip for JSON with `folder_ignores_apple_double_copies_of_allowlisted_json`.
 
 ## Consequences

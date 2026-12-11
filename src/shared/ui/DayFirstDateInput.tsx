@@ -39,7 +39,14 @@ async function reopenCalendar(input: HTMLInputElement) {
   pressKey(input, 'ArrowDown');
 }
 
+/**
+ * Fits the calendar icon, DD/MM/YYYY and the clear button. The input has a minimum width of
+ * about 180 px, so a narrower slot lets the box spill over the gap to the next field.
+ */
+const DATE_FIELD_WIDTH = 192;
+
 /** A `DD/MM/YY` date field whose open calendar follows a date typed and committed with Enter. */
+
 export function DayFirstDateInput({ label, size, value, min, onChange }: DayFirstDateInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -53,6 +60,7 @@ export function DayFirstDateInput({ label, size, value, min, onChange }: DayFirs
     <DateInput
       ref={inputRef}
       label={label}
+      width={DATE_FIELD_WIDTH}
       size={size}
       placeholder={DATE_HINT}
       format={formatDayMonthYear}

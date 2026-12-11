@@ -39,6 +39,36 @@ interface HeartRatePageProps {
   profileId: string;
 }
 
+/** The abnormal alerts in the summary's window, and their chart x positions. */
+function useAbnormalMarkers(
+  profileId: string,
+  summary: HeartRateSummary | undefined,
+  model: HeartRateChartModel | null,
+) {
+  const abnormal = useAbnormalHr(
+    profileId,
+    summary?.startDate ?? null,
+    summary?.endDate ?? null,
+  ).data;
+  const events = abnormal ?? NO_EVENTS;
+  const markers = useMemo(
+    () => (model === null || events.length === 0 ? NO_MARKERS : abnormalMarkerXs(model, events)),
+    [model, events],
+  );
+  return { events, markers };
+}
+
+/** The range readout: the summary's dates once loaded, else the dates asked for. */
+function rangeLabel(
+  summary: HeartRateSummary | undefined,
+  startDate: string | null,
+  endDate: string,
+  range: HealthRange,
+): string {
+  const start = summary?.startDate ?? startDate ?? expectedStartDate(endDate, range);
+  return formatRangeLabel(start, summary?.endDate ?? endDate, range);
+}
+
 /** The page's data: date state, summary, chart model and abnormal-alert markers. */
 function useHeartRatePage(profileId: string) {
   const today = todayIso();
@@ -50,21 +80,10 @@ function useHeartRatePage(profileId: string) {
     () => (summary === undefined ? null : buildChartModel(summary, range)),
     [summary, range],
   );
-  const abnormal = useAbnormalHr(
-    profileId,
-    summary?.startDate ?? null,
-    summary?.endDate ?? null,
-  ).data;
-  const events = abnormal ?? NO_EVENTS;
-  const markers = useMemo(
-    () => (model === null || events.length === 0 ? NO_MARKERS : abnormalMarkerXs(model, events)),
-    [model, events],
-  );
-  const startForLabel = summary?.startDate ?? startDate ?? expectedStartDate(endDate, range);
-  const dateLabel = formatRangeLabel(startForLabel, summary?.endDate ?? endDate, range);
+  const { events, markers } = useAbnormalMarkers(profileId, summary, model);
   return {
     dateState,
-    dateLabel,
+    dateLabel: rangeLabel(summary, startDate, endDate, range),
     canNext: canStepNext(endDate, today),
     error: query.error,
     summary,

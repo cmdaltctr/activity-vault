@@ -36,27 +36,30 @@ interface Mock {
   onStart?: (progress: { onmessage: (p: ImportProgress) => void }) => void;
 }
 
+type Handler = (args: Record<string, unknown>) => unknown;
+
 function mockImport({ plan = PLAN, startError, files = { 0: WALK, 1: DAMAGED }, onStart }: Mock) {
   const sent: [string, unknown][] = [];
+  const handlers: Record<string, Handler> = {
+    start_import: (args) => {
+      onStart?.((args as { onProgress: { onmessage: (p: ImportProgress) => void } }).onProgress);
+      return startError ? throwValue(startError) : plan;
+    },
+    read_import_file: (args) => {
+      const { index } = args as { index?: number };
+      const bytes = index === undefined ? undefined : files[index];
+      return bytes ?? new Promise(() => undefined);
+    },
+    save_import_file: () => 'imported',
+    skip_import_file: () => null,
+    end_import: () => null,
+  };
   mockIPC((cmd, args) => {
     sent.push([cmd, args]);
-    const { index } = (args ?? {}) as { index?: number };
-    switch (cmd) {
-      case 'start_import':
-        onStart?.((args as { onProgress: { onmessage: (p: ImportProgress) => void } }).onProgress);
-        return startError ? throwValue(startError) : plan;
-      case 'read_import_file': {
-        const bytes = index === undefined ? undefined : files[index];
-        return bytes ?? new Promise(() => undefined);
-      }
-      case 'save_import_file':
-        return 'imported';
-      case 'skip_import_file':
-      case 'end_import':
-        return null;
-      default:
-        return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
-    }
+    const handler = handlers[cmd];
+    if (handler === undefined)
+      return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+    return handler((args ?? {}) as Record<string, unknown>);
   });
   return sent;
 }

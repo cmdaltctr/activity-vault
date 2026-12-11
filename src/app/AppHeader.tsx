@@ -123,16 +123,18 @@ function effectiveViewName(view: View): View['name'] {
   return view.name;
 }
 
+function watchLabel(watch: WatchStatus | null, isEjecting: boolean): string {
+  if (watch === null) return 'No watch connected';
+  return isEjecting ? `Ejecting ${watch.model}...` : `${watch.model} connected. Click to eject.`;
+}
+
+function ejectErrorMessage(error: unknown): string {
+  return error instanceof IpcError ? error.message : 'Could not eject watch.';
+}
+
 function useWatchEject(watch: WatchStatus | null) {
   const [isEjecting, setEjecting] = useState(false);
   const [ejectError, setEjectError] = useState<string | null>(null);
-
-  const label =
-    watch === null
-      ? 'No watch connected'
-      : isEjecting
-        ? `Ejecting ${watch.model}...`
-        : `${watch.model} connected. Click to eject.`;
 
   async function eject() {
     if (watch === null || isEjecting) return;
@@ -141,13 +143,77 @@ function useWatchEject(watch: WatchStatus | null) {
     try {
       await ejectWatch(watch.unitId);
     } catch (error: unknown) {
-      setEjectError(error instanceof IpcError ? error.message : 'Could not eject the watch.');
+      setEjectError(ejectErrorMessage(error));
     } finally {
       setEjecting(false);
     }
   }
 
-  return { isEjecting, ejectError, label, eject };
+  return { isEjecting, ejectError, label: watchLabel(watch, isEjecting), eject };
+}
+
+type IconSize = 'md' | 'sm';
+type WidthProp = { width: '25%' } | Record<string, never>;
+
+function ThemeButton({ iconSize, widthProp }: { iconSize: IconSize; widthProp: WidthProp }) {
+  const isDark = useAppearance() === 'dark';
+  const themeLabel = isDark ? 'Switch to light mode' : 'Switch to dark mode';
+  return (
+    <IconButton
+      label={themeLabel}
+      tooltip={themeLabel}
+      icon={<Icon icon={isDark ? SunIcon : MoonIcon} size={iconSize} />}
+      {...widthProp}
+      onClick={() => {
+        setThemeMode(isDark ? 'light' : 'dark');
+      }}
+    />
+  );
+}
+
+interface EjectButtonProps {
+  watch: WatchStatus | null;
+  watchEject: ReturnType<typeof useWatchEject>;
+  iconSize: IconSize;
+  widthProp: WidthProp;
+}
+
+function EjectButton({ watch, watchEject, iconSize, widthProp }: EjectButtonProps) {
+  return (
+    <IconButton
+      label={watchEject.label}
+      tooltip={watchEject.label}
+      icon={
+        <Icon icon={EjectIcon} size={iconSize} color={watch === null ? 'inherit' : 'success'} />
+      }
+      {...widthProp}
+      isDisabled={watch === null || watchEject.isEjecting}
+      onClick={() => {
+        void watchEject.eject();
+      }}
+    />
+  );
+}
+
+function EjectError({ message }: { message: string | null }) {
+  if (message === null) return null;
+  return (
+    <HStack gap={1} vAlign="center">
+      <Icon icon="error" color="error" size="sm" />
+      <Text type="supporting" size="2xs" role="alert">
+        {message}
+      </Text>
+    </HStack>
+  );
+}
+
+/** Sizes for the footer: a full-width row when the sidebar is open, a column when collapsed. */
+function footerLayout(orientation: 'horizontal' | 'vertical') {
+  const isHorizontal = orientation === 'horizontal';
+  const widthProp: WidthProp = isHorizontal ? { width: '25%' } : {};
+  const iconSize: IconSize = isHorizontal ? 'md' : 'sm';
+  const align = isHorizontal ? ('stretch' as const) : ('center' as const);
+  return { isHorizontal, widthProp, iconSize, align };
 }
 
 function SidebarFooterActions({
@@ -159,22 +225,13 @@ function SidebarFooterActions({
   orientation: 'horizontal' | 'vertical';
   onSwitchProfile: () => void;
 }) {
-  const appearance = useAppearance();
   const watch = mountedWatches[0] ?? null;
   const watchEject = useWatchEject(watch);
-  const isDark = appearance === 'dark';
-  const themeLabel = isDark ? 'Switch to light mode' : 'Switch to dark mode';
-  const isHorizontal = orientation === 'horizontal';
-  const widthProp = isHorizontal ? { width: '25%' as const } : {};
-  const iconSize = isHorizontal ? 'md' : 'sm';
+  const { isHorizontal, widthProp, iconSize, align } = footerLayout(orientation);
 
   return (
-    <VStack gap={1.5} width="100%" hAlign={isHorizontal ? 'stretch' : 'center'}>
-      <ButtonGroup
-        label="Quick actions"
-        orientation={orientation}
-        size={isHorizontal ? 'md' : 'sm'}
-      >
+    <VStack gap={1.5} width="100%" hAlign={align}>
+      <ButtonGroup label="Quick actions" orientation={orientation} size={iconSize}>
         <IconButton
           label="Switch profile"
           tooltip="Switch profile"
@@ -182,26 +239,12 @@ function SidebarFooterActions({
           {...widthProp}
           onClick={onSwitchProfile}
         />
-        <IconButton
-          label={themeLabel}
-          tooltip={themeLabel}
-          icon={<Icon icon={isDark ? SunIcon : MoonIcon} size={iconSize} />}
-          {...widthProp}
-          onClick={() => {
-            setThemeMode(isDark ? 'light' : 'dark');
-          }}
-        />
-        <IconButton
-          label={watchEject.label}
-          tooltip={watchEject.label}
-          icon={
-            <Icon icon={EjectIcon} size={iconSize} color={watch === null ? 'inherit' : 'success'} />
-          }
-          {...widthProp}
-          isDisabled={watch === null || watchEject.isEjecting}
-          onClick={() => {
-            void watchEject.eject();
-          }}
+        <ThemeButton iconSize={iconSize} widthProp={widthProp} />
+        <EjectButton
+          watch={watch}
+          watchEject={watchEject}
+          iconSize={iconSize}
+          widthProp={widthProp}
         />
         <IconButton
           label="Open GitHub repository"
@@ -213,14 +256,7 @@ function SidebarFooterActions({
           }}
         />
       </ButtonGroup>
-      {isHorizontal && watchEject.ejectError !== null && (
-        <HStack gap={1} vAlign="center">
-          <Icon icon="error" color="error" size="sm" />
-          <Text type="supporting" size="2xs" role="alert">
-            {watchEject.ejectError}
-          </Text>
-        </HStack>
-      )}
+      {isHorizontal && <EjectError message={watchEject.ejectError} />}
     </VStack>
   );
 }

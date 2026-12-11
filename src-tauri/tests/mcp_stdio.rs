@@ -162,7 +162,7 @@ mod stdio {
     }
 
     #[test]
-    fn mcp_mode_handshakes_lists_six_tools_and_answers_calls() {
+    fn mcp_mode_handshakes_lists_every_tool_and_answers_calls() {
         let home = TempHome::new();
         let (shared, hidden) = seed(&home);
         let mut server = Server::start(&home);
@@ -183,7 +183,9 @@ mod stdio {
                 "get_activity",
                 "get_activity_series",
                 "get_app_logs",
+                "get_sleep_summary",
                 "get_totals",
+                "get_training_fitness",
                 "list_activities",
                 "list_profiles",
                 "run_sql"

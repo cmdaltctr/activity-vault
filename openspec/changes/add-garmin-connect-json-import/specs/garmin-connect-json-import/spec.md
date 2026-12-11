@@ -122,12 +122,17 @@ The app SHALL parse `HydrationLogFile_*.json` (`calendarDate`, `timestampLocal`,
 
 ### Requirement: Gear and weekly training reports (`DI-Connect-Fitness`)
 
-The app SHALL parse `*_gear.json` and `*_weekly_training_report.json` (`weeklyTrainingReportExport`) into `gear` and `weekly_training_reports`. The **Training & Fitness** page SHALL display Gear (active/retired filter, metadata, dates and distance progress) and Weekly Reports tables using Astryx components and tabular numbers.
+The app SHALL parse `*_gear.json` and `*_weekly_training_report.json` (`weeklyTrainingReportExport`) into `gear` and `weekly_training_reports`. The **Training & Fitness** page SHALL display Gear (active/retired filter, metadata, dates and distance progress) and Weekly Reports tables using Astryx components and tabular numbers. Both tabs SHALL always be shown, even when the profile has no gear or weekly report figures; an empty tab SHALL show a plain empty state.
 
 #### Scenario: Inspect imported gear and weekly training reports
 
 - **WHEN** a profile imports `*_gear.json` and `*_weekly_training_report.json` and opens the Gear and Weekly Reports tabs on **Training & Fitness**
 - **THEN** shoes and bikes show their status, dates and usage distance, and weekly reports show chronological weekly counts, distance, duration and calories
+
+#### Scenario: Gear and Weekly Reports tabs stay visible with no data
+
+- **WHEN** a profile has no gear and no weekly report figures (for example, the export's weekly report file holds only settings)
+- **THEN** the Gear and Weekly Reports tabs are still shown, and each shows a plain empty state
 
 ### Requirement: Imported workouts builder loader and training plan hook (`DI-Connect-Fitness`)
 

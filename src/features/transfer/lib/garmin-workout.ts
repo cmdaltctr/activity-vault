@@ -187,6 +187,34 @@ function fromRepeat(
 
 type Body = Omit<WorkoutFormDraft, 'name' | 'sport'>;
 
+/** Sets the warm-up, unless the builder already has one or a block came first. */
+function addWarmup(body: Body, step: GarminWorkoutStep, where: string, warnings: string[]) {
+  if (body.hasWarmup || body.repeats.length > 0) {
+    warnings.push(
+      `${where} is an extra warm-up; the builder has one warm-up at the start, so it was left out.`,
+    );
+    return;
+  }
+  body.hasWarmup = true;
+  body.warmup = untargeted(step, where, warnings);
+}
+
+/** Sets the cool-down unless there already is one. Returns whether it was set. */
+function addCooldown(
+  body: Body,
+  step: GarminWorkoutStep,
+  where: string,
+  warnings: string[],
+): boolean {
+  if (body.hasCooldown) {
+    warnings.push(`${where} is an extra cool-down, so it was left out.`);
+    return false;
+  }
+  body.hasCooldown = true;
+  body.cooldown = untargeted(step, where, warnings);
+  return true;
+}
+
 /** Walks the top-level steps into warm-up, interval blocks and cool-down. */
 function walk(steps: GarminWorkoutStep[], warnings: string[]): Body {
   const body: Body = {
@@ -217,16 +245,20 @@ function walk(steps: GarminWorkoutStep[], warnings: string[]): Body {
     body.repeats.push(repeat);
   };
 
+  const takeRest = (step: GarminWorkoutStep, where: string) => {
+    if (waiting === null) {
+      warnings.push(`${where} is a rest with no work step before it, so it was left out.`);
+      return;
+    }
+    waiting.repeat.restDuration = untargeted(step, where, warnings);
+    waiting = null;
+  };
+
   steps.forEach((step, index) => {
     const where = `Step ${String(index + 1)}`;
     const kind = step.kind === 'repeat' ? 'repeat' : role(step);
     if (kind === 'rest') {
-      if (waiting === null) {
-        warnings.push(`${where} is a rest with no work step before it, so it was left out.`);
-      } else {
-        waiting.repeat.restDuration = untargeted(step, where, warnings);
-        waiting = null;
-      }
+      takeRest(step, where);
       return;
     }
     closeWaiting();
@@ -238,19 +270,8 @@ function walk(steps: GarminWorkoutStep[], warnings: string[]): Body {
       addBlock(repeat);
       waiting = { repeat, where };
     } else if (kind === 'warmup') {
-      if (body.hasWarmup || body.repeats.length > 0) {
-        warnings.push(
-          `${where} is an extra warm-up; the builder has one warm-up at the start, so it was left out.`,
-        );
-      } else {
-        body.hasWarmup = true;
-        body.warmup = untargeted(step, where, warnings);
-      }
-    } else if (body.hasCooldown) {
-      warnings.push(`${where} is an extra cool-down, so it was left out.`);
-    } else {
-      body.hasCooldown = true;
-      body.cooldown = untargeted(step, where, warnings);
+      addWarmup(body, step, where, warnings);
+    } else if (addCooldown(body, step, where, warnings)) {
       cooldownAt = where;
     }
   });
