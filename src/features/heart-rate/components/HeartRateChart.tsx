@@ -1,86 +1,73 @@
 // Heart Rate chart card with uPlot canvas, Astryx hover readout, and centred dot legend.
-import { Card } from '@astryxdesign/core/Card';
-import { HStack, VStack } from '@astryxdesign/core/Layout';
-import { StatusDot } from '@astryxdesign/core/StatusDot';
-import { Heading, Text } from '@astryxdesign/core/Text';
-import { useState } from 'react';
+import { HStack } from '@astryxdesign/core/Layout';
+import { Text } from '@astryxdesign/core/Text';
 
 import type { HealthRange } from '../../../ipc/bindings/HealthRange';
+import { rangeSubtitle } from '../../../shared/lib/health-range';
+import { useChartHover } from '../../../shared/lib/use-chart-hover';
+import { ChartCard, LegendDot } from '../../../shared/ui/ChartCard';
 import { useHeartRateChart } from '../hooks/use-heart-rate-chart';
 import { type HeartRateChartModel, hoverReadout } from '../lib/chart';
-import { rangeSubtitle } from '../lib/range';
 
 interface HeartRateChartProps {
   model: HeartRateChartModel;
   range: HealthRange;
+  /** X values of abnormal heart-rate alert markers (stable array). */
+  markers: readonly number[];
 }
 
-export function HeartRateChart({ model, range }: HeartRateChartProps) {
-  const [hovered, setHovered] = useState<{ model: HeartRateChartModel; index: number } | null>(
-    null,
-  );
-  const activeIndex = hovered?.model === model ? hovered.index : null;
-  const readout = hoverReadout(model, activeIndex);
-  const mount = useHeartRateChart(model, (index) => {
-    setHovered(index === null ? null : { model, index });
-  });
-
+function Readout({ readout }: { readout: ReturnType<typeof hoverReadout> }) {
+  if (readout === null) return null;
   return (
-    <Card elevation="low" padding={5}>
-      <VStack gap={4}>
-        <HStack hAlign="between" vAlign="center" gap={3} wrap="wrap">
-          <Heading level={2}>
-            {rangeSubtitle(range, model.kind === 'intraday' ? 'intraday' : model.granularity)}
-          </Heading>
-          {readout !== null && (
-            <HStack vAlign="center" gap={4} wrap="wrap">
-              <Text type="supporting" color="secondary" hasTabularNumbers>
-                {readout.period}
-              </Text>
-              {readout.kind === 'intraday' ? (
-                <Text type="label" weight="semibold" hasTabularNumbers>
-                  {readout.value}
-                </Text>
-              ) : (
-                <>
-                  <Text type="supporting" color="secondary" hasTabularNumbers>
-                    {`Resting ${readout.resting}`}
-                  </Text>
-                  <Text type="supporting" color="secondary" hasTabularNumbers>
-                    {`High ${readout.high}`}
-                  </Text>
-                </>
-              )}
-            </HStack>
-          )}
-        </HStack>
-        <VStack ref={mount} width="100%" />
+    <HStack vAlign="center" gap={4} wrap="wrap">
+      <Text type="supporting" color="secondary" hasTabularNumbers>
+        {readout.period}
+      </Text>
+      {readout.kind === 'intraday' ? (
+        <Text type="label" weight="semibold" hasTabularNumbers>
+          {readout.value}
+        </Text>
+      ) : (
+        <>
+          <Text type="supporting" color="secondary" hasTabularNumbers>
+            {`Resting ${readout.resting}`}
+          </Text>
+          <Text type="supporting" color="secondary" hasTabularNumbers>
+            {`High ${readout.high}`}
+          </Text>
+        </>
+      )}
+    </HStack>
+  );
+}
+
+export function HeartRateChart({ model, range, markers }: HeartRateChartProps) {
+  const hover = useChartHover(model);
+  const mount = useHeartRateChart(model, markers, hover.onCursor);
+  return (
+    <ChartCard
+      title={rangeSubtitle(range, model.kind === 'intraday' ? 'intraday' : model.granularity)}
+      readout={<Readout readout={hoverReadout(model, hover.index)} />}
+      mount={mount}
+      legend={
         <HStack hAlign="center" vAlign="center" gap={6}>
           {model.kind === 'range' ? (
             <>
-              <HStack vAlign="center" gap={2}>
-                <StatusDot variant="accent" label="Resting heart rate series" />
-                <Text type="supporting" color="secondary">
-                  Resting
-                </Text>
-              </HStack>
-              <HStack vAlign="center" gap={2}>
-                <StatusDot variant="error" label="High heart rate series" />
-                <Text type="supporting" color="secondary">
-                  High
-                </Text>
-              </HStack>
+              <LegendDot variant="accent" label="Resting" dotLabel="Resting heart rate series" />
+              <LegendDot variant="error" label="High" dotLabel="High heart rate series" />
             </>
           ) : (
-            <HStack vAlign="center" gap={2}>
-              <StatusDot variant="error" label="Heart rate series" />
-              <Text type="supporting" color="secondary">
-                Heart Rate
-              </Text>
-            </HStack>
+            <LegendDot variant="error" label="Heart Rate" dotLabel="Heart rate series" />
+          )}
+          {markers.length > 0 && (
+            <LegendDot
+              variant="warning"
+              label="Abnormal alert"
+              dotLabel="Abnormal heart rate alert markers"
+            />
           )}
         </HStack>
-      </VStack>
-    </Card>
+      }
+    />
   );
 }

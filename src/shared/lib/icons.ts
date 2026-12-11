@@ -74,6 +74,14 @@ export const StepsNavIcon = makeStrokeIcon({
   ],
 });
 
+export const SleepNavIcon = makeStrokeIcon({
+  paths: ['M3 15V6M3 12h14v3M17 12v-1.5A2.5 2.5 0 0 0 14.5 8H9v4M6 10.5a1.5 1.5 0 1 0 0-.01'],
+});
+
+export const TrainingFitnessIcon = makeStrokeIcon({
+  paths: ['M3.5 14a6.5 6.5 0 1 1 13 0M10 14l3-4.5M3.5 17h13'],
+});
+
 export const StepsSportIcon = makeStrokeIcon({
   paths: [
     'M7.2 3.5c-1.4 0-2.2 1.3-2 2.8.2 1.2.7 2.2 1.5 2.5.9.3 1.8-.3 2-1.4.3-1.8-.1-3.9-1.5-3.9Zm-.5 6.8c-.7 0-1.2.6-1.1 1.3.1.8.6 1.4 1.3 1.4s1.1-.6 1-1.4c-.1-.7-.6-1.3-1.2-1.3Zm6.1-2.5c-1.4 0-1.8 2.1-1.5 3.9.2 1.1 1.1 1.7 2 1.4.8-.3 1.3-1.3 1.5-2.5.2-1.5-.6-2.8-2-2.8Zm.5 6.8c-.6 0-1.1.6-1.2 1.3-.1.8.3 1.4 1 1.4s1.2-.6 1.3-1.4c.1-.7-.4-1.3-1.1-1.3Z',

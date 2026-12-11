@@ -187,3 +187,25 @@ fn json_entries_count_towards_the_size_limit() {
     let err = scan_with_limits(&zip_path, &dir.path().join("cache"), small).unwrap_err();
     assert!(err.to_string().contains("4 GB"), "{err}");
 }
+
+#[test]
+fn a_folder_skips_apple_double_copies_of_allowlisted_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let wellness = dir.path().join("export/DI_CONNECT/DI-Connect-Wellness");
+    fs::create_dir_all(&wellness).unwrap();
+    fs::write(
+        wellness.join("2024-03-01_2024-03-31_1000001_sleepData.json"),
+        b"[]",
+    )
+    .unwrap();
+    fs::write(
+        wellness.join("._2024-03-01_2024-03-31_1000001_sleepData.json"),
+        b"\0\x05\x16\x07",
+    )
+    .unwrap();
+    let scan = scan_source(&dir.path().join("export"), &dir.path().join("cache")).unwrap();
+    assert_eq!(
+        sorted_names(&scan),
+        ["2024-03-01_2024-03-31_sleepData.json"]
+    );
+}

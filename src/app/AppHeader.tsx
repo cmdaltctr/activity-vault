@@ -28,9 +28,11 @@ import {
   HeartRateIcon,
   MoonIcon,
   RecordsIcon,
+  SleepNavIcon,
   StepsNavIcon,
   SunIcon,
   TotalsIcon,
+  TrainingFitnessIcon,
   WorkoutsIcon,
 } from '../shared/lib/icons';
 import { setThemeMode, useAppearance } from '../shared/lib/use-appearance';
@@ -89,6 +91,18 @@ const NAV = [
     view: { name: 'steps' } as View,
     selectedFor: ['steps'] as View['name'][],
     icon: StepsNavIcon,
+  },
+  {
+    label: 'Sleep',
+    view: { name: 'sleep' } as View,
+    selectedFor: ['sleep'] as View['name'][],
+    icon: SleepNavIcon,
+  },
+  {
+    label: 'Training & Fitness',
+    view: { name: 'training-fitness' } as View,
+    selectedFor: ['training-fitness'] as View['name'][],
+    icon: TrainingFitnessIcon,
   },
   {
     label: 'Workouts',

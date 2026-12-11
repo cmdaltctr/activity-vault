@@ -2,6 +2,7 @@ import { mockIPC } from '@tauri-apps/api/mocks';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+import type { HydrationSummary } from '../../../ipc/bindings/HydrationSummary';
 import type { SportMonthlyDistance } from '../../../ipc/bindings/SportMonthlyDistance';
 import type { SportTotals } from '../../../ipc/bindings/SportTotals';
 import type { TotalsPeriod } from '../../../ipc/bindings/TotalsPeriod';
@@ -39,11 +40,24 @@ const COLOURS = {
   dark: { '--color-data-categorical-blue': 'rgb(60, 150, 255)' },
 } as Record<'light' | 'dark', Record<string, string>>;
 
+const noHydration: HydrationSummary = {
+  hasData: false,
+  granularity: 'daily',
+  startDate: '2026-11-09',
+  endDate: '2026-12-06',
+  days: 0,
+  avgIntakeMl: null,
+  avgEstimatedSweatLossMl: null,
+  avgMeasuredSweatLossMl: null,
+  points: [],
+};
+
 let dark = false;
 const appearanceListeners = new Set<() => void>();
 let sent: [string, unknown][] = [];
 let totalsReply: (period: TotalsPeriod) => SportTotals[];
 let monthlyReply: SportMonthlyDistance[];
+let hydrationReply: HydrationSummary;
 
 const realComputedStyle = window.getComputedStyle.bind(window);
 
@@ -56,6 +70,7 @@ beforeEach(() => {
   sent = [];
   totalsReply = () => [];
   monthlyReply = [];
+  hydrationReply = noHydration;
   vi.stubGlobal('matchMedia', (query: string) => ({
     media: query,
     get matches() {
@@ -89,6 +104,7 @@ beforeEach(() => {
     sent.push([cmd, args]);
     if (cmd === 'get_totals') return totalsReply((args as { period: TotalsPeriod }).period);
     if (cmd === 'get_monthly_distance') return monthlyReply;
+    if (cmd === 'get_hydration_summary') return hydrationReply;
     throw new Error(`unexpected command ${cmd}`);
   });
 });
@@ -250,5 +266,25 @@ describe('monthly chart (spec "Monthly chart", spec appearance)', () => {
   test('a year without distance draws no chart', async () => {
     await openPage();
     expect(charts.created).toHaveLength(0);
+  });
+});
+
+describe('hydration card (task 4.2)', () => {
+  test('is hidden when the profile has no hydration data', async () => {
+    const { container } = await openPage();
+    expect(sent).toContainEqual([
+      'get_hydration_summary',
+      { range: 'weeks4', endDate: '2026-12-06' },
+    ]);
+    expect(container.textContent).not.toContain('Hydration');
+  });
+
+  test('shows below the totals when the profile has hydration data', async () => {
+    hydrationReply = { ...noHydration, hasData: true, days: 3, avgIntakeMl: 2100 };
+    const { container } = await openPage();
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain('Hydration');
+    });
+    expect(container.textContent).toContain('2,100 ml');
   });
 });

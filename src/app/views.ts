@@ -9,5 +9,7 @@ export type View =
   | { name: 'records' }
   | { name: 'heart-rate' }
   | { name: 'steps' }
+  | { name: 'sleep' }
+  | { name: 'training-fitness' }
   | { name: 'workouts' }
   | { name: 'settings' };

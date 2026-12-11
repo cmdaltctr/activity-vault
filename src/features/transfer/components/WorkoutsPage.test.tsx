@@ -4,6 +4,8 @@ import { act } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import type { CalendarEntry } from '../../../ipc/bindings/CalendarEntry';
+import type { GarminWorkoutStep } from '../../../ipc/bindings/GarminWorkoutStep';
+import type { ImportedWorkoutRow } from '../../../ipc/bindings/ImportedWorkoutRow';
 import type { Profile } from '../../../ipc/bindings/Profile';
 import type { SavedWorkoutTemplate } from '../../../ipc/bindings/SavedWorkoutTemplate';
 import type { SaveWorkoutTemplateInput } from '../../../ipc/bindings/SaveWorkoutTemplateInput';
@@ -224,6 +226,7 @@ test('saves a workout template, schedules it on the chosen date, invalidates cal
 test('saves a workout template without scheduling when Save template is clicked', async () => {
   const calls: string[] = [];
   mockIPC((cmd, args) => {
+    if (cmd === 'list_imported_workouts') return [];
     calls.push(cmd);
     if (cmd === 'save_workout_template') {
       const { input } = args as { input: SaveWorkoutTemplateInput };
@@ -256,6 +259,7 @@ test('saves a workout template without scheduling when Save template is clicked'
 test('disables save and schedule actions cleanly on invalid workout or invalid date without calling IPC', async () => {
   const calls: string[] = [];
   mockIPC((cmd) => {
+    if (cmd === 'list_imported_workouts') return [];
     calls.push(cmd);
     return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
   });
@@ -330,6 +334,7 @@ test('shows an error banner when saving a template or scheduling fails via IPC',
   let failOn: 'save' | 'schedule' = 'save';
   const calls: string[] = [];
   mockIPC((cmd, args) => {
+    if (cmd === 'list_imported_workouts') return [];
     calls.push(cmd);
     if (cmd === 'save_workout_template') {
       if (failOn === 'save') {
@@ -361,4 +366,105 @@ test('shows an error banner when saving a template or scheduling fails via IPC',
   await settle();
   expect(calls).toEqual(['save_workout_template', 'save_workout_template', 'set_calendar_entry']);
   expect(container.textContent).toContain('Disk full while scheduling.');
+});
+
+function garminStep(overrides: Partial<GarminWorkoutStep>): GarminWorkoutStep {
+  return {
+    kind: 'step',
+    stepType: 'interval',
+    endCondition: 'time',
+    endValue: 60,
+    targetType: 'no.target',
+    targetLow: null,
+    targetHigh: null,
+    iterations: null,
+    steps: [],
+    ...overrides,
+  };
+}
+
+const IMPORTED: ImportedWorkoutRow[] = [
+  {
+    workoutKey: 'w-1',
+    name: 'Hill 8x400',
+    sport: 'running',
+    description: null,
+    estimatedDurationS: 2700,
+    estimatedDistanceM: 7200,
+    updatedDate: null,
+    steps: [
+      garminStep({ stepType: 'warmup', endValue: 900 }),
+      garminStep({
+        kind: 'repeat',
+        stepType: 'repeat',
+        iterations: 8,
+        steps: [
+          garminStep({ endCondition: 'distance', endValue: 400 }),
+          garminStep({ stepType: 'recovery', endValue: 90 }),
+        ],
+      }),
+      garminStep({ stepType: 'cooldown', endCondition: 'lap.button', endValue: null }),
+    ],
+  },
+  {
+    workoutKey: 'w-2',
+    name: 'Easy',
+    sport: null,
+    description: null,
+    estimatedDurationS: null,
+    estimatedDistanceM: null,
+    updatedDate: null,
+    steps: [garminStep({ endValue: 1800 }), garminStep({ stepType: 'recovery', endValue: 60 })],
+  },
+];
+
+test('loads an imported Garmin Connect workout into the builder and lists what changed', async () => {
+  mockIPC((cmd) => {
+    if (cmd === 'list_imported_workouts') return IMPORTED;
+    return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+  });
+  const { container } = await render(<WorkoutsPage profile={PROFILE} mountedWatches={[]} />);
+  await settle();
+
+  expect(container.textContent).toContain('Imported from Garmin Connect');
+  expect(container.textContent).toContain('Running · 45:00 · 7.2 km');
+  expect(container.textContent).toContain('– · – · –');
+  const loadButtons = [...container.querySelectorAll('button')].filter(
+    (b) => b.textContent === 'Load into builder',
+  );
+  expect(loadButtons).toHaveLength(2);
+
+  act(() => {
+    loadButtons[0]?.click();
+  });
+  await settle();
+  expect(findInputByLabel(container, 'Workout name').value).toBe('Hill 8x400');
+  expect(findInputByLabel(container, 'Repeats').value).toBe('8');
+  expect(container.textContent).toContain('5 / 20 FIT steps');
+  expect(container.textContent).toContain('Loaded "Hill 8x400" into the builder with changes');
+  expect(container.textContent).toContain('Step 3 ends when you press Lap');
+
+  act(() => {
+    findButton(container, 'Add interval block')?.click();
+  });
+  await settle();
+  expect(container.textContent).toContain('8 / 20 FIT steps');
+
+  act(() => {
+    loadButtons[1]?.click();
+  });
+  await settle();
+  expect(findInputByLabel(container, 'Workout name').value).toBe('Easy');
+  expect(container.textContent).toContain('Loaded "Easy" into the builder');
+  expect(container.textContent).toContain('Check the steps below');
+});
+
+test('hides the imported section when there are no Garmin Connect workouts', async () => {
+  mockIPC((cmd) => {
+    if (cmd === 'list_imported_workouts') return [];
+    return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+  });
+  const { container } = await render(<WorkoutsPage profile={PROFILE} mountedWatches={[]} />);
+  await settle();
+  expect(container.textContent).not.toContain('Imported from Garmin Connect');
 });

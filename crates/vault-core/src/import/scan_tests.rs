@@ -138,23 +138,6 @@ fn folder_ignores_apple_double_files() {
 }
 
 #[test]
-fn folder_ignores_apple_double_copies_of_allowlisted_json() {
-    let sandbox = Sandbox::new();
-    let folder = sandbox.folder("chosen");
-    let wellness = folder.join("DI_CONNECT/DI-Connect-Wellness");
-    write(
-        &wellness.join("2024-03-01_2024-03-31_1000001_sleepData.json"),
-        b"[]",
-    );
-    write(
-        &wellness.join("._2024-03-01_2024-03-31_1000001_sleepData.json"),
-        b"\0\x05\x16\x07",
-    );
-    let scan = scan_source(&folder, &sandbox.cache()).unwrap();
-    assert_eq!(names(&scan), ["2024-03-01_2024-03-31_sleepData.json"]);
-}
-
-#[test]
 fn zip_ignores_apple_double_entries_without_counting_them() {
     let sandbox = Sandbox::new();
     let source = sandbox.root().join("finder.zip");

@@ -1,9 +1,10 @@
-// Pure UTC-calendar date stepping and formatting for the Heart Rate page. All
+// Pure UTC-calendar date stepping and formatting for the health pages (Heart Rate, Sleep,
+// Training & Fitness). All
 // arithmetic runs on `YYYY-MM-DD` strings via `Date.UTC` so DST changes and the
 // host time zone never shift a date by a day.
-import type { HealthGranularity } from '../../../ipc/bindings/HealthGranularity';
-import type { HealthRange } from '../../../ipc/bindings/HealthRange';
-import { monthShort } from '../../../shared/lib/dates';
+import type { HealthGranularity } from '../../ipc/bindings/HealthGranularity';
+import type { HealthRange } from '../../ipc/bindings/HealthRange';
+import { monthShort } from './dates';
 
 const pad2 = (value: number): string => String(value).padStart(2, '0');
 
