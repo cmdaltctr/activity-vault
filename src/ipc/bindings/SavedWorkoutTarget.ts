@@ -3,15 +3,7 @@
 /**
  * Intensity target of a workout step (matches `WorkoutTarget` in `workout.ts`).
  */
-export type SavedWorkoutTarget = { "kind": "open" } | { "kind": "heart_rate", 
-/**
- * Lower heart-rate bound in beats per minute.
- */
-lowBpm: number, 
-/**
- * Upper heart-rate bound in beats per minute.
- */
-highBpm: number, } | { "kind": "pace", 
+export type SavedWorkoutTarget = { "kind": "open" } | { "kind": "pace", 
 /**
  * Faster pace bound in seconds per kilometre.
  */
@@ -19,4 +11,24 @@ fastSecondsPerKm: number,
 /**
  * Slower pace bound in seconds per kilometre.
  */
-slowSecondsPerKm: number, };
+slowSecondsPerKm: number, } | { "kind": "cadence", 
+/**
+ * Lower cadence bound.
+ */
+low: number, 
+/**
+ * Upper cadence bound.
+ */
+high: number, } | { "kind": "heart_rate_zone", 
+/**
+ * Zone number.
+ */
+zone: number, } | { "kind": "heart_rate", 
+/**
+ * Lower heart-rate bound in beats per minute.
+ */
+lowBpm: number, 
+/**
+ * Upper heart-rate bound in beats per minute.
+ */
+highBpm: number, };

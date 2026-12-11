@@ -24,13 +24,32 @@ const UNIT = 3_900_000_001;
 const TEMPLATE_INPUT: SaveWorkoutTemplateInput = {
   name: '4x400',
   sport: 'running',
+  notes: 'Track session',
   blocks: [
     {
       kind: 'step',
-      label: 'Warm up',
-      intensity: 'warmup',
+      stepType: 'warmup',
+      notes: '',
       duration: { kind: 'time', seconds: 600 },
       target: { kind: 'open' },
+    },
+    {
+      kind: 'repeat',
+      repeatCount: 4,
+      steps: [
+        {
+          stepType: 'active',
+          notes: 'Strong',
+          duration: { kind: 'distance', metres: 400 },
+          target: { kind: 'pace', fastSecondsPerKm: 240, slowSecondsPerKm: 255 },
+        },
+        {
+          stepType: 'recovery',
+          notes: '',
+          duration: { kind: 'time', seconds: 90 },
+          target: { kind: 'heart_rate_zone', zone: 1 },
+        },
+      ],
     },
   ],
 };

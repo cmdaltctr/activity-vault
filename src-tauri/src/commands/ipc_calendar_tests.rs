@@ -42,25 +42,39 @@ fn sample_template_input(name: &str) -> Value {
     json!({
         "name": name,
         "sport": "running",
+        "notes": "Track session",
         "blocks": [
             {
                 "kind": "step",
-                "label": "Warm up",
-                "intensity": "warmup",
+                "stepType": "warmup",
+                "notes": "",
                 "duration": { "kind": "time", "seconds": 600 },
                 "target": { "kind": "open" }
             },
             {
                 "kind": "repeat",
                 "repeatCount": 4,
-                "work": {
-                    "duration": { "kind": "distance", "metres": 400 },
-                    "target": { "kind": "pace", "fastSecondsPerKm": 240, "slowSecondsPerKm": 255 }
-                },
-                "rest": {
-                    "duration": { "kind": "time", "seconds": 90 },
-                    "target": { "kind": "open" }
-                }
+                "steps": [
+                    {
+                        "stepType": "active",
+                        "notes": "Strong",
+                        "duration": { "kind": "distance", "metres": 400 },
+                        "target": { "kind": "pace", "fastSecondsPerKm": 240, "slowSecondsPerKm": 255 }
+                    },
+                    {
+                        "stepType": "recovery",
+                        "notes": "",
+                        "duration": { "kind": "time", "seconds": 90 },
+                        "target": { "kind": "heart_rate_zone", "zone": 1 }
+                    }
+                ]
+            },
+            {
+                "kind": "step",
+                "stepType": "cooldown",
+                "notes": "",
+                "duration": { "kind": "open" },
+                "target": { "kind": "cadence", "low": 160, "high": 175 }
             }
         ]
     })
@@ -135,7 +149,7 @@ fn training_calendar_crud_works_and_isolates_profiles() {
     let empty = h.ok("get_training_calendar", json!({}));
     assert_eq!(
         empty,
-        json!({ "version": 1, "templates": [], "entries": [] })
+        json!({ "version": 2, "templates": [], "entries": [] })
     );
 
     // Save new workout template.
@@ -144,6 +158,10 @@ fn training_calendar_crud_works_and_isolates_profiles() {
         json!({ "input": sample_template_input("4x400 Intervals") }),
     );
     let template_id = created["id"].as_str().unwrap().to_owned();
+    // The saved template echoes the input shape, so it passes straight into `encodeWorkout`.
+    let input = sample_template_input("4x400 Intervals");
+    assert_eq!(created["notes"], input["notes"]);
+    assert_eq!(created["blocks"], input["blocks"]);
     let serial = created["serialNumber"].as_u64().unwrap();
     let initial_time = created["timeCreated"].as_u64().unwrap();
     assert!(serial >= 1);
@@ -153,6 +171,16 @@ fn training_calendar_crud_works_and_isolates_profiles() {
     let mut update_input = sample_template_input("4x400 Fast");
     update_input["id"] = json!(template_id);
     let updated = h.ok("save_workout_template", json!({ "input": update_input }));
+
+    // Out-of-range values are refused with a plain message.
+    let mut bad_input = sample_template_input("Bad");
+    bad_input["blocks"][1]["steps"][1]["target"]["zone"] = json!(6);
+    let refused = h.err("save_workout_template", json!({ "input": bad_input }));
+    assert_eq!(refused["kind"], "invalid_input");
+    assert_eq!(
+        refused["message"],
+        "Heart rate zone must be between 1 and 5."
+    );
     assert_eq!(updated["id"], template_id);
     assert_eq!(updated["serialNumber"], serial);
     assert!(updated["timeCreated"].as_u64().unwrap() > initial_time);

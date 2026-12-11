@@ -5,21 +5,25 @@
 
 mod model;
 mod store;
+mod v1;
 
 use uuid::Uuid;
 
 pub use model::{
-    CalendarEntry, FIT_EPOCH_UNIX_S, FORMAT_VERSION, MAX_WORKOUT_NAME_CHARS, MAX_WORKOUT_STEPS,
-    SaveWorkoutTemplateInput, SavedWorkoutBlock, SavedWorkoutDuration, SavedWorkoutIntensity,
-    SavedWorkoutInterval, SavedWorkoutTarget, SavedWorkoutTemplate, SetCalendarEntryInput,
-    TrainingCalendar, VALID_WORKOUT_SPORTS, count_workout_steps,
+    CalendarEntry, FIT_EPOCH_UNIX_S, FORMAT_VERSION, MAX_REPEAT_COUNT, MAX_STEP_NOTES_CHARS,
+    MAX_WORKOUT_NAME_CHARS, MAX_WORKOUT_NOTES_CHARS, MAX_WORKOUT_STEPS, SaveWorkoutTemplateInput,
+    SavedWorkoutBlock, SavedWorkoutDuration, SavedWorkoutStep, SavedWorkoutStepType,
+    SavedWorkoutTarget, SavedWorkoutTemplate, SetCalendarEntryInput, TrainingCalendar,
+    VALID_WORKOUT_SPORTS, count_workout_steps,
 };
 
 use crate::paths::VaultPaths;
 use crate::queries::period::parse_local_date;
 use crate::{Error, Result};
 
-/// Loads the profile's training calendar. Returns an empty v1 calendar if none exists yet.
+/// Loads the profile's training calendar. Returns an empty calendar if none exists yet.
+/// A format version 1 file is converted in memory and stays version 1 on disk until the
+/// next save (design D3).
 ///
 /// # Errors
 /// [`Error::Json`] when the file is corrupt; [`Error::InvalidInput`] for an unsupported
@@ -31,12 +35,12 @@ pub fn load_calendar(paths: &VaultPaths, profile_id: Uuid) -> Result<TrainingCal
 /// Creates or updates a saved workout template in the profile's training calendar.
 ///
 /// New templates receive a unique UUID and a FIT `serial_number >= 1`. Updating an
-/// existing template whose `name`, `sport` or `blocks` changed bumps `time_created` to
+/// existing template whose `name`, `sport`, `notes` or `blocks` changed bumps `time_created` to
 /// `max(fit_now, prev_time_created.saturating_add(1))` so Garmin watch firmware ingests
 /// the revised steps.
 ///
 /// # Errors
-/// [`Error::InvalidInput`] when the name, sport or blocks fail validation;
+/// [`Error::InvalidInput`] when the name, sport, notes or blocks fail validation;
 /// [`Error::NotFound`] when `input.id` does not match an existing template;
 /// [`Error::Json`] or [`Error::Io`] when reading or saving fails.
 pub fn save_workout_template(
@@ -47,6 +51,7 @@ pub fn save_workout_template(
 ) -> Result<SavedWorkoutTemplate> {
     let name = model::clean_workout_name(&input.name)?;
     model::validate_sport(&input.sport)?;
+    model::validate_workout_notes(&input.notes)?;
     model::validate_blocks(&input.blocks)?;
 
     let path = paths.training_calendar_file(profile_id);
@@ -62,10 +67,12 @@ pub fn save_workout_template(
                 .ok_or_else(template_not_found)?;
             let changed = existing.name != name
                 || existing.sport != input.sport
+                || existing.notes != input.notes
                 || existing.blocks != input.blocks;
             if changed {
                 existing.name = name;
                 existing.sport = input.sport;
+                existing.notes = input.notes;
                 existing.blocks = input.blocks;
                 existing.time_created = fit_now.max(existing.time_created.saturating_add(1));
                 existing.updated_at = now_unix_s;
@@ -79,6 +86,7 @@ pub fn save_workout_template(
                 id: id.hyphenated().to_string(),
                 name,
                 sport: input.sport,
+                notes: input.notes,
                 blocks: input.blocks,
                 serial_number,
                 time_created: fit_now,

@@ -18,6 +18,10 @@ name: string,
  */
 sport: string, 
 /**
- * Ordered workout blocks (1 to 20 expanded FIT steps).
+ * Workout notes, up to 512 characters.
+ */
+notes: string, 
+/**
+ * Ordered workout blocks (1 to 20 FIT steps).
  */
 blocks: Array<SavedWorkoutBlock>, };
