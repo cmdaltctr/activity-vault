@@ -38,33 +38,33 @@ export function WorkoutStepCard({
   animatedLayout,
 }: WorkoutStepCardProps) {
   const hasProblem = hasStepProblem(step);
-  // The summary sits under the title when closed and at the top of the opened part when open,
-  // so it stays in place while only the title row is the Collapsible trigger. That keeps the
-  // chevron on the title line, level with the menu.
   const summary = (
-    <VStack gap={2}>
-      <SummaryRow items={stepSummary(step, sport)} />
-      {!isEditing && step.notes !== '' && (
-        <Text type="supporting" color="secondary" maxLines={2}>
-          {step.notes}
-        </Text>
-      )}
-      {!isEditing && hasProblem && (
-        <Banner
-          status="error"
-          collapsible={false}
-          title="Some values are out of range. Open this step to fix them."
-        />
-      )}
-    </VStack>
+    <HStack gap={3}>
+      <StepAccent colour={stepColour(step.stepType)} />
+      <VStack gap={2} width="100%">
+        <Text weight="semibold">{stepTypeLabel(step.stepType, sport)}</Text>
+        <SummaryRow items={stepSummary(step, sport)} />
+        {!isEditing && step.notes !== '' && (
+          <Text type="supporting" color="secondary" maxLines={2}>
+            {step.notes}
+          </Text>
+        )}
+        {!isEditing && hasProblem && (
+          <Banner
+            status="error"
+            collapsible={false}
+            title="Some values are out of range. Open this step to fix them."
+          />
+        )}
+      </VStack>
+    </HStack>
   );
   return (
     <Card elevation="low" padding={3}>
-      <HStack gap={3}>
-        <StepAccent colour={stepColour(step.stepType)} />
-        <VStack gap={2} width="100%">
+      <HStack gap={2}>
+        <VStack width="100%">
           <Collapsible
-            trigger={<Text weight="semibold">{stepTypeLabel(step.stepType, sport)}</Text>}
+            trigger={summary}
             isOpen={isEditing}
             animatedLayout={animatedLayout}
             data-testid={`step-${place.position}`}
@@ -77,7 +77,6 @@ export function WorkoutStepCard({
             {/* Rendered only while open, so Reset snapshots the step as it was when opened. */}
             {isEditing && (
               <VStack gap={3}>
-                {summary}
                 <Divider />
                 <WorkoutStepEditor
                   step={step}
@@ -92,7 +91,6 @@ export function WorkoutStepCard({
               </VStack>
             )}
           </Collapsible>
-          {!isEditing && summary}
         </VStack>
         <MoreMenu
           label={`Step ${place.position} options`}
