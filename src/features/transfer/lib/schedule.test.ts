@@ -20,8 +20,8 @@ const FIT_EPOCH_UNIX_S = Utils.FIT_EPOCH_MS / 1000;
 const SAMPLE_BLOCKS: WorkoutBlock[] = [
   {
     kind: 'step',
-    label: 'Run',
-    intensity: 'active',
+    stepType: 'active',
+    notes: '',
     duration: { kind: 'time', seconds: 1800 },
     target: { kind: 'open' },
   },
@@ -125,7 +125,7 @@ describe('encodeSchedule and decodeSchedule (D2, D4)', () => {
   test('round-trips schedule entries paired with an encoded workout FIT identity', () => {
     const workoutId = { serialNumber: 55_123_456, timeCreated: 1_165_500_000 };
     const workoutBytes = encodeWorkout(
-      { name: 'Threshold', sport: 'running', blocks: SAMPLE_BLOCKS },
+      { name: 'Threshold', sport: 'running', notes: '', blocks: SAMPLE_BLOCKS },
       workoutId,
     );
 
@@ -294,6 +294,7 @@ describe('encodeSchedule and decodeSchedule (D2, D4)', () => {
     const workoutBytes = encodeWorkout({
       name: 'Not Schedule',
       sport: 'running',
+      notes: '',
       blocks: SAMPLE_BLOCKS,
     });
     const wrongType = decodeSchedule(workoutBytes);
@@ -456,6 +457,7 @@ describe('planScheduleSync (D2, D5, D7)', () => {
         id: 'w1',
         name: 'Easy Run',
         sport: 'running',
+        notes: '',
         blocks: SAMPLE_BLOCKS,
         serialNumber: 1001,
         timeCreated: 1_165_500_000,
@@ -464,6 +466,7 @@ describe('planScheduleSync (D2, D5, D7)', () => {
         id: 'w2',
         name: 'Deleted Later',
         sport: 'running',
+        notes: '',
         blocks: SAMPLE_BLOCKS,
         serialNumber: 1002,
         timeCreated: 1_165_500_100,
@@ -522,6 +525,7 @@ describe('planScheduleSync (D2, D5, D7)', () => {
         id: `w-${String(i + 1)}`,
         name: `Workout ${String(i + 1)}`,
         sport: 'running' as const,
+        notes: '',
         blocks: SAMPLE_BLOCKS,
         serialNumber: 2000 + i,
         timeCreated: 1_165_500_000 + i,

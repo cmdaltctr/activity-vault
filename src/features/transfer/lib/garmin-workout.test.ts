@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { GarminWorkoutStep } from '../../../ipc/bindings/GarminWorkoutStep';
 import type { ImportedWorkoutRow } from '../../../ipc/bindings/ImportedWorkoutRow';
 import { convertGarminWorkout } from './garmin-workout';
-import { encodeWorkout } from './workout';
+import { encodeWorkout, type WorkoutStep } from './workout';
 
 function step(overrides: Partial<GarminWorkoutStep> = {}): GarminWorkoutStep {
   return {
@@ -46,12 +46,28 @@ function row(steps: GarminWorkoutStep[], overrides: Partial<ImportedWorkoutRow> 
   return value;
 }
 
-const WARMUP = step({ stepType: 'warmup', endValue: 600 });
-const COOLDOWN = step({ stepType: 'cooldown', endCondition: 'distance', endValue: 1000 });
-const RECOVERY = step({ stepType: 'recovery', endValue: 120 });
+/** The one plain step a single-step workout converts to. */
+function only(garmin: GarminWorkoutStep) {
+  const { input, warnings } = convertGarminWorkout(row([garmin]));
+  const first = input.blocks[0];
+  if (first?.kind !== 'step') throw new Error('expected a plain step');
+  const converted: WorkoutStep = {
+    stepType: first.stepType,
+    notes: first.notes,
+    duration: first.duration,
+    target: first.target,
+  };
+  return { step: converted, warnings };
+}
 
-describe('convertGarminWorkout', () => {
-  it('maps warm-up, a heart-rate repeat and cool-down into the builder form', () => {
+const WARMUP = step({ stepType: 'warmup', endCondition: 'lap.button', endValue: null });
+const RECOVERY = step({ stepType: 'recovery', endValue: 120 });
+const COOLDOWN = step({ stepType: 'cooldown', endCondition: 'distance', endValue: 1000 });
+
+const OPEN = { kind: 'open' } as const;
+
+describe('convertGarminWorkout (design D6)', () => {
+  it('spec "Repeat of three steps": keeps every child of a repeat and warns about nothing', () => {
     const work = step({
       endCondition: 'distance',
       endValue: 800,
@@ -59,248 +75,307 @@ describe('convertGarminWorkout', () => {
       targetLow: 168.4,
       targetHigh: 150,
     });
-    const result = convertGarminWorkout(row([WARMUP, repeat(6, [work, RECOVERY]), COOLDOWN]));
+    const rest = step({ stepType: 'rest', endValue: 30 });
+    const result = convertGarminWorkout(
+      row([WARMUP, repeat(6, [work, RECOVERY, rest]), COOLDOWN], { description: 'Track day' }),
+    );
 
     expect(result.warnings).toEqual([]);
-    expect(result.draft).toEqual({
-      name: 'Track 6x800',
-      sport: 'running',
-      hasWarmup: true,
-      warmup: { mode: 'time', minutes: 10, metres: 1000 },
-      repeats: [
-        {
-          id: 1,
-          repeats: 6,
-          workDuration: { mode: 'distance', minutes: 5, metres: 800 },
-          restDuration: { mode: 'time', minutes: 2, metres: 1000 },
-          targetMode: 'heart_rate',
-          hrLow: 150,
-          hrHigh: 168,
-          paceFastSecPerKm: 255,
-          paceSlowSecPerKm: 280,
-        },
-      ],
-      hasCooldown: true,
-      cooldown: { mode: 'distance', minutes: 5, metres: 1000 },
-    });
     expect(result.input).toEqual({
       name: 'Track 6x800',
       sport: 'running',
+      notes: 'Track day',
       blocks: [
-        {
-          kind: 'step',
-          label: 'Warm up',
-          intensity: 'warmup',
-          duration: { kind: 'time', seconds: 600 },
-          target: { kind: 'open' },
-        },
+        { kind: 'step', stepType: 'warmup', notes: '', duration: OPEN, target: OPEN },
         {
           kind: 'repeat',
           repeatCount: 6,
-          work: {
-            duration: { kind: 'distance', metres: 800 },
-            target: { kind: 'heart_rate', lowBpm: 150, highBpm: 168 },
-          },
-          rest: { duration: { kind: 'time', seconds: 120 }, target: { kind: 'open' } },
+          steps: [
+            {
+              stepType: 'active',
+              notes: '',
+              duration: { kind: 'distance', metres: 800 },
+              target: { kind: 'heart_rate', lowBpm: 150, highBpm: 168 },
+            },
+            {
+              stepType: 'recovery',
+              notes: '',
+              duration: { kind: 'time', seconds: 120 },
+              target: OPEN,
+            },
+            { stepType: 'rest', notes: '', duration: { kind: 'time', seconds: 30 }, target: OPEN },
+          ],
         },
         {
           kind: 'step',
-          label: 'Cool down',
-          intensity: 'cooldown',
+          stepType: 'cooldown',
+          notes: '',
           duration: { kind: 'distance', metres: 1000 },
-          target: { kind: 'open' },
+          target: OPEN,
         },
       ],
     });
     expect(() => encodeWorkout(result.input)).not.toThrow();
   });
 
-  it('turns a pace range in metres per second into seconds per km', () => {
-    const work = step({ targetType: 'pace.zone', targetLow: 4, targetHigh: 3.2 });
-    const { draft, warnings } = convertGarminWorkout(row([repeat(3, [work, RECOVERY])]));
-    expect(warnings).toEqual([]);
-    expect(draft.repeats[0]).toMatchObject({
-      targetMode: 'pace',
-      paceFastSecPerKm: 250,
-      paceSlowSecPerKm: 313,
+  it('maps Garmin step types, treating interval and unknown keys as active', () => {
+    const types: Array<[string | null, WorkoutStep['stepType']]> = [
+      ['warmup', 'warmup'],
+      ['interval', 'active'],
+      ['active', 'active'],
+      ['recovery', 'recovery'],
+      ['rest', 'rest'],
+      ['cooldown', 'cooldown'],
+      ['other', 'other'],
+      ['main', 'active'],
+      [null, 'active'],
+    ];
+    for (const [stepType, expected] of types) {
+      const result = only(step({ stepType }));
+      expect(result.step.stepType, String(stepType)).toBe(expected);
+      expect(result.warnings).toEqual([]);
+    }
+  });
+
+  it('keeps time, distance, lap button and calories end conditions', () => {
+    expect(only(step({ endCondition: 'time', endValue: 89.6 }))).toEqual({
+      step: expect.objectContaining({ duration: { kind: 'time', seconds: 90 } }) as unknown,
+      warnings: [],
+    });
+    expect(only(step({ endCondition: 'distance', endValue: 1609.3 })).step.duration).toEqual({
+      kind: 'distance',
+      metres: 1609,
+    });
+    expect(only(step({ endCondition: 'lap.button', endValue: null })).step.duration).toEqual(OPEN);
+    const calories = only(step({ endCondition: 'calories', endValue: 300 }));
+    expect(calories.step.duration).toEqual({ kind: 'calories', kcal: 300 });
+    expect(calories.warnings).toEqual([]);
+    expect(only(step({ endCondition: null, endValue: null }))).toEqual({
+      step: expect.objectContaining({ duration: OPEN }) as unknown,
+      warnings: [],
     });
   });
 
-  it('pairs a plain work step with the recovery after it, and adds a rest when none follows', () => {
-    const lone = step({ endValue: 60 });
-    const { draft, warnings } = convertGarminWorkout(
-      row([step({ endValue: 240 }), RECOVERY, lone, COOLDOWN]),
-    );
-    expect(draft.repeats.map((r) => [r.id, r.repeats, r.workDuration.minutes])).toEqual([
-      [1, 1, 4],
-      [2, 1, 1],
-    ]);
-    expect(draft.repeats[0]?.restDuration).toEqual({ mode: 'time', minutes: 2, metres: 1000 });
-    expect(draft.repeats[1]?.restDuration).toEqual({ mode: 'time', minutes: 1, metres: 200 });
-    expect(warnings).toEqual(['Step 3 has no recovery after it, so a 1-minute rest was added.']);
-  });
-
-  it('adds a rest at the very end when the last step is work', () => {
-    const { draft, warnings } = convertGarminWorkout(row([step()]));
-    expect(draft.repeats).toHaveLength(1);
-    expect(warnings).toEqual(['Step 1 has no recovery after it, so a 1-minute rest was added.']);
-  });
-
-  it('reads the repeat count from the end value and defaults a missing count to one', () => {
-    const byValue = step({ ...repeat(null, [step(), RECOVERY]), endValue: 4 });
-    expect(convertGarminWorkout(row([byValue])).draft.repeats[0]?.repeats).toBe(4);
-    const byOther = step({
-      ...repeat(null, [step(), RECOVERY]),
-      endCondition: 'time',
-      endValue: 4,
+  it('falls back to the lap button for end conditions it cannot keep, and says why', () => {
+    const cases: Array<[Partial<GarminWorkoutStep>, string]> = [
+      [
+        { endCondition: 'heart.rate', endValue: 150 },
+        'Step 1 ends on a heart rate, but the import did not keep whether it is above or below, so it now ends when you press Lap.',
+      ],
+      [
+        { endCondition: 'fixed.rest', endValue: 60 },
+        'Step 1 ends on fixed rest, which the editor cannot keep, so it now ends when you press Lap.',
+      ],
+      [
+        { endCondition: 'time', endValue: null },
+        'Step 1 ends on time without a usable value, so it now ends when you press Lap.',
+      ],
+      [
+        { endCondition: 'time', endValue: 0.4 },
+        'Step 1 ends on time without a usable value, so it now ends when you press Lap.',
+      ],
+      [
+        { endCondition: 'time', endValue: 86_401 },
+        'Step 1 ends on time without a usable value, so it now ends when you press Lap.',
+      ],
+      [
+        { endCondition: 'distance', endValue: 1_000_001 },
+        'Step 1 ends on distance without a usable value, so it now ends when you press Lap.',
+      ],
+      [
+        { endCondition: 'calories', endValue: 10_000 },
+        'Step 1 ends on calories without a usable value, so it now ends when you press Lap.',
+      ],
+    ];
+    for (const [overrides, warning] of cases) {
+      const result = only(step(overrides));
+      expect(result.step.duration, warning).toEqual(OPEN);
+      expect(result.warnings).toEqual([warning]);
+    }
+    expect(only(step({ endCondition: 'time', endValue: 86_400 })).step.duration).toEqual({
+      kind: 'time',
+      seconds: 86_400,
     });
-    const missing = convertGarminWorkout(row([byOther]));
-    expect(missing.draft.repeats[0]?.repeats).toBe(1);
-    expect(missing.warnings).toEqual([
-      'Step 1 does not say how many times it repeats, so it runs once.',
-    ]);
-    expect(convertGarminWorkout(row([repeat(0, [step(), RECOVERY])])).warnings).toHaveLength(1);
-    expect(convertGarminWorkout(row([repeat(1, [step(), RECOVERY])])).warnings).toEqual([]);
   });
 
-  it('explains every part of a repeat that the builder cannot hold', () => {
-    const inner = repeat(2, [step(), RECOVERY]);
-    const { draft, warnings } = convertGarminWorkout(
-      row([repeat(5, [RECOVERY, step({ endValue: 90 }), inner, step(), step()])]),
-    );
-    expect(draft.repeats[0]).toMatchObject({
-      repeats: 5,
-      workDuration: { mode: 'time', minutes: 1.5 },
-      restDuration: { mode: 'time', minutes: 2 },
+  it('keeps pace, cadence and heart-rate targets', () => {
+    const pace = only(step({ targetType: 'pace.zone', targetLow: 4, targetHigh: 3.2 }));
+    expect(pace.step.target).toEqual({
+      kind: 'pace',
+      fastSecondsPerKm: 250,
+      slowSecondsPerKm: 313,
     });
-    expect(warnings).toEqual([
-      'Step 1 holds a repeat inside a repeat, which the builder cannot send, so the inner repeat was left out.',
-      'Step 1 has 4 steps inside; the builder keeps one work and one rest step, so 2 were left out.',
-      'Step 1.2 lasts 1:30. The builder shows whole minutes, so editing it rounds the time.',
-    ]);
+    expect(pace.warnings).toEqual([]);
+    const cadence = only(step({ targetType: 'cadence', targetLow: 180.2, targetHigh: 170 }));
+    expect(cadence.step.target).toEqual({ kind: 'cadence', low: 170, high: 180 });
+    expect(cadence.warnings).toEqual([]);
+    const hr = only(step({ targetType: 'heart.rate.zone', targetLow: 140, targetHigh: 155 }));
+    expect(hr.step.target).toEqual({ kind: 'heart_rate', lowBpm: 140, highBpm: 155 });
+    expect(only(step({ targetType: null })).step.target).toEqual(OPEN);
+    expect(only(step({ targetType: 'no.target', targetLow: 3 })).warnings).toEqual([]);
   });
 
-  it('adds a rest to a repeat without recovery and skips a repeat without work', () => {
-    const noRest = convertGarminWorkout(row([repeat(2, [step()])]));
-    expect(noRest.draft.repeats[0]?.restDuration).toEqual({
-      mode: 'time',
-      minutes: 1,
-      metres: 200,
+  it('drops targets it cannot keep, and says why', () => {
+    const cases: Array<[Partial<GarminWorkoutStep>, string]> = [
+      [
+        { targetType: 'power.zone', targetLow: 200, targetHigh: 250 },
+        'Step 1 has a power zone target, which the editor cannot keep, so it now has no target.',
+      ],
+      [
+        { targetType: 'speed.zone', targetLow: 5, targetHigh: 6 },
+        'Step 1 has a speed zone target, which the editor cannot keep, so it now has no target.',
+      ],
+      [
+        { targetType: 'heart.rate.zone', targetLow: null, targetHigh: 160 },
+        'Step 1 has a heart rate zone target without usable values, so it now has no target.',
+      ],
+      [
+        { targetType: 'heart.rate.zone', targetLow: 39, targetHigh: 160 },
+        'Step 1 has a heart rate zone target without usable values, so it now has no target.',
+      ],
+      [
+        { targetType: 'heart.rate.zone', targetLow: 150, targetHigh: 241 },
+        'Step 1 has a heart rate zone target without usable values, so it now has no target.',
+      ],
+      [
+        { targetType: 'pace.zone', targetLow: 0, targetHigh: 3 },
+        'Step 1 has a pace zone target without usable values, so it now has no target.',
+      ],
+      [
+        { targetType: 'pace.zone', targetLow: 0.2, targetHigh: 3 },
+        'Step 1 has a pace zone target without usable values, so it now has no target.',
+      ],
+      [
+        { targetType: 'pace.zone', targetLow: 3, targetHigh: 17 },
+        'Step 1 has a pace zone target without usable values, so it now has no target.',
+      ],
+      [
+        { targetType: 'cadence', targetLow: 170, targetHigh: 301 },
+        'Step 1 has a cadence target without usable values, so it now has no target.',
+      ],
+      [
+        { targetType: 'cadence', targetLow: 0.4, targetHigh: 90 },
+        'Step 1 has a cadence target without usable values, so it now has no target.',
+      ],
+    ];
+    for (const [overrides, warning] of cases) {
+      const result = only(step(overrides));
+      expect(result.step.target, warning).toEqual(OPEN);
+      expect(result.warnings).toEqual([warning]);
+    }
+    const edges = only(
+      step({ targetType: 'pace.zone', targetLow: 1000 / 3600, targetHigh: 1000 / 60 }),
+    );
+    expect(edges.step.target).toEqual({
+      kind: 'pace',
+      fastSecondsPerKm: 60,
+      slowSecondsPerKm: 3600,
     });
-    expect(noRest.warnings).toEqual(['Step 1 has no recovery step, so a 1-minute rest was added.']);
-    const noWork = convertGarminWorkout(row([repeat(2, [RECOVERY])]));
-    expect(noWork.draft.repeats).toEqual([]);
-    expect(noWork.warnings).toEqual([
-      'Step 1 has no work step, so it was left out.',
-      'This workout has no steps the builder can use.',
-    ]);
+    const hrEdges = only(step({ targetType: 'heart.rate.zone', targetLow: 40, targetHigh: 240 }));
+    expect(hrEdges.step.target).toEqual({ kind: 'heart_rate', lowBpm: 40, highBpm: 240 });
+    const cadenceEdges = only(step({ targetType: 'cadence', targetLow: 1, targetHigh: 300 }));
+    expect(cadenceEdges.step.target).toEqual({ kind: 'cadence', low: 1, high: 300 });
   });
 
-  it('falls back to five minutes for a lap-button or missing length', () => {
-    const { draft, warnings } = convertGarminWorkout(
-      row([
-        step({ stepType: 'warmup', endCondition: 'lap.button', endValue: null }),
-        repeat(2, [step({ endCondition: 'distance', endValue: 0 }), RECOVERY]),
-        step({ stepType: 'cooldown', endCondition: 'time', endValue: null }),
-      ]),
+  it('reads the repeat count and fixes counts the watch cannot run', () => {
+    const counts: Array<[GarminWorkoutStep, number, string[]]> = [
+      [repeat(4, [step()]), 4, []],
+      [repeat(1, [step()]), 1, []],
+      [{ ...repeat(null, [step()]), endValue: 3 }, 3, []],
+      [{ ...repeat(5, [step()]), endValue: 3 }, 5, []],
+      [
+        { ...repeat(null, [step()]), endCondition: 'time', endValue: 3 },
+        1,
+        ['Step 1 does not say how many times it repeats, so it runs once.'],
+      ],
+      [repeat(99, [step()]), 99, []],
+      [repeat(0, [step()]), 1, ['Step 1 does not say how many times it repeats, so it runs once.']],
+      [
+        repeat(null, [step()]),
+        1,
+        ['Step 1 does not say how many times it repeats, so it runs once.'],
+      ],
+      [
+        repeat(100, [step()]),
+        99,
+        [
+          'Step 1 repeats 100 times; a watch repeat runs at most 99 times, so it now runs 99 times.',
+        ],
+      ],
+    ];
+    for (const [garmin, expected, warnings] of counts) {
+      const result = convertGarminWorkout(row([garmin]));
+      const block = result.input.blocks[0];
+      expect(block?.kind === 'repeat' ? block.repeatCount : null).toBe(expected);
+      expect(result.warnings).toEqual(warnings);
+    }
+  });
+
+  it('flattens a repeat inside a repeat and leaves out an empty repeat, with warnings', () => {
+    const inner = repeat(3, [step({ endValue: 60 }), RECOVERY]);
+    const result = convertGarminWorkout(
+      row([repeat(2, [step({ endValue: 240 }), inner]), repeat(2, []), COOLDOWN]),
     );
-    expect(draft.warmup).toEqual({ mode: 'time', minutes: 5, metres: 1000 });
-    expect(draft.repeats[0]?.workDuration).toEqual({ mode: 'time', minutes: 5, metres: 1000 });
-    expect(draft.cooldown).toEqual({ mode: 'time', minutes: 5, metres: 1000 });
-    expect(warnings).toEqual([
-      'Step 1 ends when you press Lap, which the builder cannot send, so it was set to 5 minutes.',
-      'Step 2.1 has no time or distance, so it was set to 5 minutes.',
-      'Step 3 has no time or distance, so it was set to 5 minutes.',
+    expect(result.input.blocks.map((b) => b.kind)).toEqual(['repeat', 'step']);
+    const outer = result.input.blocks[0];
+    expect(outer?.kind === 'repeat' ? outer.steps.map((s) => s.duration) : null).toEqual([
+      { kind: 'time', seconds: 240 },
+      { kind: 'time', seconds: 60 },
+      { kind: 'time', seconds: 120 },
+    ]);
+    expect(result.warnings).toEqual([
+      'Step 1.2 is a repeat inside a repeat, which the editor cannot keep, so its steps were added once.',
+      'Step 2 is a repeat with no steps, so it was left out.',
     ]);
   });
 
-  it('drops targets it cannot send and says why', () => {
-    const { draft, warnings } = convertGarminWorkout(
-      row([
-        step({
-          stepType: 'warmup',
-          targetType: 'heart.rate.zone',
-          targetLow: 120,
-          targetHigh: 140,
-        }),
-        repeat(2, [step({ targetType: 'power.zone', targetLow: 200, targetHigh: 250 }), RECOVERY]),
-        repeat(2, [
-          step({ targetType: 'heart.rate.zone', targetLow: 3, targetHigh: null }),
-          RECOVERY,
-        ]),
-        repeat(2, [step({ targetType: 'pace.zone', targetLow: 0, targetHigh: 3 }), RECOVERY]),
-        repeat(2, [step(), step({ stepType: 'rest', targetType: 'cadence' })]),
-        repeat(2, [step({ targetType: null }), RECOVERY]),
-      ]),
-    );
-    expect(draft.repeats.map((r) => r.targetMode)).toEqual([
-      'open',
-      'open',
-      'open',
-      'open',
-      'open',
-    ]);
+  it('names the inner step of a flattened repeat when it cannot be kept', () => {
+    const inner = repeat(2, [step({ endCondition: 'heart.rate', endValue: 120 })]);
+    const { warnings } = convertGarminWorkout(row([repeat(2, [inner])]));
     expect(warnings).toEqual([
-      'Step 1 has a target, but the builder keeps targets on work steps only, so it was dropped.',
-      'Step 2.1 has a power zone target, which the builder cannot send, so it now has no target.',
-      'Step 3.1 has a heart rate zone target without bpm values, so it now has no target.',
-      'Step 4.1 has a pace zone target without pace values, so it now has no target.',
-      'Step 5.2 has a target, but the builder keeps targets on work steps only, so it was dropped.',
+      'Step 1.1 is a repeat inside a repeat, which the editor cannot keep, so its steps were added once.',
+      'Step 1.1.1 ends on a heart rate, but the import did not keep whether it is above or below, so it now ends when you press Lap.',
     ]);
   });
 
-  it('keeps one warm-up first and one cool-down last', () => {
-    const { draft, warnings } = convertGarminWorkout(
-      row([
-        WARMUP,
-        COOLDOWN,
-        repeat(2, [step(), RECOVERY]),
-        WARMUP,
-        step({ stepType: 'cooldown', endValue: 60 }),
-        RECOVERY,
-        step(),
-        RECOVERY,
-      ]),
-    );
-    expect(draft.hasWarmup && draft.hasCooldown).toBe(true);
-    expect(draft.cooldown).toEqual({ mode: 'distance', minutes: 5, metres: 1000 });
-    expect(draft.repeats).toHaveLength(2);
-    expect(warnings).toEqual([
-      'The cool-down (Step 2) was moved to the end, because the builder keeps it last.',
-      'Step 4 is an extra warm-up; the builder has one warm-up at the start, so it was left out.',
-      'Step 5 is an extra cool-down, so it was left out.',
-      'Step 6 is a rest with no work step before it, so it was left out.',
+  it('keeps workout notes and cuts them to 512 characters', () => {
+    expect(convertGarminWorkout(row([step()])).input.notes).toBe('');
+    const exact = '🏃'.repeat(512);
+    const kept = convertGarminWorkout(row([step()], { description: exact }));
+    expect(kept.input.notes).toBe(exact);
+    expect(kept.warnings).toEqual([]);
+    const cut = convertGarminWorkout(row([step()], { description: `${exact}x` }));
+    expect(cut.input.notes).toBe(exact);
+    expect(cut.warnings).toEqual([
+      'The workout notes are longer than 512 characters, so they were cut.',
     ]);
+    expect(() => encodeWorkout(cut.input)).not.toThrow();
   });
 
-  it('treats a warm-up after the first interval as an extra warm-up', () => {
-    const { draft, warnings } = convertGarminWorkout(row([step(), RECOVERY, WARMUP]));
-    expect(draft.hasWarmup).toBe(false);
-    expect(warnings).toEqual([
-      'Step 3 is an extra warm-up; the builder has one warm-up at the start, so it was left out.',
-    ]);
-  });
-
-  it('warns when the workout needs more than 20 watch steps', () => {
+  it('warns when the workout needs more than 20 watch steps, or has none', () => {
     const blocks = Array.from({ length: 7 }, () => repeat(2, [step(), RECOVERY]));
     const { warnings } = convertGarminWorkout(row(blocks));
     expect(warnings).toEqual([
-      'This workout needs 21 watch steps; a watch workout holds at most 20. Remove blocks before sending.',
+      'This workout needs 21 watch steps; a watch workout holds at most 20. Remove steps before sending.',
     ]);
     const fits = Array.from({ length: 6 }, () => repeat(2, [step(), RECOVERY]));
     expect(convertGarminWorkout(row([WARMUP, ...fits, COOLDOWN])).warnings).toEqual([]);
+    expect(convertGarminWorkout(row([])).warnings).toEqual([
+      'This workout has no steps the editor can use.',
+    ]);
   });
 
   it('makes a watch-safe name and maps Garmin sport keys', () => {
     const plain = [repeat(2, [step(), RECOVERY])];
     const accented = convertGarminWorkout(row(plain, { name: '  Côte   hill repeats long  ' }));
-    expect(accented.draft.name).toBe('Cote hill repea');
+    expect(accented.input.name).toBe('Cote hill repea');
     expect(accented.warnings).toEqual([
       'The name was changed to "Cote hill repea" to fit the watch (up to 15 plain characters).',
     ]);
     expect(convertGarminWorkout(row(plain, { name: ' Tempo ' })).warnings).toEqual([]);
-    const empty = convertGarminWorkout(row(plain, { name: '日本' }));
-    expect(empty.draft.name).toBe('Workout');
+    expect(convertGarminWorkout(row(plain, { name: '日本' })).input.name).toBe('Workout');
+    const long = convertGarminWorkout(row(plain, { name: 'Long run 10 km easy' }));
+    expect(long.input.name).toBe('Long run 10 km');
 
     const sports: Array<[string | null, string]> = [
       ['trail_running', 'running'],
@@ -319,34 +394,7 @@ describe('convertGarminWorkout', () => {
       expect(result.warnings, String(key)).toEqual([]);
     }
     expect(convertGarminWorkout(row(plain, { sport: 'yoga' })).warnings).toEqual([
-      'The Garmin sport "yoga" is not in the builder, so it was set to Other sport.',
+      'The Garmin sport "yoga" is not in the editor, so it was set to Other sport.',
     ]);
-  });
-
-  it('adds a rest to a work step followed by more work, and pairs the next rest', () => {
-    const { draft, warnings } = convertGarminWorkout(
-      row([step({ endValue: 120 }), step({ endValue: 180 }), RECOVERY]),
-    );
-    expect(draft.repeats.map((r) => r.restDuration.minutes)).toEqual([1, 2]);
-    expect(warnings).toEqual(['Step 1 has no recovery after it, so a 1-minute rest was added.']);
-  });
-
-  it('counts a single left-out step and steps that end any other way', () => {
-    const { draft, warnings } = convertGarminWorkout(
-      row([repeat(2, [step({ endCondition: 'calories', endValue: 300 }), step()])]),
-    );
-    expect(draft.repeats[0]?.workDuration).toEqual({ mode: 'time', minutes: 5, metres: 1000 });
-    expect(warnings).toEqual([
-      'Step 1 has 2 steps inside; the builder keeps one work and one rest step, so 1 was left out.',
-      'Step 1 has no recovery step, so a 1-minute rest was added.',
-      'Step 1.1 has no time or distance, so it was set to 5 minutes.',
-    ]);
-  });
-
-  it('drops a space left at the end of a shortened name', () => {
-    const { draft } = convertGarminWorkout(
-      row([repeat(2, [step(), RECOVERY])], { name: 'Long run 10 km easy' }),
-    );
-    expect(draft.name).toBe('Long run 10 km');
   });
 });
