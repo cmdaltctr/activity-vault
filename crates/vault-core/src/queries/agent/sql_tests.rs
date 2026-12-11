@@ -239,3 +239,52 @@ fn a_value_over_one_megabyte_is_refused_not_built() {
         .unwrap();
     assert_eq!(result.rows, vec![vec![json!(999_999)]]);
 }
+
+/// Seeds one sleep night from a synthetic JSON file row.
+fn seed_sleep(vault: &Vault, id: Uuid) {
+    let conn = vault.app_db(id);
+    let sha = "b".repeat(64);
+    conn.execute(
+        "INSERT INTO files (sha256, source_name, size, status, seen_at) \
+         VALUES (?1, 'sleepData.json', 10, 'imported', 0)",
+        [&sha],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO sleep_nights (calendar_date, deep_sleep_s, retro, source_sha256) \
+         VALUES ('2024-03-02', 5400, 0, ?1)",
+        [&sha],
+    )
+    .unwrap();
+}
+
+#[test]
+fn json_tables_are_readable_at_both_shared_levels_and_hidden_at_off() {
+    for level in [AgentAccess::Stats, AgentAccess::StatsRoutes] {
+        let vault = Vault::new();
+        let id = vault.profile("A", level);
+        seed_sleep(&vault, id);
+        let result = vault
+            .agent
+            .run_sql(
+                &id.to_string(),
+                "SELECT calendar_date, deep_sleep_s FROM sleep_nights",
+            )
+            .unwrap();
+        assert_eq!(result.rows, vec![vec![json!("2024-03-02"), json!(5400)]]);
+        let joined = vault.agent.run_sql(
+            &id.to_string(),
+            "SELECT f.source_name FROM sleep_nights s JOIN files f ON f.sha256 = s.source_sha256",
+        );
+        assert!(invalid_text(joined).contains("refused"));
+    }
+    let vault = Vault::new();
+    let hidden = vault.profile("B", AgentAccess::Off);
+    seed_sleep(&vault, hidden);
+    assert!(matches!(
+        vault
+            .agent
+            .run_sql(&hidden.to_string(), "SELECT * FROM sleep_nights"),
+        Err(Error::ProfileNotAvailable)
+    ));
+}

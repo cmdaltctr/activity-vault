@@ -138,3 +138,152 @@ CREATE TABLE streams (
   min_lon REAL,
   max_lon REAL
 );
+
+-- Garmin Connect JSON export tables (schema v3, ADR-017). None holds coordinates, route
+-- bounds or place names. `source_sha256` is the archived JSON file a row came from. When
+-- two files hold the same key, a fixed rule picks the row (vault-core import/garmin_json),
+-- so any import or rebuild order gives the same rows. Dates are `YYYY-MM-DD` as Garmin
+-- writes them; times ending in `_utc` are Unix seconds.
+
+-- One row per night, keyed by Garmin's calendar date (the day the sleep ends).
+CREATE TABLE sleep_nights (
+  calendar_date TEXT PRIMARY KEY NOT NULL CHECK (length(calendar_date) = 10),
+  sleep_start_utc INTEGER,
+  sleep_end_utc INTEGER,
+  deep_sleep_s INTEGER CHECK (deep_sleep_s >= 0),
+  light_sleep_s INTEGER CHECK (light_sleep_s >= 0),
+  rem_sleep_s INTEGER CHECK (rem_sleep_s >= 0),
+  awake_sleep_s INTEGER CHECK (awake_sleep_s >= 0),
+  unmeasurable_s INTEGER CHECK (unmeasurable_s >= 0),
+  confirmation_type TEXT,
+  retro INTEGER NOT NULL CHECK (retro IN (0, 1)),
+  source_sha256 TEXT NOT NULL REFERENCES files (sha256)
+) WITHOUT ROWID;
+
+-- Abnormal heart-rate alerts.
+CREATE TABLE abnormal_hr_events (
+  event_utc INTEGER NOT NULL,
+  hr_value INTEGER NOT NULL CHECK (hr_value BETWEEN 20 AND 250),
+  calendar_date TEXT NOT NULL CHECK (length(calendar_date) = 10),
+  threshold_value INTEGER CHECK (threshold_value BETWEEN 20 AND 250),
+  device_serial INTEGER CHECK (device_serial BETWEEN 0 AND 4294967295),
+  source_sha256 TEXT NOT NULL REFERENCES files (sha256),
+  PRIMARY KEY (event_utc, hr_value)
+) WITHOUT ROWID;
+
+CREATE INDEX abnormal_hr_events_date ON abnormal_hr_events (calendar_date);
+
+-- VO2 Max per activity or day. `timestamp_utc` is 0 when the export has no time.
+CREATE TABLE vo2_max_records (
+  calendar_date TEXT NOT NULL CHECK (length(calendar_date) = 10),
+  sport TEXT NOT NULL CHECK (sport <> ''),
+  timestamp_utc INTEGER NOT NULL,
+  sub_sport TEXT,
+  vo2_max REAL NOT NULL CHECK (vo2_max > 0),
+  garmin_activity_id INTEGER,
+  source_sha256 TEXT NOT NULL REFERENCES files (sha256),
+  PRIMARY KEY (calendar_date, sport, timestamp_utc)
+) WITHOUT ROWID;
+
+CREATE INDEX vo2_max_records_sport_date ON vo2_max_records (sport, calendar_date);
+
+-- Max MET, VO2 Max and fitness age per day and sport.
+CREATE TABLE max_met_metrics (
+  calendar_date TEXT NOT NULL CHECK (length(calendar_date) = 10),
+  sport TEXT NOT NULL CHECK (sport <> ''),
+  vo2_max REAL CHECK (vo2_max > 0),
+  max_met REAL CHECK (max_met > 0),
+  max_met_category TEXT,
+  fitness_age INTEGER CHECK (fitness_age BETWEEN 0 AND 150),
+  fitness_age_description TEXT,
+  calibrated INTEGER NOT NULL CHECK (calibrated IN (0, 1)),
+  source_sha256 TEXT NOT NULL REFERENCES files (sha256),
+  PRIMARY KEY (calendar_date, sport)
+) WITHOUT ROWID;
+
+-- Training status and weekly load against the optimal load tunnel.
+CREATE TABLE training_history (
+  calendar_date TEXT NOT NULL CHECK (length(calendar_date) = 10),
+  sport TEXT NOT NULL CHECK (sport <> ''),
+  timestamp_utc INTEGER NOT NULL,
+  sub_sport TEXT,
+  training_status TEXT,
+  fitness_level_trend TEXT,
+  load_level_trend TEXT,
+  weekly_load_sum REAL CHECK (weekly_load_sum >= 0),
+  load_tunnel_min REAL CHECK (load_tunnel_min >= 0),
+  load_tunnel_max REAL CHECK (load_tunnel_max >= 0),
+  source_sha256 TEXT NOT NULL REFERENCES files (sha256),
+  PRIMARY KEY (calendar_date, sport, timestamp_utc)
+) WITHOUT ROWID;
+
+CREATE INDEX training_history_sport_date ON training_history (sport, calendar_date);
+
+-- Hydration entries. `value_ml` may be negative: Garmin logs an undone cup as -volume.
+-- Missing key parts are '' or 0, so the key never holds NULL.
+CREATE TABLE hydration_logs (
+  calendar_date TEXT NOT NULL CHECK (length(calendar_date) = 10),
+  timestamp_local TEXT NOT NULL,
+  hydration_source TEXT NOT NULL,
+  garmin_activity_id INTEGER NOT NULL,
+  value_ml REAL NOT NULL,
+  estimated_sweat_loss_ml REAL CHECK (estimated_sweat_loss_ml >= 0),
+  measured_sweat_loss_ml REAL CHECK (measured_sweat_loss_ml >= 0),
+  capped INTEGER NOT NULL CHECK (capped IN (0, 1)),
+  source_sha256 TEXT NOT NULL REFERENCES files (sha256),
+  PRIMARY KEY (calendar_date, timestamp_local, hydration_source, garmin_activity_id)
+) WITHOUT ROWID;
+
+-- Shoes, bikes and other gear.
+CREATE TABLE gear (
+  gear_key TEXT PRIMARY KEY NOT NULL CHECK (gear_key <> ''),
+  display_name TEXT,
+  make_name TEXT,
+  model_name TEXT,
+  gear_type TEXT,
+  status TEXT,
+  date_begin TEXT,
+  date_end TEXT,
+  max_distance_m REAL CHECK (max_distance_m >= 0),
+  reported_distance_m REAL CHECK (reported_distance_m >= 0),
+  reported_activities INTEGER CHECK (reported_activities >= 0),
+  source_sha256 TEXT NOT NULL REFERENCES files (sha256)
+) WITHOUT ROWID;
+
+-- Saved workouts. `steps_json` is a typed step tree with no account fields.
+CREATE TABLE imported_workouts (
+  workout_key TEXT PRIMARY KEY NOT NULL CHECK (workout_key <> ''),
+  name TEXT NOT NULL,
+  sport TEXT,
+  description TEXT,
+  estimated_duration_s REAL CHECK (estimated_duration_s >= 0),
+  estimated_distance_m REAL CHECK (estimated_distance_m >= 0),
+  updated_date TEXT,
+  steps_json TEXT NOT NULL,
+  source_sha256 TEXT NOT NULL REFERENCES files (sha256)
+) WITHOUT ROWID;
+
+-- Training plans. `sessions_json` lists dated sessions with no account fields.
+CREATE TABLE imported_training_plans (
+  plan_key TEXT PRIMARY KEY NOT NULL CHECK (plan_key <> ''),
+  name TEXT NOT NULL,
+  plan_type TEXT,
+  sport TEXT,
+  start_date TEXT,
+  end_date TEXT,
+  status TEXT,
+  sessions_json TEXT NOT NULL,
+  source_sha256 TEXT NOT NULL REFERENCES files (sha256)
+) WITHOUT ROWID;
+
+-- Weekly training reports. `summary_json` holds the report's other numbers only.
+CREATE TABLE weekly_training_reports (
+  week_start_date TEXT PRIMARY KEY NOT NULL CHECK (length(week_start_date) = 10),
+  week_end_date TEXT,
+  activity_count INTEGER CHECK (activity_count >= 0),
+  distance_m REAL CHECK (distance_m >= 0),
+  duration_s REAL CHECK (duration_s >= 0),
+  calories INTEGER CHECK (calories >= 0),
+  summary_json TEXT NOT NULL,
+  source_sha256 TEXT NOT NULL REFERENCES files (sha256)
+) WITHOUT ROWID;
