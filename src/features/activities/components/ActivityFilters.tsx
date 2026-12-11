@@ -1,8 +1,8 @@
 import { Button } from '@astryxdesign/core/Button';
-import { DateRangeInput } from '@astryxdesign/core/DateRangeInput';
 import { HStack } from '@astryxdesign/core/Layout';
 import { Selector } from '@astryxdesign/core/Selector';
 
+import { DateBoundsInputs } from '../../../shared/ui/DateBoundsInputs';
 import type { ActivityList } from '../hooks/useActivityList';
 import { ALL } from '../lib/filters';
 
@@ -10,7 +10,7 @@ interface ActivityFiltersProps {
   list: ActivityList;
 }
 
-/** Sport, year and date range filters for the activity list (spec activity-list). */
+/** Sport, year, start date and end date filters for the activity list (spec activity-list). */
 export function ActivityFilters({ list }: ActivityFiltersProps) {
   const { filters } = list;
   return (
@@ -27,13 +27,7 @@ export function ActivityFilters({ list }: ActivityFiltersProps) {
         value={filters.year === null ? ALL : String(filters.year)}
         onChange={list.setYear}
       />
-      <DateRangeInput
-        label="Dates"
-        value={filters.range}
-        onChange={list.setRange}
-        weekStartsOn="mon"
-        hasClear
-      />
+      <DateBoundsInputs value={filters.range} onChange={list.setRange} />
       {list.isFiltered && (
         <Button label="Clear filters" variant="ghost" onClick={list.clearFilters} />
       )}

@@ -32,6 +32,13 @@ describe('toActivityFilter (spec activity-list, filters)', () => {
   test('only the set fields are sent', () => {
     expect(toActivityFilter({ ...NO_FILTERS, year: 2020 })).toEqual({ year: 2020 });
   });
+
+  test('a start date alone sends only "from", an end date alone only "to"', () => {
+    const fromOnly: ListFilters = { ...NO_FILTERS, range: { start: '2019-03-01', end: null } };
+    const toOnly: ListFilters = { ...NO_FILTERS, range: { start: null, end: '2019-03-31' } };
+    expect(toActivityFilter(fromOnly)).toEqual({ from: '2019-03-01' });
+    expect(toActivityFilter(toOnly)).toEqual({ to: '2019-03-31' });
+  });
 });
 
 describe('isFiltered', () => {
@@ -43,6 +50,8 @@ describe('isFiltered', () => {
     ['sport', { ...NO_FILTERS, sport: 'yoga' }],
     ['year', { ...NO_FILTERS, year: 2019 }],
     ['range', { ...NO_FILTERS, range: { start: '2019-01-01', end: '2019-01-02' } }],
+    ['start date', { ...NO_FILTERS, range: { start: '2019-01-01', end: null } }],
+    ['end date', { ...NO_FILTERS, range: { start: null, end: '2019-01-02' } }],
   ])('a %s filter is filtered', (_name, filters) => {
     expect(isFiltered(filters)).toBe(true);
   });
