@@ -26,7 +26,7 @@ use uuid::Uuid;
 
 use super::save::{SaveOutcome, SourceFile, record_skipped, save_activity, save_monitoring};
 use super::scan::{Candidate, Scan};
-use crate::archive::{seen_status, sha256_file, sha256_hex};
+use crate::archive::{ArchiveKind, seen_status, sha256_file, sha256_hex};
 use crate::domain::{FileStatus, ParsedActivity, ParsedMonitoring};
 use crate::{Error, Result};
 
@@ -166,6 +166,7 @@ pub fn watch_candidates(activity_dir: &Path) -> Result<Vec<Candidate>> {
                 path,
                 source_name,
                 size,
+                kind: ArchiveKind::Fit,
             })
         })
         .collect()

@@ -46,6 +46,7 @@ impl Source {
                 source_name: path.file_name().unwrap().to_string_lossy().into_owned(),
                 size: fs::metadata(&path).unwrap().len(),
                 path,
+                kind: crate::archive::ArchiveKind::Fit,
             })
             .collect()
     }

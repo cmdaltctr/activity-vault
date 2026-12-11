@@ -1,15 +1,18 @@
-//! Source scanning: folders and zips to candidate FIT files (task 5.1, design D2).
+//! Source scanning: folders and zips to candidate FIT and Garmin Connect JSON files
+//! (task 5.1, design D2, ADR-017).
 //!
 //! The Rust dialog command chooses the source; this module never opens a dialog.
 //!
-//! - **Folder:** walked recursively. Files ending in `.fit` (any letter case) are
-//!   candidates. Symlinks to files are followed only when their target is inside the
+//! - **Folder:** walked recursively. Files ending in `.fit` (any letter case), and `.json`
+//!   files whose names are on the Garmin Connect allowlist ([`super::json_names`]), are
+//!   candidates. A JSON candidate's `source_name` is the clean name, never the raw one. Symlinks to files are followed only when their target is inside the
 //!   chosen folder; symlinks to folders are never followed (no loops, no escape).
 //! - **Zip:** the chosen zip, or a zip found in a folder or in another zip, is extracted
 //!   into its own numbered sub-folder of `<cache>/import-<uuid>/`, then walked as a folder.
 //!   - Each entry goes through `ZipFile::enclosed_name()`. Entries that point outside
 //!     (including rooted names such as `/abs/a.fit`) and symlink entries are skipped and counted ([`Scan::skipped_entries`]).
-//!   - Only `.fit` and `.zip` entries are written. Other entries are counted but ignored.
+//!   - Only `.fit`, `.zip` and allowlisted `.json` entries are written. Other entries are
+//!     counted but ignored, so account JSON files are never extracted.
 //!   - Each written entry goes in its own folder named by its index in the zip, under its
 //!     file name only. Two entries never share a path, even when their names differ only
 //!     in letter case (macOS volumes ignore case).
@@ -36,6 +39,8 @@ use zip::ZipArchive;
 use zip::read::{ZipFile, ZipFileEntry};
 use zip::result::ZipError;
 
+use super::json_names::sanitise_json_source_name;
+use crate::archive::ArchiveKind;
 use crate::{Error, Result};
 
 /// Most zip levels one import opens. The chosen zip is level 1 (design D2).
@@ -48,15 +53,18 @@ pub const MAX_EXTRACT_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 /// Name prefix of the extraction folders in the cache folder.
 const IMPORT_PREFIX: &str = "import-";
 
-/// One FIT file found by a scan.
+/// One FIT or allowlisted JSON file found by a scan.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
     /// Where to read the file: in the chosen folder, or in the extraction folder.
     pub path: PathBuf,
-    /// The file name only, never a full path.
+    /// The file name only, never a full path. For JSON, the clean name with no email or
+    /// account ID.
     pub source_name: String,
     /// Size in bytes.
     pub size: u64,
+    /// FIT (decoded by the UI) or JSON (parsed in Rust).
+    pub kind: ArchiveKind,
 }
 
 /// What a scan found. Holds the extraction folder until [`Scan::finish`] or drop.
@@ -230,11 +238,12 @@ impl Scanner<'_> {
     }
 
     fn visit_file(&mut self, path: &Path, zip_depth: u32) -> Result<()> {
-        if has_extension(path, "fit") {
+        if let Some((source_name, kind)) = candidate_name(path) {
             self.candidates.push(Candidate {
                 path: path.to_path_buf(),
-                source_name: file_name(path),
+                source_name,
                 size: fs::metadata(path)?.len(),
+                kind,
             });
         } else if has_extension(path, "zip") {
             self.open_zip(path, zip_depth + 1)?;
@@ -301,7 +310,8 @@ impl Scanner<'_> {
     }
 
     /// The file name to extract an entry under, from the zip's central directory only.
-    /// `None` for an entry that is skipped (counted when unsafe) or not a `.fit` or `.zip`.
+    /// `None` for an entry that is skipped (counted when unsafe) or not a `.fit`, a `.zip`
+    /// or an allowlisted `.json`.
     fn wanted_entry(&mut self, entry: &ZipFileEntry<'_>) -> Option<String> {
         let Some(relative) = safe_relative_name(entry) else {
             self.skipped += 1;
@@ -317,7 +327,7 @@ impl Scanner<'_> {
             self.skipped += 1;
             return None;
         }
-        let wanted = has_extension(&relative, "fit") || has_extension(&relative, "zip");
+        let wanted = candidate_name(&relative).is_some() || has_extension(&relative, "zip");
         wanted.then(|| file_name(&relative))
     }
 
@@ -435,6 +445,17 @@ fn is_apple_double(name: &OsStr) -> bool {
         .is_some_and(|name| name.starts_with("._") || name == "__MACOSX")
 }
 
+/// The name to report and the kind of a candidate file, or `None` for any other file.
+fn candidate_name(path: &Path) -> Option<(String, ArchiveKind)> {
+    if has_extension(path, "fit") {
+        return Some((file_name(path), ArchiveKind::Fit));
+    }
+    if !has_extension(path, "json") {
+        return None;
+    }
+    sanitise_json_source_name(&file_name(path)).map(|name| (name, ArchiveKind::Json))
+}
+
 fn has_extension(path: &Path, extension: &str) -> bool {
     path.extension()
         .is_some_and(|found| found.eq_ignore_ascii_case(extension))
@@ -449,3 +470,7 @@ fn file_name(path: &Path) -> String {
 #[cfg(test)]
 #[path = "scan_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "scan_json_tests.rs"]
+mod json_tests;
