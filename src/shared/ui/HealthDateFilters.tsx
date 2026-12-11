@@ -1,5 +1,4 @@
-// Shared range segmented control and Year + Dates picker controls for Heart Rate and Steps pages.
-import { DateRangeInput } from '@astryxdesign/core/DateRangeInput';
+// Shared range segmented control and Year + Start/End date controls for Heart Rate and Steps pages.
 import { HStack } from '@astryxdesign/core/Layout';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Selector } from '@astryxdesign/core/Selector';
@@ -10,6 +9,7 @@ import {
   isHealthRange,
   type HealthDateState,
 } from '../lib/use-health-date-state';
+import { DateBoundsInputs } from './DateBoundsInputs';
 
 interface HealthRangeSwitchProps {
   label: string;
@@ -42,7 +42,7 @@ interface HealthDateFiltersProps {
   dateState: HealthDateState;
 }
 
-/** Shared `Year` (`All years`) and `Dates` (`Select date range`) pickers. */
+/** Shared `Year` (`All years`), `Start date` and `End date` pickers. */
 export function HealthDateFilters({ availableYears, dateState }: HealthDateFiltersProps) {
   const years = [...availableYears].sort((a, b) => b - a);
   const yearOptions = [
@@ -59,13 +59,12 @@ export function HealthDateFilters({ availableYears, dateState }: HealthDateFilte
         value={dateState.selectedYear === null ? ALL_HEALTH_YEARS : String(dateState.selectedYear)}
         onChange={dateState.selectYear}
       />
-      <DateRangeInput
-        label="Dates"
+      <DateBoundsInputs
         size="sm"
         value={dateState.dateRange}
-        onChange={dateState.selectDateRange}
-        weekStartsOn="mon"
-        hasClear
+        onChange={(next) => {
+          dateState.selectDateRange(next, years.at(-1) ?? null);
+        }}
       />
     </HStack>
   );

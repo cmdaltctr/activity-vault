@@ -1,4 +1,4 @@
-# TDR-015: Garmin Connect JSON parsers checked against a real export
+# TDR-016: Garmin Connect JSON parsers checked against a real export
 
 - **Date:** 2026-12-11
 - **Status:** Accepted

@@ -101,7 +101,11 @@ describe('useActivityList', () => {
       current().clearFilters();
     });
     await settle();
-    expect(current().filters).toEqual({ sport: null, year: null, range: null });
+    expect(current().filters).toEqual({
+      sport: null,
+      year: null,
+      range: { start: null, end: null },
+    });
     expect(current().isFiltered).toBe(false);
   });
 

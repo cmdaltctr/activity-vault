@@ -115,7 +115,7 @@ default-src 'self'; connect-src ipc: http://ipc.localhost https://tiles.openfree
   - Parsing drops `userProfilePK`, owner, author and account fields, and the tables hold no coordinates.
   - Export windows overlap. When two files hold the same row key, each table keeps the row that ranks highest by a fixed rule, with the file hash as the last tie-break, so import order never changes the result.
   - A file that is not valid JSON is recorded as damaged and not archived. Valid JSON with none of the expected fields is recorded as not an activity. Neither stops the import.
-  - Checked against a real export on 2026-12-11 (TDR-015): sleep, abnormal heart rate, VO2 Max, Max MET, training history, hydration and workouts parse with every column filled except REM. Gear and training plans were empty lists there, and the weekly report file held report settings, not weekly figures; those three are still unverified with real content. Re-run `crates/vault-core/tests/real_json_export.rs` with `ACTIVITY_VAULT_REAL_EXPORT_DIR` set to check a new export.
+  - Checked against a real export on 2026-12-11 (TDR-016): sleep, abnormal heart rate, VO2 Max, Max MET, training history, hydration and workouts parse with every column filled except REM. Gear and training plans were empty lists there, and the weekly report file held report settings, not weekly figures; those three are still unverified with real content. Re-run `crates/vault-core/tests/real_json_export.rs` with `ACTIVITY_VAULT_REAL_EXPORT_DIR` set to check a new export.
 
 ## GitHub Releases
 
