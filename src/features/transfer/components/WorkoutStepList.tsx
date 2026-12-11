@@ -2,6 +2,8 @@
 // Workouts page and the Calendar's quick workout dialog.
 import { Button } from '@astryxdesign/core/Button';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
+import { useAnimatedLayout } from '@astryxdesign/core/hooks';
+import { useRef } from 'react';
 import { Text } from '@astryxdesign/core/Text';
 
 import type { WorkoutEditorActions } from '../hooks/use-workout-editor';
@@ -23,8 +25,10 @@ interface WorkoutStepListProps {
 export function WorkoutStepList({ editor, actions }: WorkoutStepListProps) {
   const canAddStep = addStep(editor) !== editor;
   const canAddRepeat = addRepeat(editor) !== editor;
+  const listRef = useRef<HTMLDivElement>(null);
+  const animatedLayout = useAnimatedLayout({ containerRef: listRef });
   return (
-    <VStack gap={3}>
+    <VStack ref={listRef} gap={3}>
       {editor.items.length === 0 && (
         <Text color="secondary">No steps yet. Add a step or a repeat.</Text>
       )}
@@ -42,6 +46,7 @@ export function WorkoutStepList({ editor, actions }: WorkoutStepListProps) {
             repeat={item}
             place={place}
             actions={actions}
+            animatedLayout={animatedLayout}
           />
         ) : (
           <WorkoutStepCard
@@ -51,6 +56,7 @@ export function WorkoutStepList({ editor, actions }: WorkoutStepListProps) {
             place={place}
             isEditing={editor.editingId === item.id}
             actions={actions}
+            animatedLayout={animatedLayout}
           />
         );
       })}
