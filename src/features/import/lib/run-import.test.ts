@@ -7,7 +7,18 @@ import { IpcError } from '../../../ipc/invoke';
 import type { FileResult } from '../../../shared/lib/fit/process-file';
 import { runImport, type RunSteps } from './run-import';
 
-const file = (index: number): ImportFile => ({ index, name: `f${String(index)}.fit`, size: 10 });
+const file = (index: number): ImportFile => ({
+  index,
+  name: `f${String(index)}.fit`,
+  size: 10,
+  kind: 'fit',
+});
+const jsonFile = (index: number, name: string): ImportFile => ({
+  index,
+  name,
+  size: 10,
+  kind: 'json',
+});
 
 const PLAN: ImportPlan = {
   sessionId: 's1',
@@ -24,6 +35,7 @@ function makeSteps(overrides: Partial<RunSteps> = {}) {
   const steps = {
     start: vi.fn<RunSteps['start']>(() => Promise.resolve(PLAN)),
     process: vi.fn<RunSteps['process']>(() => Promise.resolve(IMPORTED)),
+    processJson: vi.fn<RunSteps['processJson']>(() => Promise.resolve(IMPORTED)),
     end: vi.fn<RunSteps['end']>(() => Promise.resolve(null)),
     isCancelled: vi.fn<RunSteps['isCancelled']>(() => false),
     onPlan: vi.fn<RunSteps['onPlan']>(),
@@ -32,6 +44,64 @@ function makeSteps(overrides: Partial<RunSteps> = {}) {
   };
   return steps;
 }
+
+describe('runImport with Garmin Connect JSON files (ADR-017)', () => {
+  test('JSON files go to Rust and FIT files to the decoder, each counted', async () => {
+    const plan: ImportPlan = {
+      ...PLAN,
+      total: 4,
+      duplicateFiles: 0,
+      newFiles: [
+        file(0),
+        jsonFile(1, 'sleepData.json'),
+        jsonFile(2, 'gear.json'),
+        jsonFile(3, 'x.json'),
+      ],
+    };
+    const steps = makeSteps({
+      start: () => Promise.resolve(plan),
+      processJson: vi.fn<RunSteps['processJson']>((_, f) =>
+        Promise.resolve<FileResult<SaveOutcome>>(
+          f.index === 1
+            ? IMPORTED
+            : f.index === 2
+              ? { kind: 'not_activity' }
+              : { kind: 'damaged', reason: 'The file is not valid JSON.' },
+        ),
+      ),
+    });
+    const outcome = await runImport(steps);
+    expect(vi.mocked(steps.process).mock.calls.map(([, f]) => f.index)).toEqual([0]);
+    expect(vi.mocked(steps.processJson).mock.calls.map(([id, f]) => [id, f.index])).toEqual([
+      ['s1', 1],
+      ['s1', 2],
+      ['s1', 3],
+    ]);
+    expect(outcome).toMatchObject({
+      counts: {
+        imported: 2,
+        notActivity: 1,
+        failed: [{ name: 'x.json', reason: 'The file is not valid JSON.' }],
+      },
+    });
+  });
+
+  test('a refused JSON save is counted as failed and the run goes on', async () => {
+    const plan: ImportPlan = { ...PLAN, newFiles: [jsonFile(0, 'gear.json'), file(1)] };
+    const steps = makeSteps({
+      start: () => Promise.resolve(plan),
+      processJson: () =>
+        Promise.reject(new IpcError({ kind: 'sqlite', message: 'The database refused a row.' })),
+    });
+    const outcome = await runImport(steps);
+    expect(outcome).toMatchObject({
+      counts: {
+        imported: 1,
+        failed: [{ name: 'gear.json', reason: 'The database refused a row.' }],
+      },
+    });
+  });
+});
 
 describe('runImport (task 5.5)', () => {
   test('handles every new file in order, then ends the session once', async () => {

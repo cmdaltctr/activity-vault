@@ -24,8 +24,10 @@ import { LogsSection } from '../features/settings/components/LogsSection';
 import { OfflineMapsSection } from '../features/settings/components/OfflineMapsSection';
 import { RebuildSection } from '../features/settings/components/RebuildSection';
 import { SettingsPage } from '../features/settings/components/SettingsPage';
+import { SleepPage } from '../features/sleep/components/SleepPage';
 import { StepsPage } from '../features/steps/components/StepsPage';
 import { TotalsPage } from '../features/totals/components/TotalsPage';
+import { TrainingFitnessPage } from '../features/training-fitness/components/TrainingFitnessPage';
 import { WorkoutsPage } from '../features/transfer/components/WorkoutsPage';
 import { UpdateNotice } from '../features/updates/components/UpdateNotice';
 import { UpdatesSection } from '../features/updates/components/UpdatesSection';
@@ -120,6 +122,8 @@ function Page(props: PageProps) {
     ),
     'heart-rate': <HeartRatePage profileId={profile.id} />,
     steps: <StepsPage profileId={profile.id} />,
+    sleep: <SleepPage profileId={profile.id} />,
+    'training-fitness': <TrainingFitnessPage profileId={profile.id} />,
     workouts: (
       <WorkoutsPage
         profile={profile}

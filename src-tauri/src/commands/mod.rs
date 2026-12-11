@@ -6,6 +6,7 @@
 //! `docs/api/ipc.md`.
 
 pub mod calendar;
+pub mod garmin_json;
 pub mod icloud;
 pub mod import;
 pub mod logs;
@@ -45,6 +46,9 @@ fn parse_id(text: &str) -> Result<Uuid, CommandError> {
 #[cfg(test)]
 #[path = "ipc_calendar_tests.rs"]
 mod ipc_calendar_tests;
+#[cfg(test)]
+#[path = "ipc_garmin_json_tests.rs"]
+mod ipc_garmin_json_tests;
 #[cfg(test)]
 #[path = "ipc_harness.rs"]
 mod ipc_harness;

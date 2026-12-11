@@ -30,6 +30,7 @@ import {
   type WorkoutFormDraft,
   type WorkoutSport,
 } from '../lib/workout-form';
+import { ImportedWorkoutsSection } from './ImportedWorkoutsSection';
 import { SaveAndScheduleCard } from './SaveAndScheduleCard';
 import { WorkoutDurationControls } from './WorkoutDurationControls';
 
@@ -372,6 +373,11 @@ export function WorkoutsPage({ profile, mountedWatches, onOpenCalendar }: Workou
     setDraft((curr) => ({ ...curr, repeats: [...curr.repeats, createDefaultRepeat(id)] }));
   }
 
+  function loadImported(next: WorkoutFormDraft) {
+    nextId.current = Math.max(0, ...next.repeats.map((repeat) => repeat.id)) + 1;
+    setDraft(next);
+  }
+
   async function handleSend() {
     if (!transfer.target.isMounted || validWorkoutName === null || transfer.sending) return;
     const workoutName = validWorkoutName;
@@ -398,6 +404,7 @@ export function WorkoutsPage({ profile, mountedWatches, onOpenCalendar }: Workou
       content={
         <LayoutContent padding={6}>
           <VStack gap={5}>
+            <ImportedWorkoutsSection profileId={profile.id} onLoad={loadImported} />
             <WorkoutEditorCard
               draft={draft}
               nameError={nameCheck.ok ? null : nameCheck.reason}

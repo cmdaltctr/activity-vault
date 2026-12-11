@@ -1,10 +1,7 @@
 // Personal Records page (ADR-014): sport tabs with achieved-count badges, category filter,
 // time-period selector and canonical records table.
-import { Badge } from '@astryxdesign/core/Badge';
 import { Banner } from '@astryxdesign/core/Banner';
-import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { Divider } from '@astryxdesign/core/Divider';
 import { HStack, Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Selector } from '@astryxdesign/core/Selector';
@@ -28,6 +25,7 @@ import {
   tabCount,
   visibleRecordTabs,
 } from '../lib/format';
+import { PillTabs } from '../../../shared/ui/PillTabs';
 import { PersonalRecordsTable } from './PersonalRecordsTable';
 
 interface PersonalRecordsPageProps {
@@ -123,32 +121,17 @@ export function PersonalRecordsPage({ profileId, onOpenActivity }: PersonalRecor
           ) : (
             <VStack gap={5}>
               {visibleTabs.length > 0 && (
-                <VStack gap={3}>
-                  <HStack role="tablist" aria-label="Personal record sports" gap={2} wrap="wrap">
-                    {visibleTabs.map((tab) => {
-                      const isSelected = tab.id === activeSportGroup;
-                      const count = tabCount(query.data, tab.id);
-                      return (
-                        <Button
-                          key={tab.id}
-                          role="tab"
-                          aria-selected={isSelected}
-                          aria-controls={panelId}
-                          label={tab.label}
-                          size="sm"
-                          variant={isSelected ? 'primary' : 'secondary'}
-                          {...(count > 0
-                            ? { endContent: <Badge variant="neutral" label={String(count)} /> }
-                            : {})}
-                          onClick={() => {
-                            handleSportChange(tab.id);
-                          }}
-                        />
-                      );
-                    })}
-                  </HStack>
-                  <Divider />
-                </VStack>
+                <PillTabs
+                  label="Personal record sports"
+                  tabs={visibleTabs.map((tab) => ({
+                    id: tab.id,
+                    label: tab.label,
+                    count: tabCount(query.data, tab.id),
+                  }))}
+                  value={activeSportGroup}
+                  onChange={handleSportChange}
+                  panelId={panelId}
+                />
               )}
               <VStack id={panelId} role="tabpanel" gap={5}>
                 <HStack hAlign="between" vAlign="center" gap={4} wrap="wrap">

@@ -5,7 +5,8 @@
 //!
 //! - `SELECT`, recursive common table expressions and SQL functions (except
 //!   `load_extension`).
-//! - Reads of `activities`, `laps` and `devices`.
+//! - Reads of `activities`, `laps`, `devices`, the monitoring tables and the Garmin Connect
+//!   JSON tables (schema v3, ADR-017).
 //! - Reads of `streams` only when the caller allows them ([`StreamsRule`]). Its blob and
 //!   route bounds hold positions.
 //! - `count(*)` over a CTE or subquery. SQLite reports it as a read of a table named after
@@ -30,7 +31,8 @@ use super::open_mcp;
 use crate::Result;
 
 /// Tables every MCP query may read.
-const READABLE_TABLES: [&str; 7] = [
+/// The Garmin Connect JSON tables (schema v3, ADR-017) hold no positions.
+const READABLE_TABLES: [&str; 17] = [
     "activities",
     "laps",
     "devices",
@@ -38,6 +40,16 @@ const READABLE_TABLES: [&str; 7] = [
     "monitoring_days",
     "monitoring_hr_samples",
     "monitoring_step_buckets",
+    "sleep_nights",
+    "abnormal_hr_events",
+    "vo2_max_records",
+    "max_met_metrics",
+    "training_history",
+    "hydration_logs",
+    "gear",
+    "imported_workouts",
+    "imported_training_plans",
+    "weekly_training_reports",
 ];
 
 /// The table whose blob and route bounds hold positions.

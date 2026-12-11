@@ -96,13 +96,26 @@ default-src 'self'; connect-src ipc: http://ipc.localhost https://tiles.openfree
 
 ## Garmin Connect export
 
-- **Version:** the 2026 export layout is UNVERIFIED (design Open Questions). Check it with a real export when one is available.
-- **What it is:** the bulk "Export your data" zip, or one activity's "Export Original". Both give `.FIT` files. The user picks the folder or zip in a Rust dialog.
+- **Version:** the 2026 export layout was checked against a real export on 2026-12-11 (TDR-016). Gear, training plans and weekly reports were empty in that export, so those three parsers are still checked against synthetic files only.
+- **What it is:** the bulk "Export your data" zip, or one activity's "Export Original". Both give `.FIT` files; the bulk export also holds the JSON files below. The user picks the folder or zip in a Rust dialog.
 - **Terms:** the user's own data, downloaded by the user. The app makes no call to Garmin Connect. Connect API libraries are not used (`garth` broke after a login change in March 2026).
 - **Failure behaviour:**
   - Zips (nested too) are extracted to `~/Library/Caches/dev.activityvault.desktop/import-<uuid>/`. Every entry goes through `ZipFile::enclosed_name()`; entries that point outside are skipped.
   - Limits: nesting depth 3, 50,000 entries, 4 GB uncompressed. Past a limit, the import stops with a clear error.
   - The temp folder is deleted at the end. Leftover `import-*` folders are deleted at launch.
+- **JSON files (ADR-017):** only 10 file name patterns are read, by suffix or prefix, case-insensitive. Every other JSON file (account, social, settings, `user_profile.json`) is never extracted, hashed or archived.
+
+  | Folder                   | Patterns                                                            | Tables                                                                            |
+  | ------------------------ | ------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+  | `DI-Connect-Wellness/`   | `*_sleepData.json`, `*_AbnormalHrEvents.json`                       | `sleep_nights`, `abnormal_hr_events`                                              |
+  | `DI-Connect-Metrics/`    | `ActivityVo2Max_*`, `MetricsMaxMetData_*`, `TrainingHistory_*`      | `vo2_max_records`, `max_met_metrics`, `training_history`                          |
+  | `DI-Connect-Aggregator/` | `HydrationLogFile_*`                                                | `hydration_logs`                                                                  |
+  | `DI-Connect-Fitness/`    | `*_gear`, `*_workout`, `*_trainingPlan`, `*_weekly_training_report` | `gear`, `imported_workouts`, `imported_training_plans`, `weekly_training_reports` |
+  - Names often start with the owner's email or account ID. `sanitise_json_source_name` keeps only the pattern name and `YYYY-MM-DD` dates before a name reaches `files.source_name`, the UI or a log.
+  - Parsing drops `userProfilePK`, owner, author and account fields, and the tables hold no coordinates.
+  - Export windows overlap. When two files hold the same row key, each table keeps the row that ranks highest by a fixed rule, with the file hash as the last tie-break, so import order never changes the result.
+  - A file that is not valid JSON is recorded as damaged and not archived. Valid JSON with none of the expected fields is recorded as not an activity. Neither stops the import.
+  - Checked against a real export on 2026-12-11 (TDR-016): sleep, abnormal heart rate, VO2 Max, Max MET, training history, hydration and workouts parse with every column filled except REM. Gear and training plans were empty lists there, and the weekly report file held report settings, not weekly figures; those three are still unverified with real content. Re-run `crates/vault-core/tests/real_json_export.rs` with `ACTIVITY_VAULT_REAL_EXPORT_DIR` set to check a new export.
 
 ## GitHub Releases
 
@@ -132,6 +145,6 @@ default-src 'self'; connect-src ipc: http://ipc.localhost https://tiles.openfree
 ## iCloud Drive (opt-in sync)
 
 - **Folder:** `~/Library/Mobile Documents/com~apple~CloudDocs/Activity Vault/`, branded with `icon.icns` via macOS `NSWorkspace`.
-- **Synced items:** `profiles.json` (newly pulled profiles keep `agentAccess: "off"`), SHA-256 archive `.fit` files, and verified watch snapshots (`ADR-012`). Live SQLite databases (`activities.db`, `-wal`, `-shm`) are never synced.
+- **Synced items:** `profiles.json` (newly pulled profiles keep `agentAccess: "off"`), SHA-256 archive `.fit` and `.json` files, and verified watch snapshots (`ADR-012`). Live SQLite databases (`activities.db`, `-wal`, `-shm`) are never synced.
 - **Terms:** subject to the user's Apple iCloud Drive account and storage limits. The app performs local file I/O; macOS handles cloud transfer.
 - **Failure behaviour:** if iCloud Drive is unavailable or signed out, sync fails with `not_found` and leaves local files untouched. Corrupt remote files fail SHA-256 checks without overwriting local data; cloud-only `.icloud` placeholder files are skipped cleanly.

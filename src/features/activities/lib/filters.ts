@@ -1,9 +1,8 @@
 // Filter state of the activity list (spec activity-list: "Filter by sport", "Filter by
 // year") and its conversion to the `list_activities` filter. The set filters combine
 // with AND in vault-core.
-import type { DateRange } from '@astryxdesign/core/DateRangeInput';
-
 import type { ActivityFilter } from '../../../ipc/bindings/ActivityFilter';
+import { hasDateBounds, NO_DATE_BOUNDS, type DateBounds } from '../../../shared/lib/date-bounds';
 import { sportName } from '../../../shared/lib/sports';
 
 /** The Selector value for "All sports" and "All years". No sport key or year is "all". */
@@ -13,11 +12,11 @@ export const ALL = 'all';
 export interface ListFilters {
   sport: string | null;
   year: number | null;
-  /** Local days, both included (`YYYY-MM-DD`). */
-  range: DateRange | null;
+  /** Start and end local days, both included. Either side may be open. */
+  range: DateBounds;
 }
 
-export const NO_FILTERS: ListFilters = { sport: null, year: null, range: null };
+export const NO_FILTERS: ListFilters = { sport: null, year: null, range: NO_DATE_BOUNDS };
 
 /** One Selector option. */
 export interface FilterOption {
@@ -30,16 +29,14 @@ export function toActivityFilter(filters: ListFilters): ActivityFilter {
   const filter: ActivityFilter = {};
   if (filters.sport !== null) filter.sport = filters.sport;
   if (filters.year !== null) filter.year = filters.year;
-  if (filters.range !== null) {
-    filter.from = filters.range.start;
-    filter.to = filters.range.end;
-  }
+  if (filters.range.start !== null) filter.from = filters.range.start;
+  if (filters.range.end !== null) filter.to = filters.range.end;
   return filter;
 }
 
 /** True when any filter is set, so an empty list means "no match", not "no activities". */
 export function isFiltered(filters: ListFilters): boolean {
-  return filters.sport !== null || filters.year !== null || filters.range !== null;
+  return filters.sport !== null || filters.year !== null || hasDateBounds(filters.range);
 }
 
 /** "All sports", then the profile's own sports by display name. */

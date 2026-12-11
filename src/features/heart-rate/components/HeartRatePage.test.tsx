@@ -2,6 +2,7 @@ import { mockIPC } from '@tauri-apps/api/mocks';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+import type { AbnormalHrEventRow } from '../../../ipc/bindings/AbnormalHrEventRow';
 import type { HealthRange } from '../../../ipc/bindings/HealthRange';
 import type { HeartRateSummary } from '../../../ipc/bindings/HeartRateSummary';
 import { throwValue } from '../../../ipc/test-helpers';
@@ -12,19 +13,24 @@ interface ChartRecord {
   series: { label?: string; stroke?: unknown }[];
   data: unknown[];
   setCursor?: (u: { cursor: { idx: number | null } }) => void;
+  hasMarkers: boolean;
   destroyed: boolean;
 }
 
 const charts = vi.hoisted(() => ({ created: [] as ChartRecord[] }));
 vi.mock('uplot', () => ({
   default: class {
+    static pxRatio = 1;
     width = 640;
     height = 260;
     record: ChartRecord;
     constructor(
       opts: {
         series: ChartRecord['series'];
-        hooks?: { setCursor?: ((u: { cursor: { idx: number | null } }) => void)[] };
+        hooks?: {
+          setCursor?: ((u: { cursor: { idx: number | null } }) => void)[];
+          draw?: unknown[];
+        };
       },
       data: unknown[],
     ) {
@@ -33,6 +39,7 @@ vi.mock('uplot', () => ({
         series: opts.series,
         data,
         ...(setCursor === undefined ? {} : { setCursor }),
+        hasMarkers: (opts.hooks?.draw?.length ?? 0) > 0,
         destroyed: false,
       };
       charts.created.push(this.record);
@@ -52,12 +59,14 @@ const COLOURS = {
     '--color-data-categorical-red': 'rgb(215, 45, 55)',
     '--color-text-secondary': 'rgb(100, 100, 100)',
     '--color-border': 'rgb(220, 220, 220)',
+    '--color-icon-warning': 'rgb(200, 120, 0)',
   },
   dark: {
     '--color-data-categorical-blue': 'rgb(60, 150, 255)',
     '--color-data-categorical-red': 'rgb(255, 105, 97)',
     '--color-text-secondary': 'rgb(180, 180, 180)',
     '--color-border': 'rgb(60, 60, 60)',
+    '--color-icon-warning': 'rgb(255, 180, 60)',
   },
 } as Record<'light' | 'dark', Record<string, string>>;
 
@@ -65,8 +74,28 @@ let dark = false;
 const appearanceListeners = new Set<() => void>();
 let sent: { range: HealthRange; endDate: string; startDate?: string }[] = [];
 let reply: (args: { range: HealthRange; endDate: string; startDate?: string }) => HeartRateSummary;
+let abnormalSent: { startDate: string; endDate: string }[] = [];
+let abnormalEvents: AbnormalHrEventRow[] = [];
 
 const realComputedStyle = window.getComputedStyle.bind(window);
+
+// The start date and bucket size the mock replies with for each preset range.
+const DEFAULT_STARTS: Record<HealthRange, string> = {
+  day1: '2026-12-06',
+  days7: '2026-11-30',
+  weeks4: '2026-11-09',
+  year1: '2025-12-08',
+  all: '2024-01-01',
+  custom: '2025-12-08',
+};
+const GRANULARITY: Record<HealthRange, HeartRateSummary['granularity']> = {
+  day1: 'intraday',
+  days7: 'daily',
+  weeks4: 'daily',
+  year1: 'weekly',
+  all: 'monthly',
+  custom: 'weekly',
+};
 
 function sampleSummary(range: HealthRange, endDate: string, startDate?: string): HeartRateSummary {
   if (range === 'day1') {
@@ -84,19 +113,10 @@ function sampleSummary(range: HealthRange, endDate: string, startDate?: string):
       ],
     };
   }
-  const resolvedStart =
-    startDate ??
-    (range === 'days7'
-      ? '2026-11-30'
-      : range === 'weeks4'
-        ? '2026-11-09'
-        : range === 'all'
-          ? '2024-01-01'
-          : '2025-12-08');
+  const resolvedStart = startDate ?? DEFAULT_STARTS[range];
   return {
     source: 'monitoring',
-    granularity:
-      range === 'all' ? 'monthly' : range === 'year1' || range === 'custom' ? 'weekly' : 'daily',
+    granularity: GRANULARITY[range],
     startDate: resolvedStart,
     endDate,
     availableYears: [2026, 2025, 2024],
@@ -131,6 +151,8 @@ beforeEach(() => {
   charts.created = [];
   sent = [];
   reply = ({ range, endDate }) => sampleSummary(range, endDate);
+  abnormalSent = [];
+  abnormalEvents = [];
 
   vi.stubGlobal('matchMedia', (query: string) => ({
     media: query,
@@ -166,6 +188,10 @@ beforeEach(() => {
       const payload = args as { range: HealthRange; endDate: string };
       sent.push(payload);
       return reply(payload);
+    }
+    if (cmd === 'list_abnormal_hr_events') {
+      abnormalSent.push(args as { startDate: string; endDate: string });
+      return abnormalEvents;
     }
     throw new Error(`unexpected command ${cmd}`);
   });
@@ -357,5 +383,54 @@ describe('fallback banner, empty state, error state and appearance switching', (
     expect(charts.created[0]?.destroyed).toBe(true);
     expect(charts.created[1]?.series[1]?.stroke).toBe('rgb(60, 150, 255)');
     expect(charts.created[1]?.series[2]?.stroke).toBe('rgb(255, 105, 97)');
+  });
+});
+
+describe('abnormal heart-rate alerts', () => {
+  // 2026-12-06 14:21 UTC, inside the default 1 Year window (2025-12-08 to 2026-12-06).
+  const alert: AbnormalHrEventRow = {
+    calendarDate: '2026-12-06',
+    eventUtc: Date.UTC(2026, 11, 6, 14, 21) / 1000,
+    hrValue: 128,
+    thresholdValue: null,
+  };
+
+  test('asks for alerts in the shown window and hides the card when there are none', async () => {
+    const { container } = await openPage();
+    expect(abnormalSent).toEqual([{ startDate: '2025-12-08', endDate: '2026-12-06' }]);
+    expect(container.textContent).not.toContain('Abnormal Heart Rate Events');
+    expect(container.textContent).not.toContain('Abnormal alert');
+    expect(charts.created.at(-1)?.hasMarkers).toBe(false);
+  });
+
+  test('marks the chart and lists each alert with a dash for no threshold', async () => {
+    abnormalEvents = [alert, { ...alert, eventUtc: alert.eventUtc - 3600, thresholdValue: 120 }];
+    const { container } = await openPage();
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain('Abnormal Heart Rate Events');
+    });
+    expect(container.textContent).toContain('Abnormal alert');
+    expect(charts.created.at(-1)?.hasMarkers).toBe(true);
+    const rows = [...container.querySelectorAll('tbody tr')].map((row) => row.textContent);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('6 Dec 2026');
+    expect(rows[0]).toContain('128 bpm');
+    expect(rows[0]).toContain('–');
+    expect(rows[1]).toContain('120 bpm');
+  });
+
+  test('keeps the markers when the appearance redraws the chart', async () => {
+    abnormalEvents = [alert];
+    await openPage();
+    await vi.waitFor(() => {
+      expect(charts.created.at(-1)?.hasMarkers).toBe(true);
+    });
+    const before = charts.created.length;
+    dark = true;
+    act(() => {
+      for (const listener of appearanceListeners) listener();
+    });
+    expect(charts.created).toHaveLength(before + 1);
+    expect(charts.created.at(-1)?.hasMarkers).toBe(true);
   });
 });

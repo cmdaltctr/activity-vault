@@ -8,7 +8,7 @@ import type { HeartRateSummary } from '../../../ipc/bindings/HeartRateSummary';
 import { monthShort } from '../../../shared/lib/dates';
 import { softFill } from '../../../shared/lib/tokens';
 import { formatHeartRate } from '../../../shared/lib/units';
-import { formatCalendarDate } from './range';
+import { formatCalendarDate } from '../../../shared/lib/health-range';
 
 /** Astryx token names resolved at runtime by `src/shared/lib/tokens.ts`. */
 export const HEART_RATE_TOKENS = {

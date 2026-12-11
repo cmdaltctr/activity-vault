@@ -21,6 +21,7 @@ const COUNTS: RebuildCounts = {
   filesRead: 3,
   activitiesStored: 1,
   monitoringStored: 0,
+  jsonStored: 0,
   duplicatesSkipped: 0,
   damaged: 1,
   notActivity: 1,
@@ -40,12 +41,16 @@ interface Mock {
   fail?: Partial<Record<string, Failure>>;
   /** Runs before each file read, for example to cancel part way. */
   beforeRead?: (index: number) => void;
+  /** The kind of each file; all `fit` by default. */
+  kinds?: ('fit' | 'json')[];
+  /** Replies to `insert_rebuilt_json`, by index; `imported` by default. */
+  json?: Partial<Record<number, unknown>>;
 }
 
 const DISK_FULL: Failure = { kind: 'io', message: 'The disk is full.' };
 
 /** Mocks the rebuild commands; returns the commands in the order they were sent. */
-function mockRebuild({ files = FILES, fail = {}, beforeRead }: Mock = {}) {
+function mockRebuild({ files = FILES, fail = {}, beforeRead, kinds, json = {} }: Mock = {}) {
   const sent: [string, unknown][] = [];
   mockIPC((cmd, args) => {
     sent.push([cmd, args]);
@@ -53,7 +58,11 @@ function mockRebuild({ files = FILES, fail = {}, beforeRead }: Mock = {}) {
     if (failure) return throwValue(failure);
     switch (cmd) {
       case 'begin_rebuild':
-        return { sessionId: SESSION, total: files.length };
+        return {
+          sessionId: SESSION,
+          total: files.length,
+          fileKinds: kinds ?? files.map(() => 'fit'),
+        };
       case 'read_rebuild_file': {
         const { index } = args as { index: number };
         beforeRead?.(index);
@@ -61,6 +70,10 @@ function mockRebuild({ files = FILES, fail = {}, beforeRead }: Mock = {}) {
       }
       case 'insert_rebuilt_file':
         return 'imported';
+      case 'insert_rebuilt_json': {
+        const reply = json[(args as { index: number }).index];
+        return reply ?? { kind: 'saved', outcome: 'imported' };
+      }
       case 'commit_rebuild':
         return COUNTS;
       default:
@@ -295,7 +308,7 @@ describe('runRebuild (design D13, spec activity-import "Rebuild" and "Rebuild fa
     const sent: string[] = [];
     mockIPC((cmd) => {
       sent.push(cmd);
-      if (cmd === 'begin_rebuild') return { sessionId: SESSION, total: 1 };
+      if (cmd === 'begin_rebuild') return { sessionId: SESSION, total: 1, fileKinds: ['fit'] };
       if (cmd === 'read_rebuild_file') throw new TypeError('bug');
       return null;
     });
@@ -319,6 +332,63 @@ describe('runRebuild (design D13, spec activity-import "Rebuild" and "Rebuild fa
   });
 });
 
+describe('runRebuild with Garmin Connect JSON files (ADR-017)', () => {
+  const JSON_FILES = [bytes('walk-gps-hr.fit'), new ArrayBuffer(1), new ArrayBuffer(1)];
+
+  test('JSON files are stored by Rust, never read or decoded in the UI', async () => {
+    const { sent, commands } = mockRebuild({
+      files: JSON_FILES,
+      kinds: ['fit', 'json', 'json'],
+      json: { 2: { kind: 'not_activity' } },
+    });
+    await expect(run().result).resolves.toEqual({ kind: 'done', counts: COUNTS });
+    expect(commands()).toEqual([
+      'begin_rebuild',
+      'read_rebuild_file',
+      'insert_rebuilt_file',
+      'insert_rebuilt_json',
+      'insert_rebuilt_json',
+      'commit_rebuild',
+    ]);
+    expect(sent[3]).toEqual(['insert_rebuilt_json', { sessionId: SESSION, index: 1 }]);
+  });
+
+  test('a damaged JSON copy is recorded as damaged and the rebuild goes on', async () => {
+    const { sent, commands } = mockRebuild({
+      files: JSON_FILES.slice(0, 2),
+      kinds: ['json', 'fit'],
+      fail: { insert_rebuilt_json: { kind: 'archive_damaged', message: 'Damaged.' } },
+    });
+    await expect(run().result).resolves.toEqual({ kind: 'done', counts: COUNTS });
+    expect(commands()).toEqual([
+      'begin_rebuild',
+      'insert_rebuilt_json',
+      'skip_rebuilt_file',
+      'read_rebuild_file',
+      'skip_rebuilt_file',
+      'commit_rebuild',
+    ]);
+    expect(sent[2]).toEqual([
+      'skip_rebuilt_file',
+      { sessionId: SESSION, index: 0, status: 'damaged' },
+    ]);
+  });
+
+  test('any other JSON failure stops the rebuild and keeps the old database', async () => {
+    const { commands } = mockRebuild({
+      files: JSON_FILES.slice(1),
+      kinds: ['json', 'json'],
+      fail: { insert_rebuilt_json: DISK_FULL },
+    });
+    await expect(run().result).resolves.toEqual({
+      kind: 'failed',
+      message: 'The disk is full.',
+      profileClosed: false,
+    });
+    expect(commands()).toEqual(['begin_rebuild', 'insert_rebuilt_json', 'abort_rebuild']);
+  });
+});
+
 describe('rebuildRows', () => {
   test('lists every count with its label, for the result rows', () => {
     expect(
@@ -326,6 +396,7 @@ describe('rebuildRows', () => {
         filesRead: 75,
         activitiesStored: 72,
         monitoringStored: 0,
+        jsonStored: 4,
         duplicatesSkipped: 1,
         damaged: 1,
         notActivity: 1,
@@ -333,6 +404,7 @@ describe('rebuildRows', () => {
     ).toEqual([
       { label: 'Original files read', value: 75 },
       { label: 'Activities stored', value: 72 },
+      { label: 'Garmin Connect files stored', value: 4 },
       { label: 'Duplicates skipped', value: 1 },
       { label: 'Damaged files', value: 1 },
       { label: 'Files with no activity', value: 1 },

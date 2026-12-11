@@ -1,0 +1,31 @@
+[
+  {
+    "userProfilePK": 1000001,
+    "calendarDate": "2024-03-02",
+    "timestamp": "2024-03-02T08:00:00.0",
+    "sport": "RUNNING",
+    "subSport": "GENERIC",
+    "trainingStatus": "PRODUCTIVE",
+    "fitnessLevelTrend": "INCREASING",
+    "loadLevelTrend": "OPTIMAL",
+    "weeklyTrainingLoadSum": 620,
+    "loadTunnelMin": 400,
+    "loadTunnelMax": 800
+  },
+  {
+    "userProfilePK": 1000001,
+    "calendarDate": "2024-03-09",
+    "timestamp": "2024-03-09T08:00:00.0",
+    "sport": "RUNNING",
+    "trainingStatus": "MAINTAINING",
+    "weeklyTrainingLoadSum": 540,
+    "loadTunnelMin": 420,
+    "loadTunnelMax": 820
+  },
+  {
+    "userProfilePK": 1000001,
+    "calendarDate": "2024-03-10",
+    "sport": "RUNNING",
+    "trainingStatus": 7
+  }
+]

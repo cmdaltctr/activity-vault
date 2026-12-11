@@ -2,14 +2,17 @@
 //!
 //! The UI drives the loop: `begin_rebuild`, then for each index `0..total`
 //! `read_rebuild_file`, decode, and `insert_rebuilt_file` or `skip_rebuilt_file`, then
-//! `commit_rebuild` (or `abort_rebuild` on an error or a cancel).
+//! `commit_rebuild` (or `abort_rebuild` on an error or a cancel). A Garmin Connect JSON
+//! file (`fileKinds[index] === 'json'`) goes to `insert_rebuilt_json` instead (ADR-017).
 
 use tauri::State;
 use tauri::ipc::Response;
 use vault_core::Error;
 use vault_core::domain::{FileStatus, ParsedActivity, ParsedMonitoring};
+use vault_core::import::garmin_json::JsonImportResult;
 use vault_core::import::rebuild::{
     RebuildCounts, RebuildSession, RebuildStart, insert_rebuilt,
+    insert_rebuilt_json as core_insert_rebuilt_json,
     insert_rebuilt_monitoring as core_insert_rebuilt_monitoring, record_rebuilt_skipped,
 };
 use vault_core::import::save::SaveOutcome;
@@ -73,6 +76,22 @@ pub async fn insert_rebuilt_monitoring(
         s.with_rebuild(&session_id, |session| {
             let sha = hash_at(session, index)?;
             core_insert_rebuilt_monitoring(session, &sha, &parsed)
+        })
+    })
+    .await
+}
+
+/// Parses archived Garmin Connect JSON file `index` and stores its rows in the new database.
+#[tauri::command]
+pub async fn insert_rebuilt_json(
+    state: State<'_, SharedState>,
+    session_id: String,
+    index: u32,
+) -> Result<JsonImportResult, CommandError> {
+    blocking(&state, move |s| {
+        s.with_rebuild(&session_id, |session| {
+            let sha = hash_at(session, index)?;
+            core_insert_rebuilt_json(session, &sha)
         })
     })
     .await

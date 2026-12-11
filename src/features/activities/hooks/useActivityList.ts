@@ -1,10 +1,10 @@
 // State and data of the Activities page (task 8.1): filters, sort, rows per page, pagination,
 // and matching rows. Every query key starts with the profile, so imports and rebuilds refresh it.
-import type { DateRange } from '@astryxdesign/core/DateRangeInput';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 
 import { listActivities, listSports, listYears } from '../../../ipc/queries';
+import type { DateBounds } from '../../../shared/lib/date-bounds';
 import {
   ALL,
   NO_FILTERS,
@@ -33,7 +33,7 @@ export interface ActivityList {
   setSport: (value: string | null) => void;
   /** Takes a Selector value: a year, or `ALL`. */
   setYear: (value: string | null) => void;
-  setRange: (range: DateRange | null) => void;
+  setRange: (range: DateBounds) => void;
   clearFilters: () => void;
   isFiltered: boolean;
   sportOptions: FilterOption[];

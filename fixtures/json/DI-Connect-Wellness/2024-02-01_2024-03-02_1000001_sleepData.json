@@ -1,0 +1,29 @@
+[
+  {
+    "userProfilePK": 1000001,
+    "calendarDate": "2024-03-01",
+    "sleepStartTimestampGMT": "2024-02-29T22:30:00.0",
+    "sleepEndTimestampGMT": "2024-03-01T06:30:00.0",
+    "sleepWindowConfirmationType": "ENHANCED_CONFIRMED_FINAL",
+    "deepSleepSeconds": 5400,
+    "lightSleepSeconds": 16200,
+    "remSleepSeconds": 5400,
+    "awakeSleepSeconds": 1800,
+    "unmeasurableSeconds": 0,
+    "retro": false,
+    "averageRespiration": 14.0
+  },
+  {
+    "userProfilePK": 1000001,
+    "calendarDate": "2024-03-02",
+    "sleepStartTimestampGMT": "2024-03-01T23:00:00.0",
+    "sleepEndTimestampGMT": "2024-03-02T06:00:00.0",
+    "sleepWindowConfirmationType": "UNCONFIRMED",
+    "deepSleepSeconds": 3600,
+    "lightSleepSeconds": 14400,
+    "remSleepSeconds": 3600,
+    "awakeSleepSeconds": 3600,
+    "unmeasurableSeconds": 600,
+    "retro": true
+  }
+]

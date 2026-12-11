@@ -127,3 +127,47 @@ fn seen_status_reports_an_unknown_stored_status_as_a_database_error() {
     let err = seen_status(&conn, SHA_ABC).unwrap_err();
     assert_eq!(err.kind(), "sqlite");
 }
+
+#[test]
+fn archive_kind_names_each_extension_and_reads_it_back() {
+    assert_eq!(ArchiveKind::Fit.extension(), "fit");
+    assert_eq!(ArchiveKind::Json.extension(), "json");
+    assert_eq!(ArchiveKind::from_extension("fit"), Some(ArchiveKind::Fit));
+    assert_eq!(ArchiveKind::from_extension("json"), Some(ArchiveKind::Json));
+    assert_eq!(ArchiveKind::from_extension("FIT"), None);
+    assert_eq!(ArchiveKind::from_extension("zip"), None);
+}
+
+#[test]
+fn archive_path_kind_uses_the_kind_extension_in_the_hash_bucket() {
+    let dir = Path::new("/archive");
+    assert_eq!(
+        archive_path_kind(dir, SHA_ABC, ArchiveKind::Json).unwrap(),
+        dir.join("ba").join(format!("{SHA_ABC}.json"))
+    );
+    assert_eq!(
+        archive_path_kind(dir, SHA_ABC, ArchiveKind::Fit).unwrap(),
+        archive_path(dir, SHA_ABC).unwrap()
+    );
+    let err = archive_path_kind(dir, "../x", ArchiveKind::Json).unwrap_err();
+    assert_eq!(err.kind(), "invalid_input");
+}
+
+#[test]
+fn split_archive_name_accepts_only_a_hash_with_a_known_extension() {
+    assert_eq!(
+        split_archive_name(&format!("{SHA_ABC}.json")),
+        Some((SHA_ABC, ArchiveKind::Json))
+    );
+    assert_eq!(
+        split_archive_name(&format!("{SHA_ABC}.fit")),
+        Some((SHA_ABC, ArchiveKind::Fit))
+    );
+    assert_eq!(split_archive_name(&format!("{SHA_ABC}.json.tmp")), None);
+    assert_eq!(split_archive_name(&format!("{SHA_ABC}.zip")), None);
+    assert_eq!(split_archive_name("short.json"), None);
+    assert_eq!(
+        split_archive_name(&format!("{}.json", SHA_ABC.to_uppercase())),
+        None
+    );
+}

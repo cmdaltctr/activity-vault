@@ -163,7 +163,7 @@ function IcloudSyncCard({
         )}
         <Switch
           label="Enable iCloud Drive sync"
-          description="Automatically creates iCloud Drive / Activity Vault and copies profiles, original .FIT files and verified watch backups. Live databases stay on this Mac."
+          description="Automatically creates iCloud Drive / Activity Vault and copies profiles, original .FIT and Garmin Connect JSON files, and verified watch backups. Live databases stay on this Mac."
           value={data.enabled}
           isLoading={saving}
           onChange={(checked) => {

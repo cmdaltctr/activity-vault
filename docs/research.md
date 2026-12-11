@@ -162,7 +162,16 @@ Verified on 2026-12-06 and 2026-12-07 against the Fenix 3 HR and `@garmin/fitsdk
 - **Schedule read-only merge (verified 2026-12-07, TDR-011):** Before writing a new `FIT_TYPE_7` batch to `GARMIN/NEWFILES`, Activity Vault reads any existing `GARMIN/SCHEDULE/SCHEDULE.FIT` read-only and merges non-conflicting external entries (deduplicated by `(serialNumber, timeCreated, scheduledTime)`).
 - **20-workout cap on older watches (conservative UI warning, exact firmware limit UNVERIFIED):** Older watches may enforce a firmware limit on stored workouts, so the UI warns when distinct synced workouts exceed 20.
 
-## 11. Sources
+## 11. Garmin Connect JSON export (researched 2026-12-11)
+
+- The bulk export holds JSON-only data in `DI_CONNECT/`: Wellness (sleep, abnormal heart-rate alerts), Metrics (VO2 Max, Max MET, training history), Aggregator (hydration) and Fitness (gear, workouts, training plans, weekly reports). FIT files do not carry these.
+- Many file names start with the owner's email or numeric account ID, and many records hold `userProfilePK`. The app reads only 10 name patterns, cleans the names and drops account fields (ADR-017, `docs/api/integrations.md`).
+- Export files cover overlapping date windows, so the same night or day appears in two files. Rows merge by a fixed rank with the file hash as the last tie-break.
+- Dates are local `calendarDate` values. Queries group by these strings and never use the Mac's time zone (tested under two `TZ` values).
+- Parsing is in Rust (`serde_json`, already a dependency), not TypeScript: JSON needs no FIT SDK, and Rust already owns hashing and SQLite (ADR-017).
+- Checked against the owner's real export on 2026-12-11 (TDR-016): 24 allowlisted files, about 1,700 records, none damaged, and no account ID or email in the database. The real export has no REM or sleep scores, empty gear and plan lists, and a weekly report file that holds only report settings.
+
+## 12. Sources
 
 - Garmin FIT JS SDK: https://github.com/garmin/fit-javascript-sdk
 - Fenix 5 USB mode: https://www8.garmin.com/manuals/webhelp/fenix5/EN-US/GUID-1500E73F-F386-49AF-A542-25D4B1655A08.html

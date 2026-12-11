@@ -24,6 +24,7 @@ For findings, workarounds and quirks, see the [TDR index](../tdr/README.md).
 | [014](./014-schema-v2-detailed-metrics-and-monitoring-fit.md) | Schema v2 for detailed activity metrics, best efforts and monitoring FIT files | 2026-12-07 | Accepted              |
 | [015](./015-privacy-safe-diagnostic-logs-and-mcp-tool.md)     | Privacy-safe diagnostic logs in Settings and MCP                               | 2026-12-07 | Accepted              |
 | [016](./016-default-enabled-auto-icloud-sync.md)              | Default-enabled automatic iCloud Drive sync with per-Mac opt-out toggles       | 2026-12-07 | Accepted              |
+| [017](./017-schema-v3-garmin-connect-json-archive.md)         | Schema v3 and archived Garmin Connect JSON files                               | 2026-12-11 | Accepted              |
 | [018](./018-fit-type-7-schedule-writes-via-newfiles.md)       | FIT_TYPE_7 schedule writes via GARMIN/NEWFILES and profile calendar storage    | 2026-12-07 | Accepted              |
 
 ## How to add an ADR

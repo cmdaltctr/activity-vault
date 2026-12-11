@@ -3,7 +3,8 @@
  *
  * The UI drives the loop: `startImport`, then for each file in `plan.newFiles`
  * `readImportFile`, decode, and `saveImportFile` or `skipImportFile`, then `endImport`
- * (also on cancel). The steps are in `docs/import.md`. Every call rejects with an `IpcError`.
+ * (also on cancel). A file with `kind: 'json'` is not decoded: `importJsonFile` parses and
+ * stores it in Rust (ADR-017). The steps are in `docs/import.md`. Every call rejects with an `IpcError`.
  */
 import { Channel } from '@tauri-apps/api/core';
 
@@ -11,6 +12,7 @@ import type { FileStatus } from './bindings/FileStatus';
 import type { ImportPlan } from './bindings/ImportPlan';
 import type { ImportProgress } from './bindings/ImportProgress';
 import type { ImportSource } from './bindings/ImportSource';
+import type { JsonImportResult } from './bindings/JsonImportResult';
 import type { ParsedActivity } from './bindings/ParsedActivity';
 import type { ParsedMonitoring } from './bindings/ParsedMonitoring';
 import type { SaveOutcome } from './bindings/SaveOutcome';
@@ -54,6 +56,14 @@ export function saveImportMonitoring(
   parsed: ParsedMonitoring,
 ): Promise<SaveOutcome> {
   return invokeTyped('save_import_monitoring', { sessionId, index, parsed });
+}
+
+/**
+ * Parses Garmin Connect JSON file `index` in Rust, archives it and stores its rows. Malformed
+ * and unsupported files resolve to `damaged` and `not_activity` and are recorded as such.
+ */
+export function importJsonFile(sessionId: string, index: number): Promise<JsonImportResult> {
+  return invokeTyped('import_json_file', { sessionId, index });
 }
 
 /** Records file `index` as damaged or not an activity. */

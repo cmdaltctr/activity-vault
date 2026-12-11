@@ -194,6 +194,10 @@ Write the record in the same PR as the code. Link it from the OpenSpec design or
 - One sport-to-colour map (Astryx categorical palette) in `src/shared/lib/sports.ts`, used by list, map, charts and totals.
   - Every sport family colour is also an Astryx Badge variant, so list badges match the map and charts. Only the `other` family is neutral. Profile colours (`PALETTE`) are separate and may use any data colour.
   - Canvas code (map, charts) reads plain colours through `tokens.ts` and redraws when `useAppearance()` (`src/shared/lib/use-appearance.ts`) changes.
+- **Shared patterns: reuse them, do not rebuild them.** Before you build a control, look in `src/shared/ui/` for one that already does the job. Astryx's default for a control is not always the app's style.
+  - **Tabs:** `PillTabs` (`src/shared/ui/PillTabs.tsx`): a wrapping row of pill buttons, the selected one primary, with an optional count badge. Never use the underlined Astryx `TabList` (ESLint blocks it).
+  - **Dates on time-series pages** (Heart Rate, Steps, Sleep, Training & Fitness): `HealthPeriodStepper` and `HealthRangeSwitch`, then `HealthDateFilters` (Year, Start date, End date), driven by `useHealthDateState`. The Rust summary returns `available_years` for the Year list. Activities uses the same `DateBoundsInputs`. Never ship a stepper with no Year and Start/End pickers.
+  - When you delegate UI work, name the shared component in the brief.
 - Tabular numbers in tables. Units: km, m, km/h, min/km. Durations: h:mm (activities), m:ss (laps). A missing value is `DASH` from `src/shared/lib/units.ts`.
 - **Map** (`src/features/activity/`):
   - OpenFreeMap `positron` in light mode and `dark` in dark mode. If the style fails, a blank style with only a background keeps the route visible.

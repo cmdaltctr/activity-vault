@@ -1,0 +1,27 @@
+[
+  {
+    "userProfilePK": 1000001,
+    "calendarDate": "2024-03-03",
+    "timestampLocal": "2024-03-03T09:00:00.0",
+    "valueInML": 250.0,
+    "hydrationSource": "MANUAL",
+    "capped": false
+  },
+  {
+    "userProfilePK": 1000001,
+    "calendarDate": "2024-03-03",
+    "timestampLocal": "2024-03-03T09:05:00.0",
+    "valueInML": -250.0,
+    "hydrationSource": "MANUAL",
+    "capped": false
+  },
+  {
+    "userProfilePK": 1000001,
+    "calendarDate": "2024-03-04",
+    "timestampLocal": "2024-03-04T18:00:00.0",
+    "valueInML": 1000.0,
+    "measuredSweatLossInML": 400.0,
+    "hydrationSource": "MANUAL",
+    "capped": true
+  }
+]

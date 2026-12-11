@@ -71,6 +71,16 @@ fn open_app_creates_every_table_with_version_wal_and_foreign_keys() {
         "monitoring_days",
         "monitoring_hr_samples",
         "monitoring_step_buckets",
+        "sleep_nights",
+        "abnormal_hr_events",
+        "vo2_max_records",
+        "max_met_metrics",
+        "training_history",
+        "hydration_logs",
+        "gear",
+        "imported_workouts",
+        "imported_training_plans",
+        "weekly_training_reports",
     ] {
         let found: i64 = conn
             .query_row(
@@ -122,6 +132,53 @@ fn open_app_refuses_a_version_mismatch_without_changing_the_file() {
             expected: SCHEMA_VERSION
         }
     ));
+}
+
+#[test]
+fn schema_v3_refuses_a_schema_v2_database_so_the_user_rebuilds() {
+    assert_eq!(SCHEMA_VERSION, 3);
+    let (_dir, path) = temp_db();
+    drop(open_app(&path).unwrap());
+    set_user_version(&path, 2);
+    let err = open_app(&path).unwrap_err();
+    assert_eq!(err.kind(), "schema_mismatch");
+    assert!(matches!(
+        err,
+        Error::SchemaMismatch {
+            found: 2,
+            expected: 3
+        }
+    ));
+    // The file is left as it was.
+    let raw = Connection::open(&path).unwrap();
+    let version: i32 = raw
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
+    assert_eq!(version, 2);
+}
+
+#[test]
+fn json_rows_need_their_source_file() {
+    let (_dir, path) = temp_db();
+    let conn = open_app(&path).unwrap();
+    let err = conn
+        .execute(
+            "INSERT INTO sleep_nights (calendar_date, retro, source_sha256) \
+             VALUES ('2024-03-02', 0, ?1)",
+            [HASH_A],
+        )
+        .unwrap_err();
+    assert_eq!(
+        err.sqlite_error_code(),
+        Some(ErrorCode::ConstraintViolation)
+    );
+    insert_file(&conn, HASH_A, "imported").unwrap();
+    conn.execute(
+        "INSERT INTO sleep_nights (calendar_date, retro, source_sha256) \
+         VALUES ('2024-03-02', 0, ?1)",
+        [HASH_A],
+    )
+    .unwrap();
 }
 
 #[test]
@@ -302,6 +359,16 @@ fn only_streams_has_position_columns() {
         "monitoring_days",
         "monitoring_hr_samples",
         "monitoring_step_buckets",
+        "sleep_nights",
+        "abnormal_hr_events",
+        "vo2_max_records",
+        "max_met_metrics",
+        "training_history",
+        "hydration_logs",
+        "gear",
+        "imported_workouts",
+        "imported_training_plans",
+        "weekly_training_reports",
     ] {
         let mut stmt = conn
             .prepare("SELECT name FROM pragma_table_info(?1)")

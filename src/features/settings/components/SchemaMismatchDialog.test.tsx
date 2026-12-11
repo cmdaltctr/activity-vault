@@ -21,6 +21,7 @@ const COUNTS = {
   filesRead: 1,
   activitiesStored: 1,
   monitoringStored: 0,
+  jsonStored: 0,
   duplicatesSkipped: 0,
   damaged: 0,
   notActivity: 0,
@@ -48,7 +49,7 @@ function mockRebuild(isHeld: boolean) {
     sent.push(cmd);
     switch (cmd) {
       case 'begin_rebuild':
-        return { sessionId: SESSION, total: 1 };
+        return { sessionId: SESSION, total: 1, fileKinds: ['fit'] };
       case 'read_rebuild_file':
         if (isHeld) await held;
         return WALK;

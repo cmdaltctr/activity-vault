@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { isHealthRange } from '../../../shared/lib/use-health-date-state';
+import { isHealthRange } from './use-health-date-state';
 import {
   addUtcDays,
   addUtcYears,
@@ -12,7 +12,7 @@ import {
   rangeSubtitle,
   stepEndDate,
   todayIso,
-} from './range';
+} from './health-range';
 
 describe('UTC calendar stepping', () => {
   test('addUtcDays steps across month, year and leap boundaries cleanly', () => {
@@ -94,5 +94,6 @@ describe('range formatting and labels', () => {
   test('todayIso formats a local Date as YYYY-MM-DD', () => {
     expect(todayIso(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05');
     expect(todayIso(new Date(2026, 11, 6, 0, 1))).toBe('2026-12-06');
+    expect(todayIso(new Date(999, 0, 2))).toBe('0999-01-02');
   });
 });

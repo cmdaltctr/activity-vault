@@ -5,7 +5,7 @@ use std::path::Path;
 use tempfile::TempDir;
 
 use super::*;
-use crate::archive::{archive_path, sha256_hex};
+use crate::archive::{ArchiveKind, archive_path, sha256_hex};
 
 const BYTES: &[u8] = b"synthetic FIT bytes for the archive tests";
 
@@ -73,7 +73,8 @@ fn a_write_that_fails_part_way_leaves_no_partial_file() {
         file.write_all(&bytes[..bytes.len() / 2])?;
         Err(std::io::Error::other("no space left on device"))
     };
-    let err = write_archive_with(dir.path(), &sha, BYTES, half_then_fail).unwrap_err();
+    let err =
+        write_archive_with(dir.path(), &sha, ArchiveKind::Fit, BYTES, half_then_fail).unwrap_err();
     assert_eq!(err.kind(), "io");
     assert!(
         all_files(dir.path()).is_empty(),
@@ -196,4 +197,44 @@ fn read_archived_refuses_a_bad_hash_and_reports_a_missing_file() {
         read_archived(dir.path(), &missing).unwrap_err().kind(),
         "io"
     );
+}
+
+#[test]
+fn write_archive_kind_stores_json_bytes_at_the_json_path_and_reads_them_back() {
+    let dir = archive_dir();
+    let bytes = br#"[{"calendarDate":"2024-03-02"}]"#;
+    let sha = sha256_hex(bytes);
+    let path = write_archive_kind(dir.path(), &sha, ArchiveKind::Json, bytes).unwrap();
+    assert_eq!(
+        path,
+        crate::archive::archive_path_kind(dir.path(), &sha, ArchiveKind::Json).unwrap()
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    // Only the .json copy exists: no .fit copy and no .tmp left behind.
+    assert_eq!(all_files(dir.path()), vec![path]);
+    assert_eq!(
+        read_archived_kind(dir.path(), &sha, ArchiveKind::Json).unwrap(),
+        bytes
+    );
+    assert_eq!(read_archived(dir.path(), &sha).unwrap_err().kind(), "io");
+}
+
+#[test]
+fn write_archive_kind_refuses_bytes_that_do_not_match_and_leaves_nothing() {
+    let dir = archive_dir();
+    let sha = sha256_hex(b"other bytes");
+    let err = write_archive_kind(dir.path(), &sha, ArchiveKind::Json, BYTES).unwrap_err();
+    assert_eq!(err.kind(), "io");
+    assert!(all_files(dir.path()).is_empty());
+}
+
+#[test]
+fn read_archived_kind_refuses_a_changed_json_file() {
+    let dir = archive_dir();
+    let sha = sha256_hex(BYTES);
+    let path = write_archive_kind(dir.path(), &sha, ArchiveKind::Json, BYTES).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    std::fs::write(&path, b"changed").unwrap();
+    let err = read_archived_kind(dir.path(), &sha, ArchiveKind::Json).unwrap_err();
+    assert!(err.to_string().contains("checksum"), "{err}");
 }

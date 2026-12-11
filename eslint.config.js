@@ -43,7 +43,17 @@ export default defineConfig(
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: [{ regex: '^@tauri-apps/', message: tauriImportMessage }, nodeImportPattern] },
+        {
+          patterns: [
+            { regex: '^@tauri-apps/', message: tauriImportMessage },
+            nodeImportPattern,
+            {
+              regex: '^@astryxdesign/core/TabList$',
+              message:
+                'Use PillTabs from src/shared/ui/PillTabs.tsx: the app has one tab style (AGENTS.md section 10).',
+            },
+          ],
+        },
       ],
     },
   },

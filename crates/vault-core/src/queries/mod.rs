@@ -18,17 +18,22 @@
 pub mod agent;
 mod calendar;
 mod detail;
+mod fitness_library;
 mod health;
 mod health_common;
 mod health_steps;
+mod hydration;
+mod json_range;
 mod list;
 pub(crate) mod period;
 mod records;
 mod records_dynamic;
 mod records_yoga;
 mod series;
+mod sleep;
 mod thin;
 mod totals;
+mod training_fitness;
 
 #[cfg(test)]
 pub(crate) mod test_support;
@@ -40,10 +45,15 @@ pub use calendar::{
     CalendarActivityRow, CalendarYearDay, get_calendar_year_days, list_calendar_activities,
 };
 pub use detail::{ActivityDetail, ActivityLap, get_activity};
+pub use fitness_library::{
+    GearRow, ImportedTrainingPlanRow, ImportedWorkoutRow, WeeklyTrainingReportRow, list_gear,
+    list_imported_training_plans, list_imported_workouts, list_weekly_training_reports,
+};
 pub use health::{
     HealthDataSource, HealthGranularity, HealthRange, HeartRatePoint, HeartRateSummary,
     StepsBucket, StepsGrouping, StepsSummary, get_heart_rate_summary, get_steps_summary,
 };
+pub use hydration::{HydrationPoint, HydrationSummary, get_hydration_summary};
 pub use list::{ActivityFilter, ActivityRow, list_activities, list_sports, list_years};
 pub use records::{
     PersonalRecordRow, PersonalRecordTabCounts, PersonalRecordsResponse, RecordPeriod,
@@ -51,7 +61,15 @@ pub use records::{
 };
 pub use records_dynamic::DynamicSportTab;
 pub use series::{AGENT_MAX_POINTS, RouteBounds, Series, SeriesOptions, get_series};
+pub use sleep::{
+    AbnormalHrEventRow, SleepNightDetail, SleepPoint, SleepSummary, get_sleep_summary,
+    list_abnormal_hr_events,
+};
 pub use totals::{SportMonthlyDistance, SportTotals, TotalsPeriod, monthly_distance, totals};
+pub use training_fitness::{
+    FitnessAgePoint, TrainingFitnessSummary, TrainingLoadPoint, TrainingStatusPoint, Vo2MaxPoint,
+    get_training_fitness_summary,
+};
 
 use rusqlite::{Connection, OptionalExtension};
 

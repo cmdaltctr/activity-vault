@@ -1,10 +1,10 @@
 // Tabbed Garmin Connect-style activity detail card: Stats, Laps and Time in Zones.
 import { Card } from '@astryxdesign/core/Card';
 import { VStack } from '@astryxdesign/core/Layout';
-import { Tab, TabList } from '@astryxdesign/core/TabList';
 import { useState } from 'react';
 
 import type { ActivityDetail } from '../../../ipc/bindings/ActivityDetail';
+import { PillTabs } from '../../../shared/ui/PillTabs';
 import { LapsTable } from './LapsTable';
 import { StatsTab } from './StatsTab';
 import { TimeInZonesTab } from './TimeInZonesTab';
@@ -15,9 +15,11 @@ interface ActivityDetailsTabsProps {
   detail: ActivityDetail;
 }
 
-function asDetailTab(value: string): DetailTab {
-  return value === 'laps' || value === 'zones' ? value : 'stats';
-}
+const DETAIL_TABS = [
+  { id: 'stats', label: 'Stats' },
+  { id: 'laps', label: 'Laps' },
+  { id: 'zones', label: 'Time in Zones' },
+] as const satisfies readonly { id: DetailTab; label: string }[];
 
 export function ActivityDetailsTabs({ detail }: ActivityDetailsTabsProps) {
   const [tab, setTab] = useState<DetailTab>('stats');
@@ -25,19 +27,13 @@ export function ActivityDetailsTabs({ detail }: ActivityDetailsTabsProps) {
   return (
     <Card elevation="low" padding={5}>
       <VStack gap={4}>
-        <TabList
+        <PillTabs
+          label="Activity details"
+          tabs={DETAIL_TABS}
           value={tab}
-          onChange={(value) => {
-            setTab(asDetailTab(value));
-          }}
-          role="tablist"
-          aria-label="Activity details"
-          hasDivider
-        >
-          <Tab value="stats" label="Stats" panelId="activity-panel-stats" />
-          <Tab value="laps" label="Laps" panelId="activity-panel-laps" />
-          <Tab value="zones" label="Time in Zones" panelId="activity-panel-zones" />
-        </TabList>
+          onChange={setTab}
+          panelId={`activity-panel-${tab}`}
+        />
 
         {tab === 'stats' && (
           <VStack id="activity-panel-stats" role="tabpanel" aria-label="Stats">

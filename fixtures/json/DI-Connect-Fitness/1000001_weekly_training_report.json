@@ -1,0 +1,24 @@
+{
+  "weeklyTrainingReportExport": [
+    {
+      "userProfilePK": 1000001,
+      "weekStartDate": "2024-02-26",
+      "weekEndDate": "2024-03-03",
+      "activityCount": 5,
+      "totalDistance": 42000.0,
+      "totalDuration": 14400.0,
+      "totalCalories": 3100,
+      "totalAscent": 350.0,
+      "averageHeartRate": 142
+    },
+    {
+      "userProfilePK": 1000001,
+      "weekStartDate": "2024-03-04",
+      "weekEndDate": "2024-03-10",
+      "activityCount": 4,
+      "totalDistance": 36500.5,
+      "totalDuration": 12600.0,
+      "totalCalories": 2700
+    }
+  ]
+}

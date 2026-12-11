@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ImportSource } from '../../../ipc/bindings/ImportSource';
 import {
   endImport,
+  importJsonFile,
   readImportFile,
   saveImportFile,
   saveImportMonitoring,
@@ -81,6 +82,7 @@ function ipcSteps(
         },
         timeZone,
       ),
+    processJson: (sessionId, file) => importJsonFile(sessionId, file.index),
     end: endImport,
     isCancelled: () => run.isCancelled,
     onPlan: (plan) => {

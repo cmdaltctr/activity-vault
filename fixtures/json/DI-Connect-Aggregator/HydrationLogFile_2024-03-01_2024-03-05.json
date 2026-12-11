@@ -1,0 +1,36 @@
+[
+  {
+    "userProfilePK": 1000001,
+    "calendarDate": "2024-03-02",
+    "timestampLocal": "2024-03-02T08:10:00.0",
+    "valueInML": 500.0,
+    "hydrationSource": "MANUAL",
+    "capped": false
+  },
+  {
+    "userProfilePK": 1000001,
+    "calendarDate": "2024-03-02",
+    "timestampLocal": "2024-03-02T12:30:00.0",
+    "valueInML": 750.0,
+    "hydrationSource": "MANUAL",
+    "capped": false
+  },
+  {
+    "userProfilePK": 1000001,
+    "calendarDate": "2024-03-02",
+    "timestampLocal": "2024-03-02T07:45:00.0",
+    "valueInML": 0.0,
+    "estimatedSweatLossInML": 650.0,
+    "hydrationSource": "ACTIVITY",
+    "activityId": 20000000001,
+    "capped": false
+  },
+  {
+    "userProfilePK": 1000001,
+    "calendarDate": "2024-03-03",
+    "timestampLocal": "2024-03-03T09:00:00.0",
+    "valueInML": 250.0,
+    "hydrationSource": "MANUAL",
+    "capped": false
+  }
+]

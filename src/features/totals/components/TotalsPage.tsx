@@ -6,6 +6,8 @@ import { Grid } from '@astryxdesign/core/Grid';
 import { HStack, Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout';
 import { Heading, Text } from '@astryxdesign/core/Text';
 
+import { HydrationCard } from '../../hydration/components/HydrationCard';
+
 import { usePeriod } from '../hooks/use-period';
 import { useMonthlyDistance, useTotals } from '../hooks/use-totals';
 import { toPeriod } from '../lib/period';
@@ -68,6 +70,7 @@ export function TotalsPage({ profileId }: TotalsPageProps) {
             {period.state.view !== 'all' && monthly.data !== undefined && (
               <MonthlyChart year={period.state.year} rows={monthly.data} />
             )}
+            <HydrationCard profileId={profileId} />
           </VStack>
         </LayoutContent>
       }

@@ -8,7 +8,7 @@ The command list is in [`api/ipc.md`](./api/ipc.md). The session model is explai
 1. Open a profile.
 2. Choose where the activities come from:
    - **A watch.** Plug in a Fenix in Mass Storage mode. A banner shows the model and the number of new activity files. Select "Import".
-   - **A folder** or **a zip file**, for example a Garmin Connect export. Select "Import" and choose it in the macOS dialog.
+   - **A folder** or **a zip file**, for example a Garmin Connect export. Select "Import" and choose it in the macOS dialog. From a Garmin Connect export the app also imports sleep, abnormal heart-rate alerts, VO2 Max, training status and load, hydration, gear, workouts, training plans and weekly reports from 10 known JSON file types. Account and profile files are skipped and never copied (ADR-017).
 3. The app reads every file once to find files it already has. The progress bar shows "files done of total".
 4. The app imports each new file. Each file is copied to the profile's archive and checked before its data is saved.
 5. At the end the app shows how many files were imported, duplicates, not an activity, and failed.
@@ -52,6 +52,8 @@ Rust owns the files and the database. The UI decodes FIT bytes (ADR-003), so the
 
 A file can be saved or skipped once. A second call for the same index is refused.
 
+Garmin Connect JSON files (`kind: "json"` in `newFiles`) take one step instead: `import_json_file(sessionId, index)`. Rust reads, checks, parses, archives and saves the file in one call and returns `saved`, `not_activity` or `damaged`. A file that is not valid JSON is recorded as `damaged` and not archived. The UI never sees JSON bytes.
+
 ### 3. End: `end_import(sessionId)`
 
 - Ends the session and deletes the zip extraction folder. Call it when the loop finishes and when the user cancels.
@@ -82,7 +84,7 @@ The UI calls it on profile open and every 3 seconds. It returns one `WatchStatus
 A rebuild makes a new database from the archived original files (design D13). It uses the same loop:
 
 1. `begin_rebuild(id)` creates a staging database and returns `{ sessionId, total }`. If the profile is open, it is closed until the rebuild ends.
-2. For each index from `0` to `total - 1`: `read_rebuild_file`, decode, then `insert_rebuilt_file` or `skip_rebuilt_file`.
+2. For each index from `0` to `total - 1`: `read_rebuild_file`, decode, then `insert_rebuilt_file` or `skip_rebuilt_file`. For a `json` index in `fileKinds`, the UI calls `insert_rebuilt_json` instead; an `archive_damaged` reply is skipped as `damaged` in the same way.
    - If `read_rebuild_file` fails with `archive_damaged`, the archived file no longer matches its checksum. The UI skips it as `damaged` and goes on. The archived file is not changed.
    - Any other failure (a read error, or a fault in the decoder) stops the rebuild with `abort_rebuild`.
 3. `commit_rebuild(sessionId)` swaps the new database in, opens the profile and returns the counts. It refuses when a file was not handled, and keeps the old database.
