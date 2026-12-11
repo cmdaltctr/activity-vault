@@ -31,9 +31,9 @@ Follow `AGENTS.md`: write each test first and see it fail for the right reason, 
 - [x] 5.2 Build the overview bars, step cards (duration, estimated time, target, menu: edit, duplicate, move up, move down, delete) and repeat cards (count, child steps, add step)
 - [x] 5.3 Rebuild `WorkoutsPage` around the editor with Add Step, Add Repeat and workout notes; keep Imported workouts, Save and schedule, and Send to watch working
 - [x] 5.4 Use the same editor in the Calendar quick workout dialog; update calendar test fixtures
-- [ ] 5.5 Run `npx astryx doctor --built src` and check the editor by hand against the spec scenarios (astryx doctor: 28 pass, 0 fail, no findings in workout files; hand check in the running app still to do)
+- [x] 5.5 Run `npx astryx doctor --built src` and check the editor by hand against the spec scenarios (astryx doctor: 28 pass, 0 fail, no findings in workout files; owner checked the editor by hand in the running app; the animated Collapsible was reverted in favour of the plain chevron)
 
 ## 6. Verify
 
-- [ ] 6.1 `npm run check` passes; `openspec validate add-garmin-style-workout-steps --strict` passes
+- [x] 6.1 `npm run check` passes; `openspec validate add-garmin-style-workout-steps --strict` passes (pre-push `npm run check` before the PR)
 - [ ] 6.2 Live check on the Fenix 3 HR and Fenix 5S (owner plugs in the watch): a workout with Recover, Other, a heart-rate duration, a cadence target and a zone target imports and runs; record the result in TDR-017
