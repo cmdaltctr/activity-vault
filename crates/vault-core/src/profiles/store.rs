@@ -93,6 +93,7 @@ mod tests {
             colour: "teal".into(),
             time_zone: "Europe/London".into(),
             agent_access: AgentAccess::Stats,
+            agent_write_workouts: false,
             sex: None,
             birth_year: None,
             watches: vec![Watch {

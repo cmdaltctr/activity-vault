@@ -5,6 +5,10 @@ use tempfile::TempDir;
 use uuid::Uuid;
 
 use super::AgentVault;
+use crate::calendar::{
+    SaveWorkoutTemplateInput, SavedWorkoutBlock, SavedWorkoutDuration, SavedWorkoutStep,
+    SavedWorkoutStepType, SavedWorkoutTarget,
+};
 use crate::db::open_app;
 use crate::domain::AgentAccess;
 use crate::paths::VaultPaths;
@@ -33,12 +37,23 @@ impl Vault {
         VaultPaths::new(self.home.path())
     }
 
-    /// Creates a profile at `level` with an empty database. Returns its ID.
-    pub(crate) fn profile(&self, name: &str, level: AgentAccess) -> Uuid {
+    /// Creates a profile at `level` without creating its database file. Returns its ID.
+    pub(crate) fn profile_without_db(&self, name: &str, level: AgentAccess) -> Uuid {
         let id = self.store.create(name, "blue").unwrap().id;
         self.store.set_agent_access(id, level).unwrap();
+        id
+    }
+
+    /// Creates a profile at `level` with an empty database. Returns its ID.
+    pub(crate) fn profile(&self, name: &str, level: AgentAccess) -> Uuid {
+        let id = self.profile_without_db(name, level);
         drop(open_app(&self.paths().database(id)).unwrap());
         id
+    }
+
+    /// Turns on workout and calendar writes for profile `id`.
+    pub(crate) fn enable_workout_writes(&self, id: Uuid) {
+        self.store.set_agent_write_workouts(id, true).unwrap();
     }
 
     /// The app's connection to a profile database, for seeding and comparing.
@@ -71,5 +86,56 @@ pub(crate) fn seed_json(vault: &Vault, id: Uuid, files: &[&str]) {
         };
         crate::import::save_json::save_json(&mut conn, &vault.home.path().join("archive"), &source)
             .unwrap();
+    }
+}
+
+/// Builds one workout step with empty step notes.
+pub(crate) fn workout_step(
+    step_type: SavedWorkoutStepType,
+    duration: SavedWorkoutDuration,
+    target: SavedWorkoutTarget,
+) -> SavedWorkoutStep {
+    SavedWorkoutStep {
+        step_type,
+        notes: String::new(),
+        duration,
+        target,
+    }
+}
+
+/// Builds a valid structured workout input for tests.
+pub(crate) fn sample_workout(name: &str, sport: &str, notes: &str) -> SaveWorkoutTemplateInput {
+    SaveWorkoutTemplateInput {
+        id: None,
+        name: name.to_owned(),
+        sport: sport.to_owned(),
+        notes: notes.to_owned(),
+        blocks: vec![
+            SavedWorkoutBlock::Step(workout_step(
+                SavedWorkoutStepType::Warmup,
+                SavedWorkoutDuration::Time { seconds: 600 },
+                SavedWorkoutTarget::Open,
+            )),
+            SavedWorkoutBlock::Repeat {
+                repeat_count: 4,
+                steps: vec![
+                    workout_step(
+                        SavedWorkoutStepType::Active,
+                        SavedWorkoutDuration::Distance { metres: 1000 },
+                        SavedWorkoutTarget::HeartRateZone { zone: 4 },
+                    ),
+                    workout_step(
+                        SavedWorkoutStepType::Recovery,
+                        SavedWorkoutDuration::Time { seconds: 120 },
+                        SavedWorkoutTarget::Open,
+                    ),
+                ],
+            },
+            SavedWorkoutBlock::Step(workout_step(
+                SavedWorkoutStepType::Cooldown,
+                SavedWorkoutDuration::Open,
+                SavedWorkoutTarget::Open,
+            )),
+        ],
     }
 }

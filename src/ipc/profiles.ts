@@ -27,6 +27,11 @@ export function setAgentAccess(id: string, level: AgentAccess): Promise<Profile>
   return invokeTyped('set_agent_access', { id, level });
 }
 
+/** Enables or disables AI workout and training-calendar writes for a profile. */
+export function setAgentWriteWorkouts(id: string, enabled: boolean): Promise<Profile> {
+  return invokeTyped('set_agent_write_workouts', { id, enabled });
+}
+
 /**
  * Sets or clears a profile's sex and birth year (`null` clears one). They only rate VO2 Max.
  * Rejects with `invalid_input` for a birth year outside 1900 to this year.

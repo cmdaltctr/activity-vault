@@ -21,6 +21,7 @@ const PROFILE: Profile = {
   colour: 'blue',
   timeZone: 'Europe/London',
   agentAccess: 'off',
+  agentWriteWorkouts: false,
   sex: null,
   birthYear: null,
   watches: [{ unitId: 3_900_000_001, model: 'fenix 3 HR', autoBackup: false }],

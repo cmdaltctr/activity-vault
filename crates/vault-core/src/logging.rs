@@ -5,15 +5,18 @@
 //! failures. Entries must never contain GPS positions, file paths, profile names or watch
 //! serial numbers.
 
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use rustix::fs::{FlockOperation, flock};
+use rustix::io::Errno;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+use uuid::Uuid;
 
-use crate::Result;
+use crate::{Error, Result};
 
 /// Upper bound before the log trims to the newest [`TRIM_TO_LINES`] lines.
 const MAX_LOG_BYTES: u64 = 512 * 1024;
@@ -90,17 +93,39 @@ pub fn append_log(
 }
 
 fn append_entry(log_path: &Path, entry: &LogEntry) -> Result<()> {
+    with_log_lock(log_path, || {
+        trim_if_large(log_path)?;
+        let line = serde_json::to_string(entry)?;
+        let mut file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log_path)?;
+        writeln!(file, "{line}")?;
+        Ok(())
+    })
+}
+
+fn with_log_lock<T>(log_path: &Path, f: impl FnOnce() -> Result<T>) -> Result<T> {
     if let Some(parent) = log_path.parent() {
         fs::create_dir_all(parent)?;
     }
-    trim_if_large(log_path)?;
-    let line = serde_json::to_string(entry)?;
-    let mut file = OpenOptions::new()
+    let lock_path = log_path.with_file_name("activity-vault.log.lock");
+    let lock_file = OpenOptions::new()
         .create(true)
-        .append(true)
-        .open(log_path)?;
-    writeln!(file, "{line}")?;
-    Ok(())
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(&lock_path)?;
+    loop {
+        match flock(&lock_file, FlockOperation::LockExclusive) {
+            Ok(()) => break,
+            Err(Errno::INTR) => continue,
+            Err(err) => return Err(Error::Io(std::io::Error::from(err))),
+        }
+    }
+    let out = f();
+    drop(lock_file);
+    out
 }
 
 /// Reads recent log entries matching optional `level` and `target` filters.
@@ -144,8 +169,12 @@ pub fn clear_logs(log_path: &Path) -> Result<()> {
     if !log_path.exists() {
         return Ok(());
     }
-    fs::write(log_path, b"")?;
-    Ok(())
+    with_log_lock(log_path, || {
+        if log_path.exists() {
+            write_atomic_log(log_path, b"")?;
+        }
+        Ok(())
+    })
 }
 
 fn read_filtered_entries(
@@ -189,7 +218,28 @@ fn trim_if_large(log_path: &Path) -> Result<()> {
     if !kept.is_empty() {
         kept.push('\n');
     }
-    fs::write(log_path, kept)?;
+    write_atomic_log(log_path, kept.as_bytes())?;
+    Ok(())
+}
+
+fn write_atomic_log(log_path: &Path, bytes: &[u8]) -> Result<()> {
+    let tmp = log_path.with_file_name(format!(
+        "activity-vault.{}.{}.log.tmp",
+        std::process::id(),
+        Uuid::new_v4().hyphenated(),
+    ));
+    let write_and_rename = || -> std::io::Result<()> {
+        let mut out = File::create(&tmp)?;
+        out.write_all(bytes)?;
+        out.sync_all()?;
+        drop(out);
+        fs::rename(&tmp, log_path)?;
+        Ok(())
+    };
+    if let Err(err) = write_and_rename() {
+        let _ = fs::remove_file(&tmp);
+        return Err(err.into());
+    }
     Ok(())
 }
 
@@ -270,5 +320,38 @@ mod tests {
         let result = read_logs(&path, None, None, None).unwrap();
         assert_eq!(result.entries.len(), 1);
         assert_eq!(result.entries[0].message, "Healthy entry");
+    }
+
+    #[test]
+    fn concurrent_appends_preserve_all_entries_and_leave_no_tmp_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("activity-vault.log");
+        let handles: Vec<_> = (0..8)
+            .map(|worker| {
+                let path = path.clone();
+                std::thread::spawn(move || {
+                    for i in 0..10 {
+                        append_log(
+                            &path,
+                            LogLevel::Info,
+                            "mcp",
+                            "Saved workout template",
+                            Some(json!({ "worker": worker, "n": i })),
+                        );
+                    }
+                })
+            })
+            .collect();
+        for handle in handles {
+            handle.join().unwrap();
+        }
+        let result = read_logs(&path, None, Some("mcp"), Some(200)).unwrap();
+        assert_eq!(result.entries.len(), 80);
+        let leftovers: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(std::result::Result::ok)
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "leftover tmp files: {leftovers:?}");
     }
 }

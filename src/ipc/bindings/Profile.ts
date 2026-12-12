@@ -28,6 +28,11 @@ timeZone: string,
  */
 agentAccess: AgentAccess, 
 /**
+ * Whether an AI agent may create, edit, delete or schedule workouts in
+ * `training-calendar.json`. Read on every MCP write tool call; defaults to `false`.
+ */
+agentWriteWorkouts: boolean, 
+/**
  * The person's sex. Used only to rate VO2 Max against Garmin's age and sex table; stays
  * on this Mac and in the profile's iCloud backup; never sent to MCP agents. Unset by default.
  */

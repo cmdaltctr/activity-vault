@@ -1,17 +1,21 @@
 use uuid::Uuid;
 
-use super::fixture::{Vault, seed_json};
+use super::fixture::{Vault, sample_workout, seed_json};
 use super::*;
+use crate::calendar::SetCalendarEntryInput;
+use crate::profiles::Sex;
 use crate::queries::test_support::{Seed, insert};
 use crate::queries::{
-    get_activity, get_sleep_summary, get_training_fitness_summary, list_activities, totals,
+    HealthRange, RecordPeriod, RecordSportGroup, StepsGrouping, get_activity, get_sleep_summary,
+    get_training_fitness_summary, list_activities, totals,
 };
 
 fn not_available<T: std::fmt::Debug>(result: Result<T>) -> bool {
     matches!(result, Err(Error::ProfileNotAvailable))
 }
 
-/// Calls every tool that names a profile and checks each fails with "profile not available".
+/// Calls every read and write tool that names a profile and checks each fails with
+/// "profile not available".
 fn every_tool_is_not_available(agent: &AgentVault, profile: &str) {
     let year = TotalsPeriod::Year { year: 2019 };
     assert!(not_available(
@@ -34,6 +38,65 @@ fn every_tool_is_not_available(agent: &AgentVault, profile: &str) {
         None,
         "2024-04-01"
     )));
+    assert!(not_available(agent.heart_rate_summary(
+        profile,
+        HealthRange::Days7,
+        None,
+        "2024-03-03"
+    )));
+    assert!(not_available(agent.abnormal_hr_events(
+        profile,
+        "2024-03-01",
+        "2024-03-31"
+    )));
+    assert!(not_available(agent.steps_summary(
+        profile,
+        HealthRange::Days7,
+        None,
+        "2024-03-03",
+        StepsGrouping::Daily,
+    )));
+    assert!(not_available(agent.personal_records(
+        profile,
+        RecordSportGroup::Running,
+        RecordPeriod::AllTime,
+        "2024-04-01",
+    )));
+    assert!(not_available(agent.hydration_summary(
+        profile,
+        HealthRange::Days7,
+        None,
+        "2024-03-07"
+    )));
+    assert!(not_available(agent.monthly_distance(profile, 2019)));
+    assert!(not_available(agent.fitness_library(profile, None)));
+    assert!(not_available(agent.fitness_library(profile, Some(&[]))));
+    assert!(not_available(
+        agent.training_calendar(profile, None, None, false)
+    ));
+    assert!(not_available(agent.save_workout(
+        profile,
+        sample_workout("Tempo Run", "running", "")
+    )));
+    assert!(not_available(agent.delete_workout(profile, "template-1")));
+    assert!(not_available(agent.schedule_workout(
+        profile,
+        ScheduleWorkoutAction::Single(SetCalendarEntryInput {
+            id: None,
+            template_id: "template-1".into(),
+            date: "2026-06-01".into(),
+        }),
+    )));
+    assert!(not_available(agent.schedule_workout(
+        profile,
+        ScheduleWorkoutAction::Batch {
+            template_id: "template-1".into(),
+            dates: vec!["2026-06-01".into()],
+        },
+    )));
+    assert!(not_available(
+        agent.unschedule_workout(profile, &["entry-1".into()])
+    ));
 }
 
 #[test]
@@ -59,25 +122,43 @@ fn unknown_and_malformed_profile_ids_are_not_available() {
 }
 
 #[test]
-fn list_profiles_shows_only_shared_profiles_with_their_level() {
+fn list_profiles_shows_only_shared_profiles_with_level_and_write_flag_without_pii() {
     let vault = Vault::new();
     let a = vault.profile("A", AgentAccess::Stats);
     vault.profile("B", AgentAccess::Off);
     let c = vault.profile("C", AgentAccess::StatsRoutes);
+    vault.enable_workout_writes(c);
+    vault
+        .store
+        .set_fitness_details(c, Some(Sex::Female), Some(1990))
+        .unwrap();
+
     let listed = vault.agent.list_profiles().unwrap();
     let expected = vec![
         SharedProfile {
             id: a.to_string(),
             name: "A".into(),
             access: AgentAccess::Stats,
+            can_write_workouts: false,
         },
         SharedProfile {
             id: c.to_string(),
             name: "C".into(),
             access: AgentAccess::StatsRoutes,
+            can_write_workouts: true,
         },
     ];
     assert_eq!(listed, expected);
+
+    let json = serde_json::to_value(&listed).unwrap();
+    assert_eq!(json[0]["canWriteWorkouts"], false);
+    assert_eq!(json[1]["canWriteWorkouts"], true);
+    for item in json.as_array().unwrap() {
+        let obj = item.as_object().unwrap();
+        assert!(!obj.contains_key("sex"));
+        assert!(!obj.contains_key("birthYear"));
+        assert!(!obj.contains_key("birth_year"));
+    }
 }
 
 #[test]
@@ -202,6 +283,12 @@ fn a_schema_mismatch_fails_every_tool_with_the_rebuild_text() {
         vault.agent.get_series(&profile, 1).unwrap_err(),
         vault.agent.totals(&profile, &year).unwrap_err(),
         vault.agent.run_sql(&profile, "SELECT 1").unwrap_err(),
+        vault.agent.monthly_distance(&profile, 2019).unwrap_err(),
+        vault.agent.fitness_library(&profile, None).unwrap_err(),
+        vault
+            .agent
+            .training_calendar(&profile, Some("2019-06-01"), Some("2019-06-30"), true)
+            .unwrap_err(),
     ];
     for error in errors {
         assert!(
@@ -240,11 +327,7 @@ fn tools_change_neither_the_database_nor_profiles_json() {
 #[test]
 fn a_shared_profile_without_a_database_gets_a_plain_not_found() {
     let vault = Vault::new();
-    let id = vault.store.create("A", "blue").unwrap().id;
-    vault
-        .store
-        .set_agent_access(id, AgentAccess::Stats)
-        .unwrap();
+    let id = vault.profile_without_db("A", AgentAccess::Stats);
     let error = vault
         .agent
         .totals(&id.to_string(), &TotalsPeriod::Year { year: 2019 });
@@ -257,9 +340,16 @@ fn a_damaged_profiles_json_is_reported_not_hidden() {
     let vault = Vault::new();
     let id = vault.profile("A", AgentAccess::Stats);
     std::fs::write(vault.paths().profiles_file(), "{ damaged").unwrap();
-    let error = vault.agent.get_series(&id.to_string(), 1);
+    let profile = id.to_string();
+    let error = vault.agent.get_series(&profile, 1);
     assert!(matches!(error, Err(Error::Json(_))), "{error:?}");
     assert!(matches!(vault.agent.list_profiles(), Err(Error::Json(_))));
+    assert!(matches!(
+        vault
+            .agent
+            .save_workout(&profile, sample_workout("Run", "running", "")),
+        Err(Error::Json(_))
+    ));
 }
 
 #[test]

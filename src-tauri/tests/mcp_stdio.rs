@@ -1,6 +1,7 @@
-//! End-to-end test of `--mcp` mode (task 10.3): starts the real binary with a temporary
-//! `HOME`, completes the MCP handshake over stdio, lists the tools and calls some of them.
-//! Every line the server writes to stdout must be a JSON-RPC message.
+//! End-to-end test of `--mcp` mode (task 10.3, task 4.2): starts the real binary with a
+//! temporary `HOME`, completes the MCP handshake over stdio, lists all 21 tools, checks read
+//! queries, verifies opt-in workout writes take effect without a restart, and confirms
+//! privacy-safe audit logs. Every line the server writes to stdout must be a JSON-RPC message.
 
 // Helpers sit in a cfg(test) module so clippy's allow-unwrap-in-tests covers them.
 #[cfg(test)]
@@ -12,6 +13,7 @@ mod stdio {
     use std::time::Duration;
 
     use serde_json::{Value, json};
+    use vault_core::Uuid;
     use vault_core::db::open_app;
     use vault_core::domain::AgentAccess;
     use vault_core::paths::VaultPaths;
@@ -40,7 +42,7 @@ mod stdio {
     }
 
     /// A shared profile with one 1,000 m ride in 2019, and a hidden one. Returns their IDs.
-    fn seed(home: &TempHome) -> (String, String) {
+    fn seed(home: &TempHome) -> (Uuid, String, String) {
         let paths = VaultPaths::new(&home.0);
         let store = ProfileStore::with_zone_source(paths.clone(), || "Europe/London".to_owned());
         let shared = store.create("Shared", "blue").unwrap().id;
@@ -58,7 +60,7 @@ mod stdio {
         ))
         .unwrap();
         drop(open_app(&paths.database(hidden)).unwrap());
-        (shared.to_string(), hidden.to_string())
+        (shared, shared.to_string(), hidden.to_string())
     }
 
     /// The server process and its pipes. The child is killed if a test step hangs.
@@ -161,14 +163,7 @@ mod stdio {
         }
     }
 
-    #[test]
-    fn mcp_mode_handshakes_lists_every_tool_and_answers_calls() {
-        let home = TempHome::new();
-        let (shared, hidden) = seed(&home);
-        let mut server = Server::start(&home);
-
-        server.handshake();
-
+    fn assert_tool_inventory(server: &mut Server) {
         let listed = server.request(2, "tools/list", json!({}));
         let mut names: Vec<&str> = listed["result"]["tools"]
             .as_array()
@@ -180,24 +175,38 @@ mod stdio {
         assert_eq!(
             names,
             [
+                "delete_workout",
                 "get_activity",
                 "get_activity_series",
                 "get_app_logs",
+                "get_fitness_library",
+                "get_heart_rate_summary",
+                "get_hydration_summary",
+                "get_monthly_distance",
+                "get_personal_records",
                 "get_sleep_summary",
+                "get_steps_summary",
                 "get_totals",
+                "get_training_calendar",
                 "get_training_fitness",
+                "list_abnormal_hr_events",
                 "list_activities",
                 "list_profiles",
-                "run_sql"
+                "run_sql",
+                "save_workout",
+                "schedule_workout",
+                "unschedule_workout",
             ]
         );
+    }
 
+    fn assert_read_tools(server: &mut Server, shared: &str, hidden: &str) {
         let (is_error, text) = server.call(3, "list_profiles", json!({}));
         assert!(!is_error, "{text}");
         let profiles: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(
             profiles,
-            json!([{ "id": shared, "name": "Shared", "access": "stats" }])
+            json!([{ "id": shared, "name": "Shared", "access": "stats", "canWriteWorkouts": false }])
         );
 
         let (is_error, text) = server.call(
@@ -238,11 +247,161 @@ mod stdio {
             json!([[1]])
         );
 
-        let (is_error, text) = server.call(8, "get_app_logs", json!({ "limit": 20 }));
+        let (is_error, text) = server.call(
+            8,
+            "get_monthly_distance",
+            json!({ "profile_id": shared, "year": 2019 }),
+        );
+        assert!(!is_error, "{text}");
+        let monthly: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(monthly[0]["sport"], "cycling");
+
+        let (is_error, text) = server.call(
+            9,
+            "get_fitness_library",
+            json!({ "profile_id": shared, "include": ["gear", "imported_workouts"] }),
+        );
+        assert!(!is_error, "{text}");
+        let library: Value = serde_json::from_str(&text).unwrap();
+        assert!(library["gear"].is_array());
+        assert!(library["importedWorkouts"].is_array());
+        assert!(library.get("trainingPlans").is_none());
+
+        let (is_error, text) =
+            server.call(10, "get_training_calendar", json!({ "profile_id": shared }));
+        assert!(!is_error, "{text}");
+        let cal: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(cal["templates"], json!([]));
+        assert_eq!(cal["entries"], json!([]));
+        assert!(cal.get("activities").is_none());
+    }
+
+    fn sample_workout(profile_id: &str) -> Value {
+        json!({
+            "profile_id": profile_id,
+            "name": "Tempo Run",
+            "sport": "running",
+            "notes": "Private coach note",
+            "blocks": [
+                {
+                    "kind": "step",
+                    "stepType": "warmup",
+                    "duration": { "kind": "time", "seconds": 600 },
+                    "target": { "kind": "open" }
+                },
+                {
+                    "kind": "step",
+                    "stepType": "active",
+                    "duration": { "kind": "distance", "metres": 5000 },
+                    "target": { "kind": "heart_rate_zone", "zone": 3 }
+                }
+            ]
+        })
+    }
+
+    fn assert_workout_write_flow(
+        server: &mut Server,
+        home: &TempHome,
+        shared_id: Uuid,
+        shared: &str,
+    ) {
+        let (is_error, text) = server.call(11, "save_workout", sample_workout(shared));
+        assert!(is_error);
+        assert!(
+            text.contains("Workout and calendar writes are turned off"),
+            "{text}"
+        );
+
+        // Enable workout writes on disk while the same --mcp server process keeps running.
+        let store = ProfileStore::new(VaultPaths::new(&home.0));
+        store.set_agent_write_workouts(shared_id, true).unwrap();
+
+        let (is_error, text) = server.call(12, "list_profiles", json!({}));
+        assert!(!is_error, "{text}");
+        let profiles: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(profiles[0]["canWriteWorkouts"], json!(true));
+
+        let (is_error, text) = server.call(13, "save_workout", sample_workout(shared));
+        assert!(!is_error, "{text}");
+        let saved: Value = serde_json::from_str(&text).unwrap();
+        let template_id = saved["id"].as_str().unwrap().to_owned();
+        assert_eq!(saved["name"], "Tempo Run");
+
+        let (is_error, text) = server.call(
+            14,
+            "schedule_workout",
+            json!({
+                "profile_id": shared,
+                "template_id": template_id,
+                "dates": ["2026-07-01", "2026-07-03"]
+            }),
+        );
+        assert!(!is_error, "{text}");
+        let scheduled: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(scheduled.as_array().unwrap().len(), 2);
+        let first_entry_id = scheduled[0]["id"].as_str().unwrap().to_owned();
+
+        let (is_error, text) = server.call(
+            15,
+            "get_training_calendar",
+            json!({ "profile_id": shared, "from": "2026-07-01", "to": "2026-07-31" }),
+        );
+        assert!(!is_error, "{text}");
+        let cal: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(cal["templates"].as_array().unwrap().len(), 1);
+        assert_eq!(cal["entries"].as_array().unwrap().len(), 2);
+
+        let (is_error, text) = server.call(
+            16,
+            "unschedule_workout",
+            json!({ "profile_id": shared, "entry_id": first_entry_id }),
+        );
+        assert!(!is_error, "{text}");
+        let unscheduled: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(unscheduled["removedEntryCount"], 1);
+
+        let (is_error, text) = server.call(
+            17,
+            "delete_workout",
+            json!({ "profile_id": shared, "template_id": template_id }),
+        );
+        assert!(!is_error, "{text}");
+        let deleted: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(deleted["deletedTemplateId"], template_id);
+        assert_eq!(deleted["removedEntryCount"], 1);
+    }
+
+    fn assert_mcp_audit_logs(server: &mut Server, shared: &str) {
+        let (is_error, text) =
+            server.call(18, "get_app_logs", json!({ "target": "mcp", "limit": 20 }));
         assert!(!is_error, "{text}");
         let logs: Value = serde_json::from_str(&text).unwrap();
-        assert!(logs["entries"].is_array());
+        let entries = logs["entries"].as_array().unwrap();
         assert!(logs.get("logPath").is_none());
+        assert_eq!(
+            entries.len(),
+            4,
+            "expected 4 mcp write audit entries: {text}"
+        );
+        for forbidden in [shared, "Tempo Run", "Private coach note", "2026-07-01"] {
+            assert!(
+                !text.contains(forbidden),
+                "audit log leaked {forbidden}: {text}"
+            );
+        }
+    }
+
+    #[test]
+    fn mcp_mode_handshakes_lists_every_tool_and_answers_calls() {
+        let home = TempHome::new();
+        let (shared_id, shared, hidden) = seed(&home);
+        let mut server = Server::start(&home);
+
+        server.handshake();
+        assert_tool_inventory(&mut server);
+        assert_read_tools(&mut server, &shared, &hidden);
+        assert_workout_write_flow(&mut server, &home, shared_id, &shared);
+        assert_mcp_audit_logs(&mut server, &shared);
 
         let status = server.close();
         assert!(status.success(), "{status}");
