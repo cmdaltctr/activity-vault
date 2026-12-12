@@ -33,13 +33,23 @@ fn gear_lists_active_items_first_with_their_totals() {
 #[test]
 fn workouts_come_back_with_their_typed_steps() {
     let (_dir, conn) = seeded();
-    let workouts = list_imported_workouts(&conn).unwrap();
+    let workouts = list_imported_workouts(&conn, &BTreeSet::new()).unwrap();
     let names: Vec<_> = workouts.iter().map(|w| w.name.as_str()).collect();
     assert_eq!(names, ["5 x 1 km", "Easy spin"]);
     assert_eq!(workouts[0].steps.len(), 3);
     assert_eq!(workouts[0].steps[1].kind, WorkoutStepKind::Repeat);
     assert_eq!(workouts[0].steps[1].steps.len(), 2);
     assert_eq!(workouts[1].sport.as_deref(), Some("cycling"));
+}
+
+#[test]
+fn deleted_workouts_are_left_out_of_the_list() {
+    let (_dir, conn) = seeded();
+    let all = list_imported_workouts(&conn, &BTreeSet::new()).unwrap();
+    let hidden: BTreeSet<String> = [all[0].workout_key.clone()].into_iter().collect();
+    let left = list_imported_workouts(&conn, &hidden).unwrap();
+    let names: Vec<_> = left.iter().map(|w| w.name.as_str()).collect();
+    assert_eq!(names, ["Easy spin"]);
 }
 
 #[test]
@@ -71,7 +81,11 @@ fn weekly_reports_are_oldest_week_first() {
 fn lists_are_empty_for_a_profile_without_the_files() {
     let (_dir, conn) = test_db();
     assert!(list_gear(&conn).unwrap().is_empty());
-    assert!(list_imported_workouts(&conn).unwrap().is_empty());
+    assert!(
+        list_imported_workouts(&conn, &BTreeSet::new())
+            .unwrap()
+            .is_empty()
+    );
     assert!(list_imported_training_plans(&conn).unwrap().is_empty());
     assert!(list_weekly_training_reports(&conn).unwrap().is_empty());
 }
@@ -90,6 +104,6 @@ fn damaged_stored_steps_are_reported_not_hidden() {
     let (_dir, conn) = seeded();
     conn.execute("UPDATE imported_workouts SET steps_json = 'not json'", [])
         .unwrap();
-    let err = list_imported_workouts(&conn).unwrap_err();
+    let err = list_imported_workouts(&conn, &BTreeSet::new()).unwrap_err();
     assert_eq!(err.kind(), "json");
 }

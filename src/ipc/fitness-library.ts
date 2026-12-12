@@ -27,3 +27,11 @@ export function listImportedTrainingPlans(): Promise<ImportedTrainingPlanRow[]> 
 export function listWeeklyTrainingReports(): Promise<WeeklyTrainingReportRow[]> {
   return invokeTyped('list_weekly_training_reports');
 }
+
+/**
+ * Deletes imported workouts from the Workouts page list. The archived Garmin Connect
+ * export is not changed, so they stay deleted after a rebuild (ADR-021).
+ */
+export function hideImportedWorkouts(workoutKeys: string[]): Promise<void> {
+  return invokeTyped('hide_imported_workouts', { workoutKeys });
+}

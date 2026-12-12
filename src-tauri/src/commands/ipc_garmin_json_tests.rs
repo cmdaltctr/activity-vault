@@ -126,3 +126,33 @@ fn a_bad_range_is_refused_with_a_plain_message() {
     );
     assert_eq!(error["kind"], "invalid_input");
 }
+
+#[test]
+fn deleting_imported_workouts_needs_an_open_profile() {
+    let h = Harness::new();
+    let error = h.err(
+        "hide_imported_workouts",
+        json!({ "workoutKeys": ["4000001"] }),
+    );
+    assert_error(&error, "invalid_input", "Open a profile first.");
+}
+
+#[test]
+fn deleted_imported_workouts_leave_the_list() {
+    let h = imported();
+    let before = h.ok("list_imported_workouts", json!({}));
+    assert_eq!(before.as_array().unwrap().len(), 2);
+    let key = before[0]["workoutKey"].as_str().unwrap().to_owned();
+    h.ok("hide_imported_workouts", json!({ "workoutKeys": [key] }));
+    let after = h.ok("list_imported_workouts", json!({}));
+    let keys: Vec<_> = after
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["workoutKey"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(keys.len(), 1);
+    assert!(!keys.contains(&key));
+    let empty = h.err("hide_imported_workouts", json!({ "workoutKeys": [] }));
+    assert_eq!(empty["kind"], "invalid_input");
+}

@@ -42,6 +42,8 @@ use crate::watch_queue::{WatchLease, WatchQueue};
 mod calendar;
 #[path = "state_import.rs"]
 mod import;
+#[path = "state_imported_workouts.rs"]
+mod imported_workouts;
 #[path = "state_rebuild.rs"]
 mod rebuild;
 #[path = "state_watch.rs"]

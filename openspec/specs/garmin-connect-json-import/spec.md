@@ -143,6 +143,16 @@ The app SHALL parse `*_workout.json` (`workoutList`) into `imported_workouts` an
 - **WHEN** a profile imports `*_workout.json` containing a structured interval workout and the owner clicks "Load into builder" on the **Workouts** page
 - **THEN** the workout name, sport and mapped blocks populate the existing builder ready for editing and watch transfer via `GARMIN/NEWFILES`
 
+#### Scenario: Show the first five imported workouts, then all
+
+- **WHEN** a profile has more than five imported workouts
+- **THEN** the **Workouts** page shows the first five, a "Show" picker offers 5, 10, 20, 50 rows or All, a "Show all" button lists every one, and "Show fewer" returns to five
+
+#### Scenario: Delete imported workouts the owner no longer uses
+
+- **WHEN** the owner clicks "Delete" on one imported workout, or ticks several (or "Select all") and clicks "Delete selected", then confirms
+- **THEN** those workouts leave the list and stay gone after a database rebuild or a second import of the same export, while the archived `*_workout.json` is not changed ([ADR-021](../../../docs/adr/021-hide-deleted-imported-workouts.md))
+
 #### Scenario: Query imported training plans through the calendar integration hook
 
 - **WHEN** a profile imports `*_trainingPlan.json` and a caller invokes `list_imported_training_plans`

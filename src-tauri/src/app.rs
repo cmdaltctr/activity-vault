@@ -109,6 +109,7 @@ pub fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         garmin_json::get_hydration_summary,
         garmin_json::list_gear,
         garmin_json::list_imported_workouts,
+        garmin_json::hide_imported_workouts,
         garmin_json::list_imported_training_plans,
         garmin_json::list_weekly_training_reports,
         import::start_import,

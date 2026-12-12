@@ -1,21 +1,26 @@
 // "Imported from Garmin Connect" (ADR-017, design D6): the workouts saved in Garmin Connect,
-// each with "Load into builder". Loading fills the step editor step for step; sending still
-// goes through the editor's own NEWFILES path (ADR-011). Hidden when there are none.
+// each with "Load into builder" and "Delete". Loading fills the step editor step for step;
+// sending still goes through the editor's own NEWFILES path (ADR-011). The first five show;
+// "Show" picks 5, 10, 20, 50 or all rows, and "Show all" is a shortcut. Ticked workouts can
+// be deleted together (ADR-021). Hidden when empty.
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
+import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { Divider } from '@astryxdesign/core/Divider';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
+import { Selector } from '@astryxdesign/core/Selector';
 import { Heading, Text } from '@astryxdesign/core/Text';
-import { useQuery } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
 
 import type { ImportedWorkoutRow } from '../../../ipc/bindings/ImportedWorkoutRow';
-import { listImportedWorkouts } from '../../../ipc/fitness-library';
 import { sportName } from '../../../shared/lib/sports';
 import { DASH, formatClock, formatDistance } from '../../../shared/lib/units';
+import { type ImportedWorkouts, useImportedWorkouts } from '../hooks/use-imported-workouts';
 import { convertGarminWorkout } from '../lib/garmin-workout';
+import { IMPORTED_PREVIEW_COUNT, SHOW_OPTIONS } from '../lib/imported-list';
 import type { WorkoutInput } from '../lib/workout';
+import { DeleteImportedWorkoutsDialog } from './DeleteImportedWorkoutsDialog';
 
 interface ImportedWorkoutsSectionProps {
   profileId: string;
@@ -61,14 +66,103 @@ function LoadedBanner({ loaded }: { loaded: Loaded }) {
   );
 }
 
+function WorkoutRow({
+  workout,
+  list,
+  onLoad,
+}: {
+  workout: ImportedWorkoutRow;
+  list: ImportedWorkouts;
+  onLoad: (workout: ImportedWorkoutRow) => void;
+}) {
+  return (
+    <HStack hAlign="between" vAlign="center" gap={3}>
+      <HStack vAlign="center" gap={3}>
+        <CheckboxInput
+          label={`Select ${workout.name}`}
+          isLabelHidden
+          size="sm"
+          value={list.isSelected(workout.workoutKey)}
+          onChange={(checked) => {
+            list.toggle(workout.workoutKey, checked);
+          }}
+        />
+        <VStack gap={1}>
+          <Text weight="semibold">{workout.name}</Text>
+          <Text type="supporting" color="secondary" hasTabularNumbers>
+            {details(workout)}
+          </Text>
+        </VStack>
+      </HStack>
+      <HStack gap={2}>
+        <Button
+          label="Load into builder"
+          size="sm"
+          onClick={() => {
+            onLoad(workout);
+          }}
+        />
+        <Button
+          label="Delete"
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            list.askDelete([workout.workoutKey]);
+          }}
+        />
+      </HStack>
+    </HStack>
+  );
+}
+
+function SelectionBar({ list }: { list: ImportedWorkouts }) {
+  const count = list.chosen.length;
+  return (
+    <HStack hAlign="between" vAlign="center" gap={3}>
+      <CheckboxInput
+        label={`Select all (${String(list.workouts.length)})`}
+        size="sm"
+        value={list.allState}
+        onChange={list.selectAll}
+      />
+      <HStack gap={3} vAlign="end">
+        {count > 0 && (
+          <Button
+            label={`Delete selected (${String(count)})`}
+            size="sm"
+            variant="destructive"
+            onClick={() => {
+              list.askDelete(list.chosen);
+            }}
+          />
+        )}
+        {list.workouts.length > IMPORTED_PREVIEW_COUNT && (
+          <Selector label="Show" options={SHOW_OPTIONS} value={list.show} onChange={list.setShow} />
+        )}
+      </HStack>
+    </HStack>
+  );
+}
+
+function ConfirmDelete({ list }: { list: ImportedWorkouts }) {
+  if (list.confirming === null) return null;
+  const keys = list.confirming;
+  const only = keys.length === 1 ? list.workouts.find((w) => w.workoutKey === keys[0]) : undefined;
+  return (
+    <DeleteImportedWorkoutsDialog
+      name={only?.name ?? null}
+      count={keys.length}
+      onCancel={list.cancelDelete}
+      onConfirm={list.confirmDelete}
+    />
+  );
+}
+
 export function ImportedWorkoutsSection({ profileId, onLoad }: ImportedWorkoutsSectionProps) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const query = useQuery({
-    queryKey: ['profile', profileId, 'imported-workouts'],
-    queryFn: listImportedWorkouts,
-  });
-  const workouts = query.data ?? [];
-  if (workouts.length === 0) return null;
+  const list = useImportedWorkouts(profileId);
+  if (list.workouts.length === 0) return null;
+  const total = list.workouts.length;
 
   function load(workout: ImportedWorkoutRow) {
     const { input, warnings } = convertGarminWorkout(workout);
@@ -85,28 +179,37 @@ export function ImportedWorkoutsSection({ profileId, onLoad }: ImportedWorkoutsS
             Workouts saved in Garmin Connect. Load one into the builder to check it and send it.
           </Text>
         </VStack>
-        {workouts.map((workout, index) => (
+        <SelectionBar list={list} />
+        <Divider />
+        {list.visible.map((workout, index) => (
           <Fragment key={workout.workoutKey}>
             {index > 0 && <Divider />}
-            <HStack hAlign="between" vAlign="center" gap={3}>
-              <VStack gap={1}>
-                <Text weight="semibold">{workout.name}</Text>
-                <Text type="supporting" color="secondary" hasTabularNumbers>
-                  {details(workout)}
-                </Text>
-              </VStack>
-              <Button
-                label="Load into builder"
-                size="sm"
-                onClick={() => {
-                  load(workout);
-                }}
-              />
-            </HStack>
+            <WorkoutRow workout={workout} list={list} onLoad={load} />
           </Fragment>
         ))}
+        {total > IMPORTED_PREVIEW_COUNT && (
+          <HStack hAlign="center">
+            <Button
+              label={list.show === 'all' ? 'Show fewer' : `Show all ${String(total)}`}
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                list.setShow(list.show === 'all' ? String(IMPORTED_PREVIEW_COUNT) : 'all');
+              }}
+            />
+          </HStack>
+        )}
+        {list.deleteError !== null && (
+          <Banner
+            status="error"
+            collapsible={false}
+            title="Could not delete the workouts"
+            description={list.deleteError}
+          />
+        )}
         {loaded !== null && <LoadedBanner loaded={loaded} />}
       </VStack>
+      <ConfirmDelete list={list} />
     </Card>
   );
 }
