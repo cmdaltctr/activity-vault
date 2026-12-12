@@ -32,3 +32,6 @@ reports/
 # cargo-mutants output (AGENTS.md section 8)
 mutants.out/
 mutants.out.old/
+
+# Swift Package Manager cache (made by stray swift commands; not part of this project)
+.build/
