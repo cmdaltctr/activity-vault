@@ -275,3 +275,8 @@ export function makeSwatchIcon(
     );
   };
 }
+
+export const InfoIcon = makeStrokeIcon({
+  circles: [{ cx: '10', cy: '10', r: '7.2' }],
+  paths: ['M10 9v4.5', 'M10 6.4v.1'],
+});

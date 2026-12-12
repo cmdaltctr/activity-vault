@@ -32,3 +32,17 @@ Each profile SHALL store an optional sex (female or male) and an optional birth 
 
 - **WHEN** the owner enters a birth year before 1900 or after the current year
 - **THEN** the app refuses it with a message giving the allowed range, and the stored value is unchanged
+
+### Requirement: Tiles show only the chosen period
+
+The Training & Fitness headline tiles SHALL show the newest reading inside the chosen dates, and SHALL show a dash and "No reading in this period" when the period has none.
+
+#### Scenario: Period after the last reading
+
+- **WHEN** the owner steps to four weeks that end after the last VO2 Max reading
+- **THEN** the VO2 Max tile shows a dash and "No reading in this period", and no rating card shows
+
+#### Scenario: Period with readings
+
+- **WHEN** the chosen period holds VO2 Max readings
+- **THEN** the tile shows the newest of them with its date

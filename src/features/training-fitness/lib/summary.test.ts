@@ -68,7 +68,7 @@ describe('loadZone', () => {
 });
 
 describe('summaryTiles', () => {
-  it('shows dashes when nothing exists', () => {
+  it('shows a dash and says there was no reading when the period has none', () => {
     const tiles = summaryTiles(empty);
     expect(tiles.map((t) => t.label)).toEqual([
       'VO2 Max',
@@ -76,7 +76,11 @@ describe('summaryTiles', () => {
       'Training Status',
       'Weekly Load vs Tunnel',
     ]);
-    expect(tiles.every((t) => t.value === DASH && t.detail === DASH && t.zone === null)).toBe(true);
+    expect(
+      tiles.every(
+        (t) => t.value === DASH && t.detail === 'No reading in this period' && t.zone === null,
+      ),
+    ).toBe(true);
   });
 
   it('formats the latest values with their dates and the tunnel', () => {

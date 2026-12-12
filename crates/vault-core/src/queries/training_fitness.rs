@@ -2,8 +2,8 @@
 //! `DI-Connect-Metrics` (ADR-017, design D5).
 //!
 //! Dates are Garmin's `calendar_date`, so the result never depends on the Mac's time zone.
-//! "Latest" values are the newest on or before the range's end, so stepping back in time
-//! shows what the watch said then.
+//! "Latest" values are the newest inside the range, so each period shows only what was
+//! measured in it; a period with no reading shows none.
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -85,9 +85,6 @@ pub struct TrainingFitnessSummary {
 
 const SPORT_FILTER: &str = "(?1 IS NULL OR sport = ?1)";
 
-/// The first date any read uses for "latest": before every Garmin date.
-const EARLIEST: &str = "0000-01-01";
-
 /// Which rows a read returns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Pick {
@@ -132,10 +129,10 @@ pub fn get_training_fitness_summary(
     Ok(TrainingFitnessSummary {
         sports: sports(conn)?,
         sport: sport.map(str::to_owned),
-        latest_vo2_max: vo2_max(conn, sport, (EARLIEST, end), Pick::Latest)?.pop(),
-        latest_fitness_age: latest_fitness_age(conn, sport, end)?,
-        latest_status: statuses(conn, sport, (EARLIEST, end), Pick::Latest)?.pop(),
-        latest_load: loads(conn, sport, (EARLIEST, end), Pick::Latest)?.pop(),
+        latest_vo2_max: vo2_max(conn, sport, (start, end), Pick::Latest)?.pop(),
+        latest_fitness_age: latest_fitness_age(conn, sport, (start, end))?,
+        latest_status: statuses(conn, sport, (start, end), Pick::Latest)?.pop(),
+        latest_load: loads(conn, sport, (start, end), Pick::Latest)?.pop(),
         vo2_max_points: vo2_max(conn, sport, (start, end), Pick::All)?,
         load_points: loads(conn, sport, (start, end), Pick::All)?,
         status_history: statuses(conn, sport, (start, end), Pick::All)?,
@@ -204,15 +201,15 @@ fn vo2_max(
 fn latest_fitness_age(
     conn: &Connection,
     sport: Option<&str>,
-    end: &str,
+    (start, end): (&str, &str),
 ) -> Result<Option<FitnessAgePoint>> {
     Ok(conn
         .prepare_cached(&format!(
             "SELECT calendar_date, fitness_age, fitness_age_description FROM max_met_metrics \
-             WHERE fitness_age IS NOT NULL AND {SPORT_FILTER} AND calendar_date <= ?2 \
-             ORDER BY calendar_date DESC, sport DESC LIMIT 1"
+             WHERE fitness_age IS NOT NULL AND {SPORT_FILTER} \
+             AND calendar_date BETWEEN ?2 AND ?3 ORDER BY calendar_date DESC, sport DESC LIMIT 1"
         ))?
-        .query_row(params![sport, end], |r| {
+        .query_row(params![sport, start, end], |r| {
             Ok(FitnessAgePoint {
                 date: r.get(0)?,
                 age: r.get(1)?,

@@ -64,6 +64,15 @@ fn latest_values_never_come_from_after_the_range_end() {
 }
 
 #[test]
+fn latest_values_come_only_from_inside_the_period() {
+    let (_dir, conn) = seeded();
+    // Four weeks after the last reading: nothing was measured, so no tile has a value.
+    let after = summary(&conn, None, "2024-06-30");
+    assert!(after.latest_vo2_max.is_none() && after.latest_fitness_age.is_none());
+    assert!(after.latest_status.is_none() && after.latest_load.is_none());
+}
+
+#[test]
 fn all_sports_mix_their_points_and_max_met_fills_days_without_records() {
     let (_dir, mut conn) = seeded();
     let extra = json!([
