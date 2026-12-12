@@ -16,4 +16,4 @@
 ## 3. Verify
 
 - [x] 3.1 `npm run check`, `openspec validate add-fitness-ratings --strict`, mutation check on changed core logic (cargo mutants 10 caught, 0 missed; Stryker: remaining survivors are unreachable `?? ''` fallbacks, an unreachable throw and the loop bound in vo2GaugePosition, all equivalent)
-- [ ] 3.2 Owner checks the tiles and Settings by hand
+- [x] 3.2 Owner checks the tiles and Settings by hand (owner checked on 2026-12-12)

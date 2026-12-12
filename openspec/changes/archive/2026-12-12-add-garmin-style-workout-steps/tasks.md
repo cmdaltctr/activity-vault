@@ -36,4 +36,4 @@ Follow `AGENTS.md`: write each test first and see it fail for the right reason, 
 ## 6. Verify
 
 - [x] 6.1 `npm run check` passes; `openspec validate add-garmin-style-workout-steps --strict` passes (pre-push `npm run check` before the PR)
-- [ ] 6.2 Live check on the Fenix 3 HR and Fenix 5S (owner plugs in the watch): a workout with Recover, Other, a heart-rate duration, a cadence target and a zone target imports and runs; record the result in TDR-017
+- [x] 6.2 Live check on the Fenix 3 HR and Fenix 5S (owner plugs in the watch): a workout with Recover, Other, a heart-rate duration, a cadence target and a zone target imports and runs; record the result in TDR-017 (owner checked on 2026-12-12; result in TDR-017)
