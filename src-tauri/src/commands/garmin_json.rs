@@ -1,7 +1,8 @@
 //! Read commands for the Garmin Connect JSON data on the open profile (ADR-017, design D5):
 //! sleep, abnormal heart rate, training and fitness, hydration, gear, saved workouts,
-//! training plans and weekly reports. Wrapped by `src/ipc/sleep.ts`,
-//! `src/ipc/training-fitness.ts`, `src/ipc/hydration.ts` and `src/ipc/fitness-library.ts`.
+//! training plans and weekly reports, plus deleting imported workouts from the list
+//! (ADR-021). Wrapped by `src/ipc/sleep.ts`, `src/ipc/training-fitness.ts`,
+//! `src/ipc/hydration.ts` and `src/ipc/fitness-library.ts`.
 //!
 //! Every command fails with `invalid_input` ("Open a profile first.") when no profile is
 //! open.
@@ -90,15 +91,22 @@ pub async fn list_gear(state: State<'_, SharedState>) -> Result<Vec<GearRow>, Co
     blocking(&state, move |s| s.with_open(queries::list_gear)).await
 }
 
-/// Every saved Garmin Connect workout with its steps.
+/// Every saved Garmin Connect workout with its steps, except the ones the owner deleted.
 #[tauri::command]
 pub async fn list_imported_workouts(
     state: State<'_, SharedState>,
 ) -> Result<Vec<ImportedWorkoutRow>, CommandError> {
-    blocking(&state, move |s| {
-        s.with_open(queries::list_imported_workouts)
-    })
-    .await
+    blocking(&state, |s| s.list_imported_workouts()).await
+}
+
+/// Deletes imported workouts from the open profile's list (ADR-021). The archived export
+/// is not changed.
+#[tauri::command]
+pub async fn hide_imported_workouts(
+    state: State<'_, SharedState>,
+    workout_keys: Vec<String>,
+) -> Result<(), CommandError> {
+    blocking(&state, move |s| s.hide_imported_workouts(&workout_keys)).await
 }
 
 /// Every Garmin Connect training plan with its sessions (hook for `add-training-calendar`).

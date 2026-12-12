@@ -2,6 +2,8 @@
 //! `DI-Connect-Fitness` (ADR-017, design D5). None of these rows hold account fields:
 //! the import stored only typed, allowlisted values.
 
+use std::collections::BTreeSet;
+
 use rusqlite::{Connection, Row};
 use serde::Serialize;
 use ts_rs::TS;
@@ -109,12 +111,16 @@ pub fn list_gear(conn: &Connection) -> Result<Vec<GearRow>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// Every saved workout, by name.
+/// Every saved workout, by name, except the ones in `hidden` (workouts the owner deleted,
+/// see [`crate::hidden_workouts`]).
 ///
 /// # Errors
 /// [`Error::Sqlite`] when the read fails; [`Error::Json`] when stored steps cannot be read
 /// (a rebuild writes them again).
-pub fn list_imported_workouts(conn: &Connection) -> Result<Vec<ImportedWorkoutRow>> {
+pub fn list_imported_workouts(
+    conn: &Connection,
+    hidden: &BTreeSet<String>,
+) -> Result<Vec<ImportedWorkoutRow>> {
     let mut stmt = conn.prepare_cached(
         "SELECT workout_key, name, sport, description, estimated_duration_s, \
          estimated_distance_m, updated_date, steps_json FROM imported_workouts \
@@ -123,8 +129,12 @@ pub fn list_imported_workouts(conn: &Connection) -> Result<Vec<ImportedWorkoutRo
     let mut rows = stmt.query([])?;
     let mut workouts = Vec::new();
     while let Some(r) = rows.next()? {
+        let workout_key: String = r.get(0)?;
+        if hidden.contains(&workout_key) {
+            continue;
+        }
         workouts.push(ImportedWorkoutRow {
-            workout_key: r.get(0)?,
+            workout_key,
             name: r.get(1)?,
             sport: r.get(2)?,
             description: r.get(3)?,

@@ -123,6 +123,13 @@ impl VaultPaths {
         self.profile_dir(id).join("training-calendar.json")
     }
 
+    /// `<data>/profiles/<uuid>/hidden-imported-workouts.json`: keys of imported Garmin
+    /// Connect workouts the owner deleted (ADR-021).
+    #[must_use]
+    pub fn hidden_workouts_file(&self, id: Uuid) -> PathBuf {
+        self.profile_dir(id).join("hidden-imported-workouts.json")
+    }
+
     /// `<data>/profiles/<uuid>/watch-backups/`: full watch snapshots per unit ID.
     #[must_use]
     pub fn watch_backups_dir(&self, id: Uuid) -> PathBuf {
@@ -238,6 +245,12 @@ mod tests {
         assert_eq!(
             paths().training_calendar_file(id),
             PathBuf::from(format!("{data}/profiles/{ID}/training-calendar.json"))
+        );
+        assert_eq!(
+            paths().hidden_workouts_file(id),
+            PathBuf::from(format!(
+                "{data}/profiles/{ID}/hidden-imported-workouts.json"
+            ))
         );
         assert_eq!(
             paths().icloud_drive_dir(),

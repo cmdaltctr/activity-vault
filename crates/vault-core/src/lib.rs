@@ -13,6 +13,7 @@ pub mod calendar;
 pub mod db;
 pub mod domain;
 pub mod error;
+pub mod hidden_workouts;
 pub mod icloud;
 pub mod import;
 pub mod logging;
