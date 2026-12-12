@@ -125,8 +125,10 @@ function Page(props: PageProps) {
         onOpenActivity={(id) => {
           openActivity(id, 'calendar');
         }}
-        onOpenWorkouts={() => {
-          navigate({ name: 'workouts' });
+        onOpenWorkouts={(templateId) => {
+          navigate(
+            templateId === undefined ? { name: 'workouts' } : { name: 'workouts', templateId },
+          );
         }}
       />
     ),
@@ -143,6 +145,7 @@ function Page(props: PageProps) {
       <WorkoutsPage
         profile={profile}
         mountedWatches={mountedWatches}
+        initialTemplateId={view.name === 'workouts' ? view.templateId : undefined}
         onOpenCalendar={() => {
           navigate({ name: 'calendar' });
         }}

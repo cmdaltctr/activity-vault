@@ -57,8 +57,10 @@ export interface WorkoutEditorState {
   actions: WorkoutEditorActions;
 }
 
-export function useWorkoutEditor(): WorkoutEditorState {
-  const [editor, setEditor] = useState<WorkoutEditor>(() => newWorkoutEditor());
+export function useWorkoutEditor(initialInput?: WorkoutInput): WorkoutEditorState {
+  const [editor, setEditor] = useState<WorkoutEditor>(() =>
+    initialInput === undefined ? newWorkoutEditor() : fromInput(initialInput),
+  );
   const blocks = useMemo(() => toBlocks(editor), [editor]);
   const nameCheck = validateWatchName(editor.name);
   const problem = editorProblem(editor);

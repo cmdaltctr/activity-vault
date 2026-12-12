@@ -643,3 +643,40 @@ test('loads a saved workout, updates it in place, and resets to a new workout', 
   expect(savedInputs).toHaveLength(2);
   expect(savedInputs[1]).toMatchObject({ id: null, name: 'Run Workout' });
 });
+
+test('auto-loads initialTemplateId into editing mode when opened from Calendar', async () => {
+  const savedTemplate: SavedWorkoutTemplate = {
+    id: 'tpl-from-cal',
+    name: 'Long Z2 Walk',
+    sport: 'walking',
+    notes: 'Relaxed base walk',
+    blocks: [
+      {
+        kind: 'step',
+        stepType: 'active',
+        notes: 'Zone 2',
+        duration: { kind: 'time', seconds: 2400 },
+        target: { kind: 'heart_rate_zone', zone: 2 },
+      },
+    ],
+    serialNumber: 120,
+    timeCreated: 1_100_000_000,
+    updatedAt: 1_765_000_600,
+  };
+  mockIPC((cmd) => {
+    if (cmd === 'list_imported_workouts') return [];
+    if (cmd === 'get_training_calendar') {
+      return { version: 2, templates: [savedTemplate], entries: [] };
+    }
+    return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+  });
+
+  const { container } = await render(
+    <WorkoutsPage profile={PROFILE} mountedWatches={[]} initialTemplateId="tpl-from-cal" />,
+  );
+  await settle();
+
+  expect(findInputByLabel(container, 'Workout name').value).toBe('Long Z2 Walk');
+  expect(findInputByLabel(container, 'Workout notes').value).toBe('Relaxed base walk');
+  expect(container.textContent).toContain('Editing "Long Z2 Walk"');
+});

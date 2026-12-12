@@ -11,5 +11,5 @@ export type View =
   | { name: 'steps' }
   | { name: 'sleep' }
   | { name: 'training-fitness' }
-  | { name: 'workouts' }
+  | { name: 'workouts'; templateId?: string }
   | { name: 'settings' };
