@@ -64,15 +64,15 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 - [x] 3.1 Create the public GitHub repo (ask the owner first: this is outward-facing). Push `main` and `chore/bootstrap`. Put the full Releases URL in the README and the updater endpoint. Verify: the README renders and `scripts/check-privacy.mjs` passes on the whole history
 - [x] 3.2 Generate the updater key pair with `tauri signer generate`. Store the private key and password as GitHub secrets and in a local file outside the repo. Put the public key in `tauri.conf.json`. Verify: the key never appears in git or logs
 - [x] 3.3 Add `ci.yml` (pull requests, `macos-latest`, `npm run check`). Verify: the bootstrap PR runs green
-- [ ] 3.4 Add `release.yml` (runs on push to `main` plus `workflow_dispatch`) as in design D12.
+- [x] 3.4 Add `release.yml` (runs on push to `main` plus `workflow_dispatch`) as in design D12 (done: v0.1.0 to v0.6.0 published by it).
   - Job 1: semantic-release with `releaseRules` for refactor and revert. It pushes the tag only and outputs the version and notes.
   - Job 2: check out the tag, run `scripts/bump-version.mjs` (`package.json`, `Cargo.toml`, `Cargo.lock`, `tauri.conf.json`), then `tauri-action@v1` creates the release with all assets.
 
   Verify: a manual run after the merge publishes v0.1.0 with `.dmg`, `.app.tar.gz`, `.sig` and `latest.json`
 
-- [ ] 3.5 Install v0.1.0 on the second Mac from the `.dmg` with "Open Anyway". Verify: it launches. Record any Gatekeeper behaviour in a TDR
+- [x] 3.5 Install v0.1.0 on the second Mac from the `.dmg` with "Open Anyway". Verify: it launches. Record any Gatekeeper behaviour in a TDR (owner confirmed on 2026-12-12: it launches; nothing beyond the expected "Open Anyway" step to record)
 - [x] 3.6 Add `scripts/release-local.sh` and the project skill `.agents/skills/release/SKILL.md`, covering the normal flow, the manual flow, rollback and failure symptoms. Verify: `release-local.sh --check` runs its preflight without building
-- [ ] 3.7 Open PR 1 and merge it after CI and review. Then create `feat/add-mvp-activity-vault` from `main`
+- [x] 3.7 Open PR 1 and merge it after CI and review. Then create `feat/add-mvp-activity-vault` from `main` (done: PR 1 merged)
 
 ## 4. Core: profiles and storage (vault-core)
 
@@ -234,7 +234,7 @@ Two PRs. PR 1 (`chore/bootstrap`, sections 1-3) sets up the repo, tooling and re
 - [x] 12.2 Re-plug the watch. Verify: it shows "Up to date". Then rebuild the database. Verify: the counts are the same (verified live on 2026-12-06: Fenix 3 HR banner showed "Up to date"; rebuild read 73 original files, stored 73 activities, 0 duplicates skipped, 0 damaged)
 - [x] 12.3 Second Mac: create a profile and import the Fenix 5S (USB Mode: Mass Storage). Verify: 197 activities as in `docs/research.md`, pool swims show pace per 100 m, yoga shows no distance. Record any other differences in a TDR (verified live on 2026-12-06 on separate profile: 198 activities imported, 12 `lap_swimming` showing metres, `min/100 m` pace and `30 m` pool length, 106 yoga showing `–` distance, and MCP `stats` matched totals while blocking `streams`; recorded in TDR-009)
 - [x] 12.4 Add the app UI rules (sport colours, map and chart conventions) to `AGENTS.md` section 10. Verify: they match the code
-- [ ] 12.5 Ship a second release.
+- [x] 12.5 Ship a second release (owner confirmed on 2026-12-12: both Macs update in the app and keep their data).
   - Verify: both Macs show "Update available".
   - Verify: they update without an "Open Anyway" step and keep all data.
   - Verify: the watch can still be read; check the Removable Volumes behaviour.

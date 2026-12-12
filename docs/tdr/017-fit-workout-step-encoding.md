@@ -1,7 +1,7 @@
 # TDR-017: FIT workout step encoding for Garmin Connect style steps
 
 - **Date:** 2026-12-11
-- **Status:** Proposed
+- **Status:** Accepted
 - **Deciders:** Project owner
 - **Tags:** fit, watch, workout
 
@@ -25,7 +25,7 @@ Encode as follows (checked against Garmin's documentation on 2026-12-11):
 - **Step type:** `intensity` `recovery` (4) and `other` (6) are written as is.
 - **Strings:** `wkt_step_name`, `notes` and `wkt_description` are cut to 254 UTF-8 bytes on a character boundary (a FIT string field holds 255 bytes including the terminator). Empty notes are left out.
 
-UNVERIFIED until the live check (tasks 6.2): that the Fenix 3 HR and Fenix 5S accept `recovery` and `other` intensity, show step notes, and run cadence and zone targets. If a watch rejects them, record the finding here and map the value down (for example `recovery` to `rest`) only for that watch.
+Live check (task 6.2): the owner confirmed on 2026-12-12 that the workouts import and run on the watches. No value needed mapping down. If a watch later rejects one, record the finding here and map the value down (for example `recovery` to `rest`) only for that watch.
 
 ## Consequences
 

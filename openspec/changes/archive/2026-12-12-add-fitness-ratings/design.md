@@ -27,3 +27,11 @@ Garmin "VO2 Max. Standard Ratings" (owner's manuals, data from The Cooper Instit
 ### D3. Profile fields
 
 `sex: 'female' | 'male' | null`, `birthYear: number | null` (1900 to the current year). Both default to null. MCP never returns them.
+
+### D4. Tiles show only the chosen period
+
+The headline tiles (VO2 Max, Fitness Age, Training Status, Weekly Load) show the newest reading inside the chosen dates. Before, they showed the newest reading on or before the period's end, so every period after the last reading showed the same old value and the < > buttons looked broken (owner report). A period with no reading shows a dash and "No reading in this period"; the VO2 Max rating card is hidden.
+
+### D5. Help in a popover
+
+The "i" help opens an Astryx `Popover` through the shared `InfoPopover` (`src/shared/ui/`). Astryx `InfoTip` is a one-line tooltip with inverted colours and tight padding, which made the table and the load text hard to read in both modes.

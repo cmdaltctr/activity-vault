@@ -98,7 +98,7 @@ function withDate(prefix: string | null, date: string): string {
 function loadTile(load: TrainingLoadPoint | null): SummaryTile {
   const label = 'Weekly Load vs Tunnel';
   if (load === null)
-    return { kind: 'load', label, value: DASH, detail: DASH, zone: null, vo2: null };
+    return { kind: 'load', label, value: DASH, detail: NO_READING, zone: null, vo2: null };
   const tunnel =
     load.tunnelMin === null || load.tunnelMax === null
       ? null
@@ -113,7 +113,10 @@ function loadTile(load: TrainingLoadPoint | null): SummaryTile {
   };
 }
 
-/** The four headline tiles, each a dash when Garmin sent nothing. */
+/** The detail line of a tile whose period has no reading. */
+const NO_READING = 'No reading in this period';
+
+/** The four headline tiles, each a dash when the period has no reading. */
 export function summaryTiles(
   summary: TrainingFitnessSummary,
   person?: FitnessDetails,
@@ -124,7 +127,7 @@ export function summaryTiles(
       kind: 'vo2',
       label: 'VO2 Max',
       value: vo2 === null ? DASH : oneDecimal.format(vo2.value),
-      detail: vo2 === null ? DASH : withDate(sportLabel(vo2.sport), vo2.date),
+      detail: vo2 === null ? NO_READING : withDate(sportLabel(vo2.sport), vo2.date),
       zone: null,
       vo2: rateVo2(vo2, person),
     },
@@ -132,7 +135,7 @@ export function summaryTiles(
       kind: 'fitness-age',
       label: 'Fitness Age',
       value: age === null ? DASH : whole.format(age.age),
-      detail: age === null ? DASH : withDate(age.description, age.date),
+      detail: age === null ? NO_READING : withDate(age.description, age.date),
       zone: null,
       vo2: null,
     },
@@ -140,7 +143,7 @@ export function summaryTiles(
       kind: 'status',
       label: 'Training Status',
       value: status === null ? DASH : statusLabel(status.status),
-      detail: status === null ? DASH : withDate(null, status.date),
+      detail: status === null ? NO_READING : withDate(null, status.date),
       zone: null,
       vo2: null,
     },

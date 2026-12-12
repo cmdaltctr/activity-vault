@@ -33,7 +33,7 @@ For decisions about direction (stack, storage, data model, privacy, distribution
 | [014](./014-macos-relaunch-wait-launchservices-and-retry.md)      | Wait for LaunchServices teardown and retry macOS relaunch after update              | Accepted                                                                   | 2026-12-08 |
 | [015](./015-date-input-typed-date-and-open-calendar.md)           | Typed dates and the open calendar in the Start date and End date fields             | Accepted                                                                   | 2026-12-11 |
 | [016](./016-garmin-connect-json-real-export-check.md)             | Garmin Connect JSON parsers checked against a real export                           | Accepted                                                                   | 2026-12-11 |
-| [017](./017-fit-workout-step-encoding.md)                         | FIT workout step encoding for Garmin Connect style steps                            | Proposed                                                                   | 2026-12-11 |
+| [017](./017-fit-workout-step-encoding.md)                         | FIT workout step encoding for Garmin Connect style steps                            | Accepted                                                                   | 2026-12-11 |
 | [018](./018-npm-only-installs.md)                                 | Installs run through npm only                                                       | Accepted                                                                   | 2026-12-11 |
 
 ## How to add a TDR
