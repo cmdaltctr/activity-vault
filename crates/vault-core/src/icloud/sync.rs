@@ -190,6 +190,7 @@ fn merge_profiles(
         if !remote_map.contains_key(&lp.id) {
             let mut copy = lp.clone();
             copy.agent_access = AgentAccess::Off;
+            copy.agent_write_workouts = false;
             remote_out.push(copy);
             pushed += 1;
         }
@@ -198,6 +199,7 @@ fn merge_profiles(
         if !local_map.contains_key(&rp.id) {
             let mut copy = rp.clone();
             copy.agent_access = AgentAccess::Off;
+            copy.agent_write_workouts = false;
             local_out.push(copy);
             pulled += 1;
         }

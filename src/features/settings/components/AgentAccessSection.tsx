@@ -117,6 +117,15 @@ export function AgentAccessSection({ profile, onChanged }: AgentAccessSectionPro
               description="Everything in Stats only, plus GPS positions and routes."
             />
           </RadioList>
+          <Switch
+            label="Allow AI tools to manage workouts and calendar"
+            description="Lets AI tools create, edit, delete and schedule workouts in this profile's training calendar. Activities, archives and watches stay read-only."
+            value={access.canWriteWorkouts}
+            onChange={access.setWriteWorkouts}
+            {...(access.writeProblem === null
+              ? {}
+              : { status: { type: 'error', message: access.writeProblem } })}
+          />
           <Banner
             status="info"
             collapsible={false}

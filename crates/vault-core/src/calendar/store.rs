@@ -1,10 +1,13 @@
 //! Atomic load and save of `training-calendar.json` (design D1, D3).
 
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::Path;
 
+use rustix::fs::{FlockOperation, flock};
+use rustix::io::Errno;
 use serde::Deserialize;
+use uuid::Uuid;
 
 use super::model::{FORMAT_VERSION, TrainingCalendar};
 use super::v1;
@@ -41,33 +44,82 @@ pub(crate) fn load(path: &Path) -> Result<TrainingCalendar> {
     }
 }
 
-/// Writes `training-calendar.json` atomically: sibling `.tmp`, `sync_all()`, rename,
-/// then fsync the parent folder. [`load`] always returns version [`FORMAT_VERSION`], so a
-/// version 1 file is written as the current version on its next save.
-///
-/// # Errors
-/// [`Error::Io`] when any write, sync or rename fails. The existing file stays intact.
-pub(crate) fn save(path: &Path, calendar: &TrainingCalendar) -> Result<()> {
-    let bytes = serde_json::to_vec_pretty(calendar)?;
-    let folder = path.parent().ok_or_else(|| {
+fn parent_folder(path: &Path) -> Result<&Path> {
+    path.parent().ok_or_else(|| {
         Error::Io(std::io::Error::other(
             "training-calendar.json has no folder.",
         ))
-    })?;
+    })
+}
+
+/// Serialises calendar mutations across processes (GUI and `--mcp`) using an
+/// exclusive advisory lock on the sibling `training-calendar.lock` file.
+///
+/// # Errors
+/// [`Error::Io`] when creating the folder, opening the lock file or acquiring the lock
+/// fails, or any error returned by `f`.
+pub(crate) fn with_lock<T>(path: &Path, f: impl FnOnce() -> Result<T>) -> Result<T> {
+    let folder = parent_folder(path)?;
     fs::create_dir_all(folder)?;
-    let tmp = path.with_file_name("training-calendar.json.tmp");
-    let mut out = File::create(&tmp)?;
-    out.write_all(&bytes)?;
-    out.sync_all()?;
-    drop(out);
-    fs::rename(&tmp, path)?;
+    let lock_path = path.with_file_name("training-calendar.lock");
+    let lock_file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(&lock_path)?;
+    loop {
+        match flock(&lock_file, FlockOperation::LockExclusive) {
+            Ok(()) => break,
+            Err(Errno::INTR) => continue,
+            Err(err) => return Err(Error::Io(std::io::Error::from(err))),
+        }
+    }
+    let out = f();
+    drop(lock_file);
+    out
+}
+
+/// Writes `training-calendar.json` atomically: unique sibling `.tmp`, `sync_all()`,
+/// rename, then fsync the parent folder. [`load`] always returns version [`FORMAT_VERSION`],
+/// so a version 1 file is written as the current version on its next save.
+///
+/// # Errors
+/// [`Error::Io`] when any write, sync or rename fails. Any temporary file is removed and
+/// the existing file stays intact.
+pub(crate) fn save(path: &Path, calendar: &TrainingCalendar) -> Result<()> {
+    let bytes = serde_json::to_vec_pretty(calendar)?;
+    let folder = parent_folder(path)?;
+    fs::create_dir_all(folder)?;
+    let tmp = path.with_file_name(format!(
+        "training-calendar.{}.{}.tmp",
+        std::process::id(),
+        Uuid::new_v4().hyphenated(),
+    ));
+    let write_and_rename = || -> std::io::Result<()> {
+        let mut out = File::create(&tmp)?;
+        out.write_all(&bytes)?;
+        out.sync_all()?;
+        drop(out);
+        fs::rename(&tmp, path)?;
+        Ok(())
+    };
+    if let Err(err) = write_and_rename() {
+        let _ = fs::remove_file(&tmp);
+        return Err(err.into());
+    }
     File::open(folder)?.sync_all()?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, mpsc};
+    use std::thread;
+    use std::time::Duration;
 
     use serde_json::json;
     use tempfile::TempDir;
@@ -82,6 +134,33 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("profile").join("training-calendar.json");
         (dir, path)
+    }
+
+    fn tmp_files(path: &Path) -> Vec<String> {
+        let Some(folder) = path.parent() else {
+            return Vec::new();
+        };
+        if !folder.exists() {
+            return Vec::new();
+        }
+        fs::read_dir(folder)
+            .unwrap()
+            .filter_map(|entry| {
+                let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+                name.ends_with(".tmp").then_some(name)
+            })
+            .collect()
+    }
+
+    struct RestoreDirMode {
+        folder: PathBuf,
+        mode: u32,
+    }
+
+    impl Drop for RestoreDirMode {
+        fn drop(&mut self) {
+            let _ = fs::set_permissions(&self.folder, fs::Permissions::from_mode(self.mode));
+        }
     }
 
     fn write(path: &Path, text: &str) {
@@ -247,7 +326,7 @@ mod tests {
         let (_dir, path) = temp_file();
         let cal = sample();
         save(&path, &cal).unwrap();
-        assert!(!path.with_file_name("training-calendar.json.tmp").exists());
+        assert!(tmp_files(&path).is_empty());
         assert_eq!(load(&path).unwrap(), cal);
         let on_disk: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         assert_eq!(on_disk["version"], 2);
@@ -260,7 +339,7 @@ mod tests {
         write(&path, &text);
         assert_eq!(load(&path).unwrap(), v1_upgraded());
         assert_eq!(fs::read_to_string(&path).unwrap(), text);
-        assert!(!path.with_file_name("training-calendar.json.tmp").exists());
+        assert!(tmp_files(&path).is_empty());
     }
 
     #[test]
@@ -329,15 +408,87 @@ mod tests {
     }
 
     #[test]
-    fn failed_save_keeps_the_previous_file() {
+    fn failed_save_keeps_the_previous_file_and_cleans_up_tmp() {
         let (_dir, path) = temp_file();
         let cal = sample();
         save(&path, &cal).unwrap();
-        fs::create_dir(path.with_file_name("training-calendar.json.tmp")).unwrap();
+
+        let folder = path.parent().unwrap().to_path_buf();
+        let orig_mode = fs::metadata(&folder).unwrap().permissions().mode();
+        let guard = RestoreDirMode {
+            folder: folder.clone(),
+            mode: orig_mode,
+        };
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
         assert!(matches!(
             save(&path, &TrainingCalendar::default()),
             Err(Error::Io(_))
         ));
+        drop(guard);
+        assert!(tmp_files(&path).is_empty());
         assert_eq!(load(&path).unwrap(), cal);
+
+        // When rename fails after the unique .tmp file is created, the .tmp file is removed.
+        let (_dir2, target_dir) = temp_file();
+        fs::create_dir_all(&target_dir).unwrap();
+        assert!(matches!(
+            save(&target_dir, &TrainingCalendar::default()),
+            Err(Error::Io(_))
+        ));
+        assert!(tmp_files(&target_dir).is_empty());
+    }
+
+    #[test]
+    fn with_lock_serialises_concurrent_callers() {
+        let (_dir, path) = temp_file();
+        let (entered_tx, entered_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let second_entered = Arc::new(AtomicBool::new(false));
+
+        let p1 = path.clone();
+        let t1 = thread::spawn(move || {
+            with_lock(&p1, || {
+                entered_tx.send(()).unwrap();
+                release_rx.recv().unwrap();
+                Ok(42usize)
+            })
+        });
+
+        entered_rx.recv().unwrap();
+
+        let p2 = path.clone();
+        let flag = Arc::clone(&second_entered);
+        let t2 = thread::spawn(move || {
+            with_lock(&p2, || {
+                flag.store(true, Ordering::SeqCst);
+                Ok(())
+            })
+        });
+
+        thread::sleep(Duration::from_millis(50));
+        assert!(!second_entered.load(Ordering::SeqCst));
+
+        release_tx.send(()).unwrap();
+        assert_eq!(t1.join().unwrap().unwrap(), 42);
+        t2.join().unwrap().unwrap();
+        assert!(second_entered.load(Ordering::SeqCst));
+        assert!(path.with_file_name("training-calendar.lock").exists());
+    }
+
+    #[test]
+    fn with_lock_rejects_path_without_parent_and_propagates_errors() {
+        assert!(matches!(
+            with_lock(Path::new(""), || Ok(())),
+            Err(Error::Io(_))
+        ));
+        assert!(matches!(
+            save(Path::new(""), &TrainingCalendar::default()),
+            Err(Error::Io(_))
+        ));
+
+        let (_dir, path) = temp_file();
+        let err: Result<()> = with_lock(&path, || Err(Error::InvalidInput("boom".into())));
+        assert!(matches!(err, Err(Error::InvalidInput(m)) if m == "boom"));
+        assert_eq!(with_lock(&path, || Ok(7usize)).unwrap(), 7);
     }
 }

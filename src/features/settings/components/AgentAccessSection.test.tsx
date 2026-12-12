@@ -13,6 +13,7 @@ const OFF_PROFILE: Profile = {
   colour: 'blue',
   timeZone: 'Europe/London',
   agentAccess: 'off',
+  agentWriteWorkouts: false,
   sex: null,
   birthYear: null,
   watches: [],
@@ -40,6 +41,7 @@ test('hides MCP levels and setup instructions when AI integration is toggled off
 
   expect(container.textContent).toContain('Enable AI integration');
   expect(container.textContent).not.toContain('Stats only');
+  expect(container.textContent).not.toContain('Allow AI tools to manage workouts and calendar');
   expect(container.textContent).not.toContain('OpenCode');
   expect(container.textContent).not.toContain('Claude Code');
 });
@@ -99,4 +101,70 @@ test('toggling AI integration on saves stats access, shows tabbed setup, and swi
   });
   await settle();
   expect(sent).toContainEqual(['set_agent_access', { id: OFF_PROFILE.id, level: 'off' }]);
+});
+
+test('shows the workout-write switch when AI integration is enabled and saves changes', async () => {
+  const sent: [string, unknown][] = [];
+  mockIPC((cmd, args) => {
+    sent.push([cmd, args]);
+    if (cmd === 'app_info') return { version: '0.1.0', executablePath: APP_PATH };
+    if (cmd === 'set_agent_write_workouts') {
+      const { enabled } = args as { enabled: boolean };
+      return { ...STATS_PROFILE, agentWriteWorkouts: enabled };
+    }
+    return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+  });
+
+  const onChanged = vi.fn();
+  const { container } = await render(
+    <AgentAccessSection profile={STATS_PROFILE} onChanged={onChanged} />,
+  );
+  await settle();
+
+  expect(container.textContent).toContain('Allow AI tools to manage workouts and calendar');
+  const checkboxes = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+  expect(checkboxes).toHaveLength(2);
+  const writeToggle = checkboxes[1];
+  if (!writeToggle) throw new Error('workout-write switch did not render');
+  expect(writeToggle.checked).toBe(false);
+
+  act(() => {
+    writeToggle.click();
+  });
+  await settle();
+
+  expect(sent).toContainEqual([
+    'set_agent_write_workouts',
+    { id: STATS_PROFILE.id, enabled: true },
+  ]);
+  expect(onChanged).toHaveBeenCalledWith({ ...STATS_PROFILE, agentWriteWorkouts: true });
+  expect(writeToggle.checked).toBe(true);
+});
+
+test('shows an error when saving workout-write access fails', async () => {
+  mockIPC((cmd) => {
+    if (cmd === 'app_info') return { version: '0.1.0', executablePath: APP_PATH };
+    if (cmd === 'set_agent_write_workouts') {
+      return throwValue({ kind: 'io', message: 'Could not save workout write access.' });
+    }
+    return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+  });
+
+  const onChanged = vi.fn();
+  const { container } = await render(
+    <AgentAccessSection profile={STATS_PROFILE} onChanged={onChanged} />,
+  );
+  await settle();
+
+  const checkboxes = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+  const writeToggle = checkboxes[1];
+  if (!writeToggle) throw new Error('workout-write switch did not render');
+  act(() => {
+    writeToggle.click();
+  });
+  await settle();
+
+  expect(container.textContent).toContain('Could not save workout write access.');
+  expect(writeToggle.checked).toBe(false);
+  expect(onChanged).not.toHaveBeenCalled();
 });

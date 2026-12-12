@@ -18,7 +18,7 @@ import { clearAppLogs, getAppLogs } from '../../../ipc/logs';
 type LevelFilter = 'all' | 'warn' | 'error';
 
 const POLL_MS = 2000;
-const OPS_TARGETS = new Set(['import', 'rebuild', 'watch', 'icloud']);
+const OPS_TARGETS = new Set(['import', 'rebuild', 'watch', 'icloud', 'mcp']);
 
 const LEVEL_BUTTONS: readonly { id: LevelFilter; label: string }[] = [
   { id: 'all', label: 'All' },

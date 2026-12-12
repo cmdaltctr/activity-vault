@@ -7,6 +7,8 @@ mod model;
 mod store;
 mod v1;
 
+use std::collections::BTreeSet;
+
 use uuid::Uuid;
 
 pub use model::{
@@ -20,6 +22,9 @@ pub use model::{
 use crate::paths::VaultPaths;
 use crate::queries::period::parse_local_date;
 use crate::{Error, Result};
+
+/// Maximum dates or entry IDs accepted by one batch calendar call.
+pub const MAX_BATCH_CALENDAR_OPS: usize = 60;
 
 /// Loads the profile's training calendar. Returns an empty calendar if none exists yet.
 /// A format version 1 file is converted in memory and stays version 1 on disk until the
@@ -55,50 +60,80 @@ pub fn save_workout_template(
     model::validate_blocks(&input.blocks)?;
 
     let path = paths.training_calendar_file(profile_id);
-    let mut calendar = store::load(&path)?;
-    let fit_now = model::unix_to_fit_seconds(now_unix_s);
+    store::with_lock(&path, || {
+        let mut calendar = store::load(&path)?;
+        let fit_now = model::unix_to_fit_seconds(now_unix_s);
 
-    let saved = match input.id {
-        Some(id) => {
-            let existing = calendar
-                .templates
-                .iter_mut()
-                .find(|t| t.id == id)
-                .ok_or_else(template_not_found)?;
-            let changed = existing.name != name
-                || existing.sport != input.sport
-                || existing.notes != input.notes
-                || existing.blocks != input.blocks;
-            if changed {
-                existing.name = name;
-                existing.sport = input.sport;
-                existing.notes = input.notes;
-                existing.blocks = input.blocks;
-                existing.time_created = fit_now.max(existing.time_created.saturating_add(1));
-                existing.updated_at = now_unix_s;
+        let saved = match input.id {
+            Some(id) => {
+                let existing = calendar
+                    .templates
+                    .iter_mut()
+                    .find(|t| t.id == id)
+                    .ok_or_else(template_not_found)?;
+                let changed = existing.name != name
+                    || existing.sport != input.sport
+                    || existing.notes != input.notes
+                    || existing.blocks != input.blocks;
+                if changed {
+                    existing.name = name;
+                    existing.sport = input.sport;
+                    existing.notes = input.notes;
+                    existing.blocks = input.blocks;
+                    existing.time_created = fit_now.max(existing.time_created.saturating_add(1));
+                    existing.updated_at = now_unix_s;
+                }
+                existing.clone()
             }
-            existing.clone()
-        }
-        None => {
-            let id = Uuid::new_v4();
-            let serial_number = next_serial_number(id, &calendar.templates);
-            let template = SavedWorkoutTemplate {
-                id: id.hyphenated().to_string(),
-                name,
-                sport: input.sport,
-                notes: input.notes,
-                blocks: input.blocks,
-                serial_number,
-                time_created: fit_now,
-                updated_at: now_unix_s,
-            };
-            calendar.templates.push(template.clone());
-            template
-        }
-    };
+            None => {
+                let id = Uuid::new_v4();
+                let serial_number = next_serial_number(id, &calendar.templates);
+                let template = SavedWorkoutTemplate {
+                    id: id.hyphenated().to_string(),
+                    name,
+                    sport: input.sport,
+                    notes: input.notes,
+                    blocks: input.blocks,
+                    serial_number,
+                    time_created: fit_now,
+                    updated_at: now_unix_s,
+                };
+                calendar.templates.push(template.clone());
+                template
+            }
+        };
 
-    store::save(&path, &calendar)?;
-    Ok(saved)
+        store::save(&path, &calendar)?;
+        Ok(saved)
+    })
+}
+
+/// Deletes a saved workout template and every calendar entry referencing it,
+/// returning the number of removed calendar entries.
+///
+/// # Errors
+/// [`Error::NotFound`] when no template has `template_id`; [`Error::Json`] or
+/// [`Error::Io`] when reading or saving fails.
+pub fn delete_workout_template_counting(
+    paths: &VaultPaths,
+    profile_id: Uuid,
+    template_id: &str,
+) -> Result<usize> {
+    let path = paths.training_calendar_file(profile_id);
+    store::with_lock(&path, || {
+        let mut calendar = store::load(&path)?;
+        let index = calendar
+            .templates
+            .iter()
+            .position(|t| t.id == template_id)
+            .ok_or_else(template_not_found)?;
+        calendar.templates.remove(index);
+        let before = calendar.entries.len();
+        calendar.entries.retain(|e| e.template_id != template_id);
+        let removed = before - calendar.entries.len();
+        store::save(&path, &calendar)?;
+        Ok(removed)
+    })
 }
 
 /// Deletes a saved workout template and every calendar entry referencing it.
@@ -111,17 +146,7 @@ pub fn delete_workout_template(
     profile_id: Uuid,
     template_id: &str,
 ) -> Result<()> {
-    let path = paths.training_calendar_file(profile_id);
-    let mut calendar = store::load(&path)?;
-    let index = calendar
-        .templates
-        .iter()
-        .position(|t| t.id == template_id)
-        .ok_or_else(template_not_found)?;
-    calendar.templates.remove(index);
-    calendar.entries.retain(|e| e.template_id != template_id);
-    store::save(&path, &calendar)?;
-    Ok(())
+    delete_workout_template_counting(paths, profile_id, template_id).map(|_| ())
 }
 
 /// Creates a new calendar entry or updates/moves an existing entry to a new date or template.
@@ -138,35 +163,80 @@ pub fn set_calendar_entry(
     parse_local_date(&input.date)?;
 
     let path = paths.training_calendar_file(profile_id);
-    let mut calendar = store::load(&path)?;
-    if !calendar.templates.iter().any(|t| t.id == input.template_id) {
-        return Err(template_not_found());
+    store::with_lock(&path, || {
+        let mut calendar = store::load(&path)?;
+        if !calendar.templates.iter().any(|t| t.id == input.template_id) {
+            return Err(template_not_found());
+        }
+
+        let saved = match input.id {
+            Some(id) => {
+                let existing = calendar
+                    .entries
+                    .iter_mut()
+                    .find(|e| e.id == id)
+                    .ok_or_else(entry_not_found)?;
+                existing.template_id = input.template_id;
+                existing.date = input.date;
+                existing.clone()
+            }
+            None => {
+                let entry = CalendarEntry {
+                    id: Uuid::new_v4().hyphenated().to_string(),
+                    template_id: input.template_id,
+                    date: input.date,
+                };
+                calendar.entries.push(entry.clone());
+                entry
+            }
+        };
+
+        store::save(&path, &calendar)?;
+        Ok(saved)
+    })
+}
+
+/// Atomically schedules a workout template on 1 to [`MAX_BATCH_CALENDAR_OPS`] dates.
+///
+/// Every date is validated before locking or writing. If any date is invalid or
+/// `template_id` does not exist, nothing is added.
+///
+/// # Errors
+/// [`Error::InvalidInput`] when `dates` is empty, exceeds [`MAX_BATCH_CALENDAR_OPS`] or
+/// contains an invalid `YYYY-MM-DD` date; [`Error::NotFound`] when `template_id` does not
+/// exist; [`Error::Json`] or [`Error::Io`] when reading or saving fails.
+pub fn add_calendar_entries(
+    paths: &VaultPaths,
+    profile_id: Uuid,
+    template_id: &str,
+    dates: &[String],
+) -> Result<Vec<CalendarEntry>> {
+    validate_batch_len(dates.len(), "dates")?;
+    for date in dates {
+        parse_local_date(date)?;
     }
 
-    let saved = match input.id {
-        Some(id) => {
-            let existing = calendar
-                .entries
-                .iter_mut()
-                .find(|e| e.id == id)
-                .ok_or_else(entry_not_found)?;
-            existing.template_id = input.template_id;
-            existing.date = input.date;
-            existing.clone()
+    let path = paths.training_calendar_file(profile_id);
+    store::with_lock(&path, || {
+        let mut calendar = store::load(&path)?;
+        if !calendar.templates.iter().any(|t| t.id == template_id) {
+            return Err(template_not_found());
         }
-        None => {
+
+        let mut created = Vec::with_capacity(dates.len());
+        for date in dates {
             let entry = CalendarEntry {
                 id: Uuid::new_v4().hyphenated().to_string(),
-                template_id: input.template_id,
-                date: input.date,
+                template_id: template_id.to_owned(),
+                date: date.clone(),
             };
             calendar.entries.push(entry.clone());
-            entry
+            created.push(entry);
         }
-    };
 
-    store::save(&path, &calendar)?;
-    Ok(saved)
+        store::save(&path, &calendar)?;
+        Ok(created)
+    })
 }
 
 /// Deletes a scheduled calendar entry by ID.
@@ -176,14 +246,64 @@ pub fn set_calendar_entry(
 /// when reading or saving fails.
 pub fn delete_calendar_entry(paths: &VaultPaths, profile_id: Uuid, entry_id: &str) -> Result<()> {
     let path = paths.training_calendar_file(profile_id);
-    let mut calendar = store::load(&path)?;
-    let index = calendar
-        .entries
-        .iter()
-        .position(|e| e.id == entry_id)
-        .ok_or_else(entry_not_found)?;
-    calendar.entries.remove(index);
-    store::save(&path, &calendar)?;
+    store::with_lock(&path, || {
+        let mut calendar = store::load(&path)?;
+        let index = calendar
+            .entries
+            .iter()
+            .position(|e| e.id == entry_id)
+            .ok_or_else(entry_not_found)?;
+        calendar.entries.remove(index);
+        store::save(&path, &calendar)?;
+        Ok(())
+    })
+}
+
+/// Atomically deletes 1 to [`MAX_BATCH_CALENDAR_OPS`] scheduled calendar entries by ID,
+/// returning the number of removed entries.
+///
+/// Every ID must exist before any entry is removed. If any ID is missing, nothing is
+/// deleted.
+///
+/// # Errors
+/// [`Error::InvalidInput`] when `entry_ids` is empty or exceeds [`MAX_BATCH_CALENDAR_OPS`];
+/// [`Error::NotFound`] when any ID does not exist; [`Error::Json`] or [`Error::Io`] when
+/// reading or saving fails.
+pub fn delete_calendar_entries(
+    paths: &VaultPaths,
+    profile_id: Uuid,
+    entry_ids: &[String],
+) -> Result<usize> {
+    validate_batch_len(entry_ids.len(), "entry IDs")?;
+
+    let path = paths.training_calendar_file(profile_id);
+    store::with_lock(&path, || {
+        let mut calendar = store::load(&path)?;
+        let ids: BTreeSet<&str> = entry_ids.iter().map(String::as_str).collect();
+        let existing: BTreeSet<&str> = calendar.entries.iter().map(|e| e.id.as_str()).collect();
+        if ids.iter().any(|id| !existing.contains(id)) {
+            return Err(entry_not_found());
+        }
+
+        let before = calendar.entries.len();
+        calendar.entries.retain(|e| !ids.contains(e.id.as_str()));
+        let removed = before - calendar.entries.len();
+        store::save(&path, &calendar)?;
+        Ok(removed)
+    })
+}
+
+fn validate_batch_len(len: usize, label: &str) -> Result<()> {
+    if len == 0 {
+        return Err(Error::InvalidInput(format!(
+            "Give at least one item in {label}."
+        )));
+    }
+    if len > MAX_BATCH_CALENDAR_OPS {
+        return Err(Error::InvalidInput(format!(
+            "At most {MAX_BATCH_CALENDAR_OPS} {label} can be changed in one call."
+        )));
+    }
     Ok(())
 }
 

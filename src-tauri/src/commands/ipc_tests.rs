@@ -40,6 +40,7 @@ fn profile_commands_create_list_rename_and_set_agent_access() {
     assert_eq!(created["colour"], "blue");
     assert_eq!(created["timeZone"], "UTC");
     assert_eq!(created["agentAccess"], "off");
+    assert_eq!(created["agentWriteWorkouts"], false);
     assert_eq!(created["watches"], json!([]));
     let id = created["id"].as_str().unwrap().to_owned();
     assert_eq!(h.ok("list_profiles", json!({})), json!([created]));
@@ -58,6 +59,49 @@ fn profile_commands_create_list_rename_and_set_agent_access() {
     );
     assert_eq!(shared["agentAccess"], "stats_routes");
     assert_eq!(h.ok("list_profiles", json!({})), json!([shared]));
+}
+
+#[test]
+fn set_agent_write_workouts_toggles_persists_and_checks_profile_id() {
+    let h = Harness::new();
+    let id = h.create("Alex");
+    assert_eq!(
+        h.ok("list_profiles", json!({}))[0]["agentWriteWorkouts"],
+        false
+    );
+
+    let enabled = h.ok(
+        "set_agent_write_workouts",
+        json!({ "id": id, "enabled": true }),
+    );
+    assert_eq!(enabled["id"], id);
+    assert_eq!(enabled["agentWriteWorkouts"], true);
+    assert_eq!(h.ok("list_profiles", json!({})), json!([enabled]));
+
+    let disabled = h.ok(
+        "set_agent_write_workouts",
+        json!({ "id": id, "enabled": false }),
+    );
+    assert_eq!(disabled["id"], id);
+    assert_eq!(disabled["agentWriteWorkouts"], false);
+    assert_eq!(h.ok("list_profiles", json!({})), json!([disabled]));
+
+    assert_error(
+        &h.err(
+            "set_agent_write_workouts",
+            json!({ "id": "not-an-id", "enabled": true }),
+        ),
+        "invalid_input",
+        BAD_ID,
+    );
+    let unknown = Uuid::new_v4().hyphenated().to_string();
+    assert_eq!(
+        h.err(
+            "set_agent_write_workouts",
+            json!({ "id": unknown, "enabled": true }),
+        )["kind"],
+        "not_found"
+    );
 }
 
 #[test]
@@ -280,6 +324,10 @@ fn commands_refuse_a_profile_id_that_is_not_a_uuid() {
             json!({ "id": bad, "name": "Sam", "colour": "green" }),
         ),
         ("set_agent_access", json!({ "id": bad, "level": "stats" })),
+        (
+            "set_agent_write_workouts",
+            json!({ "id": bad, "enabled": true }),
+        ),
         (
             "set_fitness_details",
             json!({ "id": bad, "sex": "male", "birthYear": 1990 }),

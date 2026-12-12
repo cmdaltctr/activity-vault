@@ -136,6 +136,52 @@ fn two_way_sync_merges_profiles_archives_and_snapshots_and_skips_databases() {
 }
 
 #[test]
+fn icloud_sync_resets_agent_permissions_on_push_and_pull() {
+    let dir_a = TempDir::new().unwrap();
+    let paths_a = mk_paths(dir_a.path());
+    fs::create_dir_all(paths_a.icloud_drive_dir()).unwrap();
+    let store_a = ProfileStore::with_zone_source(paths_a.clone(), || "Europe/London".into());
+    let prof_a = store_a.create("Runner A", "blue").unwrap();
+    store_a
+        .set_agent_access(prof_a.id, AgentAccess::StatsRoutes)
+        .unwrap();
+    store_a.set_agent_write_workouts(prof_a.id, true).unwrap();
+
+    sync_with_icloud(&paths_a).unwrap();
+    let remote = store::load(&paths_a.icloud_vault_dir().join("profiles.json")).unwrap();
+    assert_eq!(remote[0].agent_access, AgentAccess::Off);
+    assert!(!remote[0].agent_write_workouts);
+
+    // Pulling a remote profile that has both flags enabled resets both locally.
+    let dir_b = TempDir::new().unwrap();
+    let paths_b = mk_paths(dir_b.path());
+    fs::create_dir_all(paths_b.icloud_drive_dir()).unwrap();
+    let remote_id = Uuid::new_v4();
+    let remote_enabled = Profile {
+        id: remote_id,
+        name: "Remote".into(),
+        colour: "green".into(),
+        time_zone: "Europe/London".into(),
+        agent_access: AgentAccess::Stats,
+        agent_write_workouts: true,
+        sex: None,
+        birth_year: None,
+        watches: vec![],
+    };
+    store::save(
+        &paths_b.icloud_vault_dir().join("profiles.json"),
+        &[remote_enabled],
+    )
+    .unwrap();
+
+    sync_with_icloud(&paths_b).unwrap();
+    let store_b = ProfileStore::with_zone_source(paths_b, || "Europe/London".into());
+    let pulled = store_b.get(remote_id).unwrap();
+    assert_eq!(pulled.agent_access, AgentAccess::Off);
+    assert!(!pulled.agent_write_workouts);
+}
+
+#[test]
 fn corrupt_remote_archive_is_rejected_without_saving_locally() {
     let dir = TempDir::new().unwrap();
     let paths = mk_paths(dir.path());
@@ -148,6 +194,7 @@ fn corrupt_remote_archive_is_rejected_without_saving_locally() {
         colour: "blue".into(),
         time_zone: "Europe/London".into(),
         agent_access: AgentAccess::Off,
+        agent_write_workouts: false,
         sex: None,
         birth_year: None,
         watches: vec![],
@@ -178,6 +225,7 @@ fn remote_profile(paths: &VaultPaths) -> Uuid {
         colour: "blue".into(),
         time_zone: "Europe/London".into(),
         agent_access: AgentAccess::Off,
+        agent_write_workouts: false,
         sex: None,
         birth_year: None,
         watches: vec![],

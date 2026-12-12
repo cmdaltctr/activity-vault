@@ -47,6 +47,20 @@ pub async fn set_agent_access(
     blocking(&state, move |s| Ok(s.store.set_agent_access(id, level)?)).await
 }
 
+/// Enables or disables AI workout and training-calendar writes for a profile.
+#[tauri::command]
+pub async fn set_agent_write_workouts(
+    state: State<'_, SharedState>,
+    id: String,
+    enabled: bool,
+) -> Result<Profile, CommandError> {
+    let id = parse_id(&id)?;
+    blocking(&state, move |s| {
+        Ok(s.store.set_agent_write_workouts(id, enabled)?)
+    })
+    .await
+}
+
 /// Sets or clears a profile's sex and birth year, which only rate VO2 Max.
 #[tauri::command]
 pub async fn set_fitness_details(

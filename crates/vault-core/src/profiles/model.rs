@@ -38,6 +38,10 @@ pub struct Profile {
     pub time_zone: String,
     /// What an AI agent may read through MCP. Read on every MCP tool call.
     pub agent_access: AgentAccess,
+    /// Whether an AI agent may create, edit, delete or schedule workouts in
+    /// `training-calendar.json`. Read on every MCP write tool call; defaults to `false`.
+    #[serde(default)]
+    pub agent_write_workouts: bool,
     /// The person's sex. Used only to rate VO2 Max against Garmin's age and sex table; stays
     /// on this Mac and in the profile's iCloud backup; never sent to MCP agents. Unset by default.
     #[serde(default)]
@@ -169,6 +173,7 @@ mod tests {
             colour: "blue".into(),
             time_zone: "UTC".into(),
             agent_access: AgentAccess::Off,
+            agent_write_workouts: false,
             sex: None,
             birth_year: None,
             watches: Vec::new(),
@@ -263,13 +268,15 @@ mod tests {
                 "colour": "blue",
                 "timeZone": "UTC",
                 "agentAccess": "off",
+                "agentWriteWorkouts": false,
                 "sex": null,
                 "birthYear": null,
                 "watches": [{ "unitId": 3_000_000_001_u32, "model": "fenix 3 HR", "autoBackup": false }],
             })
         );
         assert_eq!(serde_json::from_value::<Profile>(value).unwrap(), p);
-        // Existing profiles.json files written without autoBackup still load with false.
+        // Existing profiles.json files written without autoBackup or agentWriteWorkouts
+        // still load with false.
         let legacy = serde_json::json!({
             "id": ID,
             "name": "Alex",
@@ -278,7 +285,18 @@ mod tests {
             "agentAccess": "off",
             "watches": [{ "unitId": 3_000_000_001_u32, "model": "fenix 3 HR" }],
         });
-        assert_eq!(serde_json::from_value::<Profile>(legacy).unwrap(), p);
+        let loaded = serde_json::from_value::<Profile>(legacy).unwrap();
+        assert!(!loaded.agent_write_workouts);
+        assert_eq!(loaded, p);
+    }
+
+    #[test]
+    fn agent_write_workouts_round_trips_when_enabled() {
+        let mut p = profile("Alex");
+        p.agent_write_workouts = true;
+        let value = serde_json::to_value(&p).unwrap();
+        assert_eq!(value["agentWriteWorkouts"], true);
+        assert_eq!(serde_json::from_value::<Profile>(value).unwrap(), p);
     }
 
     #[test]
@@ -298,6 +316,7 @@ mod tests {
         // Files written before sex and birth year existed have neither key.
         let text = r#"{"id":"0f8fad5b-d9cb-469f-a165-70867728950e","name":"A","colour":"blue","timeZone":"UTC","agentAccess":"off","watches":[]}"#;
         let p = serde_json::from_str::<Profile>(text).unwrap();
+        assert!(!p.agent_write_workouts);
         assert_eq!(p.sex, None);
         assert_eq!(p.birth_year, None);
     }

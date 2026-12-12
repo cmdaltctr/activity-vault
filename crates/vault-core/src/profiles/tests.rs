@@ -67,6 +67,7 @@ fn create_trims_the_name_and_sets_the_defaults() {
     assert_eq!(sam.colour, "blue");
     assert_eq!(sam.time_zone, ZONE);
     assert_eq!(sam.agent_access, AgentAccess::Off);
+    assert!(!sam.agent_write_workouts);
     assert!(sam.watches.is_empty());
     assert_eq!(store.list().unwrap(), vec![sam]);
 }
@@ -229,19 +230,7 @@ fn rename_checks_the_name_colour_and_id() {
     assert_eq!(store.get(me.id).unwrap(), me);
 }
 
-#[test]
-fn set_agent_access_is_saved() {
-    let (_dir, store) = test_store();
-    let alex = store.create("Alex", "blue").unwrap();
-    let changed = store
-        .set_agent_access(alex.id, AgentAccess::StatsRoutes)
-        .unwrap();
-    assert_eq!(changed.agent_access, AgentAccess::StatsRoutes);
-    assert_eq!(store.get(alex.id).unwrap(), changed);
-    assert!(is_not_found(
-        store.set_agent_access(Uuid::new_v4(), AgentAccess::Stats)
-    ));
-}
+// Agent access and workout-write tests live in `agent_write_tests.rs`.
 
 // ---- delete ----
 
@@ -336,6 +325,7 @@ fn changes_to_profile_a_never_touch_profile_b() {
     store
         .set_agent_access(a.id, AgentAccess::StatsRoutes)
         .unwrap();
+    store.set_agent_write_workouts(a.id, true).unwrap();
     store.link_watch(a.id, FENIX_3, "fenix 3 HR").unwrap();
     assert_eq!(store.get(b.id).unwrap(), b);
     store.delete(a.id, fake_bin(&dir)).unwrap();
@@ -493,6 +483,9 @@ fn auto_backup_defaults_to_false_and_toggles_per_watch() {
         true
     )));
 }
+
+#[path = "agent_write_tests.rs"]
+mod agent_write_tests;
 
 #[path = "fitness_details_tests.rs"]
 mod fitness_details_tests;
