@@ -41,6 +41,7 @@ export interface WorkoutEditorActions {
   remove: (id: number) => void;
   edit: (id: number | null) => void;
   load: (input: WorkoutInput) => void;
+  reset: () => void;
 }
 
 export interface WorkoutEditorState {
@@ -106,6 +107,9 @@ export function useWorkoutEditor(): WorkoutEditorState {
       },
       load: (input) => {
         setEditor(fromInput(input));
+      },
+      reset: () => {
+        setEditor(newWorkoutEditor());
       },
     }),
     [],

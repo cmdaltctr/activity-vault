@@ -9,6 +9,7 @@ import { Heading, Text } from '@astryxdesign/core/Text';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 
+import type { SavedWorkoutTemplate } from '../../../ipc/bindings/SavedWorkoutTemplate';
 import { saveWorkoutTemplate, setCalendarEntry } from '../../../ipc/calendar';
 import { IpcError } from '../../../ipc/invoke';
 import { parseIsoDate, todayLocalDate } from '../../calendar/lib/dates';
@@ -18,12 +19,16 @@ interface SaveAndScheduleCardProps {
   profileId: string;
   /** The workout to save, or `null` while its name or steps are invalid. */
   workout: WorkoutInput | null;
+  /** When set, saving updates this existing template in place instead of creating a new one. */
+  editingTemplate?: { id: string; name: string } | null;
+  onSavedTemplate?: (saved: SavedWorkoutTemplate) => void;
   onOpenCalendar?: (() => void) | undefined;
 }
 
 interface SavedOutcome {
   templateName: string;
   scheduledDate: string | null;
+  wasUpdate: boolean;
 }
 
 function toIsoDate(value: string): ISODateString | null {
@@ -52,19 +57,37 @@ function resolveScheduleDate(
 async function saveAndPinWorkout(
   workout: WorkoutInput,
   date: ISODateString,
-): Promise<{ outcome: SavedOutcome | null; problem: string | null }> {
-  let saved;
+  templateId: string | null,
+): Promise<{
+  saved: SavedWorkoutTemplate | null;
+  outcome: SavedOutcome | null;
+  problem: string | null;
+}> {
+  let saved: SavedWorkoutTemplate;
   try {
-    saved = await saveWorkoutTemplate({ id: null, ...workout });
+    saved = await saveWorkoutTemplate({ id: templateId, ...workout });
   } catch (err: unknown) {
-    return { outcome: null, problem: formatIpcError(err, 'Could not save workout template.') };
+    return {
+      saved: null,
+      outcome: null,
+      problem: formatIpcError(err, 'Could not save workout template.'),
+    };
   }
   try {
     const entry = await setCalendarEntry({ id: null, templateId: saved.id, date });
-    return { outcome: { templateName: saved.name, scheduledDate: entry.date }, problem: null };
+    return {
+      saved,
+      outcome: {
+        templateName: saved.name,
+        scheduledDate: entry.date,
+        wasUpdate: templateId !== null,
+      },
+      problem: null,
+    };
   } catch (err: unknown) {
     const reason = formatIpcError(err, 'Could not schedule workout.');
     return {
+      saved,
       outcome: null,
       problem: `Saved "${saved.name}", but could not schedule it: ${reason}`,
     };
@@ -78,10 +101,11 @@ function SavedOutcomeBanner({
   outcome: SavedOutcome;
   onOpenCalendar?: (() => void) | undefined;
 }) {
+  const verb = outcome.wasUpdate ? 'Updated' : 'Saved';
   const title =
     outcome.scheduledDate !== null
-      ? `Saved "${outcome.templateName}" and scheduled for ${outcome.scheduledDate}`
-      : `Saved "${outcome.templateName}" to your workout templates`;
+      ? `${verb} "${outcome.templateName}" and scheduled for ${outcome.scheduledDate}`
+      : `${verb} "${outcome.templateName}" ${outcome.wasUpdate ? 'in' : 'to'} your workout templates`;
   const description =
     outcome.scheduledDate !== null
       ? 'Open Calendar to review your plan or sync scheduled workouts to your watch.'
@@ -101,12 +125,29 @@ function SavedOutcomeBanner({
 
 async function saveOnlyWorkout(
   workout: WorkoutInput,
-): Promise<{ outcome: SavedOutcome | null; problem: string | null }> {
+  templateId: string | null,
+): Promise<{
+  saved: SavedWorkoutTemplate | null;
+  outcome: SavedOutcome | null;
+  problem: string | null;
+}> {
   try {
-    const saved = await saveWorkoutTemplate({ id: null, ...workout });
-    return { outcome: { templateName: saved.name, scheduledDate: null }, problem: null };
+    const saved = await saveWorkoutTemplate({ id: templateId, ...workout });
+    return {
+      saved,
+      outcome: {
+        templateName: saved.name,
+        scheduledDate: null,
+        wasUpdate: templateId !== null,
+      },
+      problem: null,
+    };
   } catch (err: unknown) {
-    return { outcome: null, problem: formatIpcError(err, 'Could not save workout template.') };
+    return {
+      saved: null,
+      outcome: null,
+      problem: formatIpcError(err, 'Could not save workout template.'),
+    };
   }
 }
 
@@ -114,7 +155,7 @@ function useSaveAndSchedule(
   props: Omit<SaveAndScheduleCardProps, 'onOpenCalendar'>,
   readRawDate: () => string | undefined,
 ) {
-  const { profileId, workout } = props;
+  const { profileId, workout, editingTemplate = null, onSavedTemplate } = props;
   const queryClient = useQueryClient();
   const [scheduleDate, setScheduleDate] = useState<ISODateString | undefined>(
     () => toIsoDate(todayLocalDate()) ?? undefined,
@@ -130,13 +171,18 @@ function useSaveAndSchedule(
 
   async function runSave(
     mode: 'template' | 'schedule',
-    work: () => Promise<{ outcome: SavedOutcome | null; problem: string | null }>,
+    work: () => Promise<{
+      saved: SavedWorkoutTemplate | null;
+      outcome: SavedOutcome | null;
+      problem: string | null;
+    }>,
   ) {
     setProblem(null);
     setOutcome(null);
     setSavingMode(mode);
     try {
       const result = await work();
+      if (result.saved !== null) onSavedTemplate?.(result.saved);
       await queryClient.invalidateQueries({ queryKey: ['profile', profileId, 'calendar'] });
       setOutcome(result.outcome);
       setProblem(result.problem);
@@ -147,7 +193,7 @@ function useSaveAndSchedule(
 
   async function onSaveTemplate() {
     if (workout === null || isBusy) return;
-    await runSave('template', () => saveOnlyWorkout(workout));
+    await runSave('template', () => saveOnlyWorkout(workout, editingTemplate?.id ?? null));
   }
 
   async function onSaveAndSchedule() {
@@ -157,7 +203,9 @@ function useSaveAndSchedule(
       setProblem('Enter a valid calendar date (YYYY-MM-DD) before scheduling.');
       return;
     }
-    await runSave('schedule', () => saveAndPinWorkout(workout, resolvedDate));
+    await runSave('schedule', () =>
+      saveAndPinWorkout(workout, resolvedDate, editingTemplate?.id ?? null),
+    );
   }
 
   return {
@@ -165,6 +213,7 @@ function useSaveAndSchedule(
     savingMode,
     problem,
     outcome,
+    isEditing: editingTemplate !== null,
     canSaveTemplate: workout !== null && !isBusy,
     canSaveAndSchedule: workout !== null && validDate !== null && !isBusy,
     onDateChange: (next: ISODateString | undefined) => {
@@ -213,7 +262,13 @@ export function SaveAndScheduleCard({ onOpenCalendar, ...props }: SaveAndSchedul
             clickAction={state.onSaveAndSchedule}
           />
           <Button
-            label={state.savingMode === 'template' ? 'Saving...' : 'Save template'}
+            label={
+              state.savingMode === 'template'
+                ? 'Saving...'
+                : state.isEditing
+                  ? 'Update template'
+                  : 'Save template'
+            }
             variant="secondary"
             isDisabled={!state.canSaveTemplate}
             clickAction={state.onSaveTemplate}

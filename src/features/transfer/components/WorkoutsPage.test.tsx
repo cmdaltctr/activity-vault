@@ -154,6 +154,7 @@ function makeSavedTemplate(input: SaveWorkoutTemplateInput, id = 'tpl-001'): Sav
 function mockSend(sent: number[][]) {
   mockIPC((cmd, args) => {
     if (cmd === 'list_imported_workouts') return [];
+    if (cmd === 'get_training_calendar') return { version: 2, templates: [], entries: [] };
     if (cmd === 'send_workout_to_watch') {
       sent.push((args as { bytes: number[] }).bytes);
       return { written: [{ originalName: 'Run Workout', watchName: 'RUN.FIT', bytes: 180 }] };
@@ -401,6 +402,7 @@ test('saves a workout template without scheduling when Save template is clicked'
   const calls: string[] = [];
   mockIPC((cmd, args) => {
     if (cmd === 'list_imported_workouts') return [];
+    if (cmd === 'get_training_calendar') return { version: 2, templates: [], entries: [] };
     calls.push(cmd);
     if (cmd === 'save_workout_template') {
       const { input } = args as { input: SaveWorkoutTemplateInput };
@@ -422,6 +424,7 @@ test('disables save actions on an invalid name or date without calling IPC', asy
   const calls: string[] = [];
   mockIPC((cmd) => {
     if (cmd === 'list_imported_workouts') return [];
+    if (cmd === 'get_training_calendar') return { version: 2, templates: [], entries: [] };
     calls.push(cmd);
     return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
   });
@@ -450,6 +453,7 @@ test('shows an error banner when saving a template or scheduling fails via IPC',
   const calls: string[] = [];
   mockIPC((cmd, args) => {
     if (cmd === 'list_imported_workouts') return [];
+    if (cmd === 'get_training_calendar') return { version: 2, templates: [], entries: [] };
     calls.push(cmd);
     if (cmd === 'save_workout_template') {
       if (failOn === 'save') {
@@ -564,9 +568,78 @@ test('loads an imported Garmin Connect workout step for step and lists what chan
 test('hides the imported section when there are no Garmin Connect workouts', async () => {
   mockIPC((cmd) => {
     if (cmd === 'list_imported_workouts') return [];
+    if (cmd === 'get_training_calendar') return { version: 2, templates: [], entries: [] };
     return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
   });
   const { container } = await render(<WorkoutsPage profile={PROFILE} mountedWatches={[]} />);
   await settle();
   expect(container.textContent).not.toContain('Imported from Garmin Connect');
+  expect(container.textContent).not.toContain('Saved workouts');
+});
+
+test('loads a saved workout, updates it in place, and resets to a new workout', async () => {
+  const savedTemplate: SavedWorkoutTemplate = {
+    id: 'tpl-z2-walk',
+    name: 'Z2 Chill Walk',
+    sport: 'walking',
+    notes: 'Easy conversational walk',
+    blocks: [
+      {
+        kind: 'step',
+        stepType: 'active',
+        notes: 'Zone 2',
+        duration: { kind: 'time', seconds: 1800 },
+        target: { kind: 'heart_rate_zone', zone: 2 },
+      },
+    ],
+    serialNumber: 99,
+    timeCreated: 1_100_000_000,
+    updatedAt: 1_765_000_500,
+  };
+  const savedInputs: SaveWorkoutTemplateInput[] = [];
+  mockIPC((cmd, args) => {
+    if (cmd === 'list_imported_workouts') return [];
+    if (cmd === 'get_training_calendar') {
+      return {
+        version: 2,
+        templates: [savedTemplate],
+        entries: [{ id: 'ent-1', templateId: savedTemplate.id, date: '2026-12-15' }],
+      };
+    }
+    if (cmd === 'save_workout_template') {
+      const { input } = args as { input: SaveWorkoutTemplateInput };
+      savedInputs.push(input);
+      return makeSavedTemplate(input, input.id ?? 'tpl-new');
+    }
+    return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+  });
+
+  const { container } = await render(<WorkoutsPage profile={PROFILE} mountedWatches={[]} />);
+  await settle();
+
+  expect(container.textContent).toContain('Saved workouts');
+  expect(container.textContent).toContain('Z2 Chill Walk');
+  expect(container.textContent).toContain('Walking · 30:00 · 1 step · 1 scheduled');
+
+  await click(findButton(container, 'Load into builder'));
+  expect(findInputByLabel(container, 'Workout name').value).toBe('Z2 Chill Walk');
+  expect(findInputByLabel(container, 'Workout notes').value).toBe('Easy conversational walk');
+  expect(container.textContent).toContain('Editing "Z2 Chill Walk"');
+
+  setInputValue(findInputByLabel(container, 'Workout name'), 'Z2 Brisk Walk');
+  await settle();
+  await click(findButton(container, 'Update template'));
+
+  expect(savedInputs).toHaveLength(1);
+  expect(savedInputs[0]).toMatchObject({ id: 'tpl-z2-walk', name: 'Z2 Brisk Walk' });
+  expect(container.textContent).toContain('Updated "Z2 Brisk Walk" in your workout templates');
+  expect(container.textContent).toContain('Editing "Z2 Brisk Walk"');
+
+  await click(findButton(container, 'New workout'));
+  expect(findInputByLabel(container, 'Workout name').value).toBe('Run Workout');
+  expect(container.textContent).not.toContain('Editing "Z2 Brisk Walk"');
+
+  await click(findButton(container, 'Save template'));
+  expect(savedInputs).toHaveLength(2);
+  expect(savedInputs[1]).toMatchObject({ id: null, name: 'Run Workout' });
 });
