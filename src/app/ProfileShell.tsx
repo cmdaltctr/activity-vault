@@ -10,6 +10,10 @@ import type { ReactNode } from 'react';
 import { ActivitiesPage } from '../features/activities/components/ActivitiesPage';
 import { ActivityPage } from '../features/activity/components/ActivityPage';
 import { CalendarPage } from '../features/calendar/components/CalendarPage';
+import {
+  type CalendarPosition,
+  useCalendarPosition,
+} from '../features/calendar/hooks/use-calendar-position';
 import { HeartRatePage } from '../features/heart-rate/components/HeartRatePage';
 import { ImportButton } from '../features/import/components/ImportButton';
 import { type ImportRunner, useImportRunner } from '../features/import/hooks/use-import-runner';
@@ -53,6 +57,8 @@ interface PageProps {
   mountedWatches: WatchStatus[];
   watchProblem: string | null;
   isCheckingWatches: boolean;
+  calendarPosition: CalendarPosition | null;
+  onCalendarPositionChange: (position: CalendarPosition) => void;
   onImport: () => void;
 }
 
@@ -63,7 +69,7 @@ function SettingsView({
   mountedWatches,
   watchProblem,
   isCheckingWatches,
-}: Omit<PageProps, 'onImport'>) {
+}: Omit<PageProps, 'onImport' | 'calendarPosition' | 'onCalendarPositionChange'>) {
   return (
     <SettingsPage
       appearance={<AppearanceSection />}
@@ -114,6 +120,8 @@ function Page(props: PageProps) {
       <CalendarPage
         profile={profile}
         mountedWatches={mountedWatches}
+        position={props.calendarPosition}
+        onPositionChange={props.onCalendarPositionChange}
         onOpenActivity={(id) => {
           openActivity(id, 'calendar');
         }}
@@ -171,6 +179,7 @@ function Page(props: PageProps) {
 export function ProfileShell({ app, profile }: ProfileShellProps) {
   const runner = useImportRunner(profile.id, profile.timeZone);
   const watch = useWatchImport(profile.id, runner);
+  const [calendarPosition, setCalendarPosition] = useCalendarPosition();
   // A watch is linked before its first import; once linked, the watch import starts.
   const watchMove = useWatchMove(profile.id, (linked) => {
     app.updateProfile(linked);
@@ -205,6 +214,8 @@ export function ProfileShell({ app, profile }: ProfileShellProps) {
         mountedWatches={watch.watches}
         watchProblem={watch.problem}
         isCheckingWatches={watch.isChecking}
+        calendarPosition={calendarPosition}
+        onCalendarPositionChange={setCalendarPosition}
         onImport={runner.openChooser}
       />
       <WatchMoveDialog move={watchMove} profileName={profile.name} />

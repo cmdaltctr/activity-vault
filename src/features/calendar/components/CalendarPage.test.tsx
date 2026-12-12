@@ -1,5 +1,5 @@
 import { mockIPC } from '@tauri-apps/api/mocks';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import type { CalendarActivityRow } from '../../../ipc/bindings/CalendarActivityRow';
@@ -12,6 +12,7 @@ import type { SetCalendarEntryInput } from '../../../ipc/bindings/SetCalendarEnt
 import type { TrainingCalendar } from '../../../ipc/bindings/TrainingCalendar';
 import { throwValue } from '../../../ipc/test-helpers';
 import { render, settle } from '../../../test/render';
+import type { CalendarPosition } from '../hooks/use-calendar-position';
 import { CalendarPage } from './CalendarPage';
 
 const PROFILE: Profile = {
@@ -194,14 +195,38 @@ async function clickEl(el: HTMLElement): Promise<void> {
   await settle();
 }
 
+// Holds the calendar position the way the profile frame does, and can hide the page (as
+// opening an activity does) and show it again.
+function CalendarHarness(props: { onOpenActivity: () => void; onOpenWorkouts: () => void }) {
+  const [position, setPosition] = useState<CalendarPosition | null>(null);
+  const [isShown, setIsShown] = useState(true);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setIsShown((shown) => !shown);
+        }}
+      >
+        Toggle page
+      </button>
+      {isShown && (
+        <CalendarPage
+          profile={PROFILE}
+          mountedWatches={[]}
+          position={position}
+          onPositionChange={setPosition}
+          onOpenActivity={props.onOpenActivity}
+          onOpenWorkouts={props.onOpenWorkouts}
+        />
+      )}
+    </>
+  );
+}
+
 async function openCalendar(onOpenActivity = vi.fn(), onOpenWorkouts = vi.fn()) {
   const rendered = await render(
-    <CalendarPage
-      profile={PROFILE}
-      mountedWatches={[]}
-      onOpenActivity={onOpenActivity}
-      onOpenWorkouts={onOpenWorkouts}
-    />,
+    <CalendarHarness onOpenActivity={onOpenActivity} onOpenWorkouts={onOpenWorkouts} />,
   );
   await settle();
   return { ...rendered, onOpenActivity, onOpenWorkouts };
@@ -295,6 +320,30 @@ describe('Navigation and Week / Year views', () => {
 
     await clickEl(findControl(container, 'Next period'));
     expect(container.textContent).toContain('January 2027');
+  });
+
+  test('keeps the chosen month and view when the page is left and opened again', async () => {
+    const { container } = await openCalendar();
+
+    await clickEl(findControl(container, 'Year'));
+    await clickEl(findControl(container, 'Previous period'));
+    await clickEl(findControl(container, 'March'));
+    expect(container.textContent).toContain('March 2025');
+
+    await clickEl(findControl(container, 'Toggle page'));
+    expect(container.textContent).not.toContain('March 2025');
+    await clickEl(findControl(container, 'Toggle page'));
+    await settle();
+    expect(container.textContent).toContain('March 2025');
+
+    await clickEl(findControl(container, 'Year'));
+    await clickEl(findControl(container, 'Toggle page'));
+    await clickEl(findControl(container, 'Toggle page'));
+    await settle();
+    for (const monthName of ['January', 'August', 'November']) {
+      expect(container.textContent).toContain(monthName);
+    }
+    expect(container.textContent).not.toContain('March 2025');
   });
 
   test('switches to Week view with 7 columns and weekly totals matching activities', async () => {
