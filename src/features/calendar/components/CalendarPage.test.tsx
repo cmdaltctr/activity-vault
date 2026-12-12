@@ -1,5 +1,5 @@
 import { mockIPC } from '@tauri-apps/api/mocks';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import type { CalendarActivityRow } from '../../../ipc/bindings/CalendarActivityRow';
@@ -12,6 +12,7 @@ import type { SetCalendarEntryInput } from '../../../ipc/bindings/SetCalendarEnt
 import type { TrainingCalendar } from '../../../ipc/bindings/TrainingCalendar';
 import { throwValue } from '../../../ipc/test-helpers';
 import { render, settle } from '../../../test/render';
+import type { CalendarPosition } from '../hooks/use-calendar-position';
 import { CalendarPage } from './CalendarPage';
 
 const PROFILE: Profile = {
@@ -20,6 +21,8 @@ const PROFILE: Profile = {
   colour: 'blue',
   timeZone: 'Europe/London',
   agentAccess: 'off',
+  sex: null,
+  birthYear: null,
   watches: [{ unitId: 3_900_000_001, model: 'fenix 3 HR', autoBackup: false }],
 };
 
@@ -78,6 +81,67 @@ let store: TrainingCalendar;
 let activitiesByRange: (startDate: string, endDate: string) => CalendarActivityRow[];
 let ipcCalls: Array<[string, unknown]>;
 
+/** The mocked IPC commands; each reads and updates the shared `store`. */
+const HANDLERS: Record<string, (args: unknown) => unknown> = {
+  get_training_calendar: () => {
+    return {
+      version: store.version,
+      templates: [...store.templates],
+      entries: [...store.entries],
+    };
+  },
+  list_calendar_activities: (args) => {
+    const { startDate, endDate } = args as { startDate: string; endDate: string };
+    return activitiesByRange(startDate, endDate);
+  },
+  get_calendar_year_days: () => {
+    return YEAR_DAYS_2026;
+  },
+  save_workout_template: (args) => {
+    const { input } = args as { input: SaveWorkoutTemplateInput };
+    const id = input.id ?? `tpl-${String(store.templates.length + 1)}`;
+    const template: SavedWorkoutTemplate = {
+      id,
+      name: input.name,
+      sport: input.sport,
+      notes: input.notes,
+      blocks: input.blocks,
+      serialNumber: 2000 + store.templates.length,
+      timeCreated: 1_165_500_000,
+      updatedAt: 1_796_600_000,
+    };
+    store = {
+      ...store,
+      templates: [...store.templates.filter((t) => t.id !== id), template],
+    };
+    return template;
+  },
+  set_calendar_entry: (args) => {
+    const { input } = args as { input: SetCalendarEntryInput };
+    const id = input.id ?? `ent-${String(store.entries.length + 1)}`;
+    const entry: CalendarEntry = { id, templateId: input.templateId, date: input.date };
+    store = {
+      ...store,
+      entries: [...store.entries.filter((e) => e.id !== id), entry],
+    };
+    return entry;
+  },
+  delete_calendar_entry: (args) => {
+    const { entryId } = args as { entryId: string };
+    store = { ...store, entries: store.entries.filter((e) => e.id !== entryId) };
+    return null;
+  },
+  delete_workout_template: (args) => {
+    const { templateId } = args as { templateId: string };
+    store = {
+      ...store,
+      templates: store.templates.filter((t) => t.id !== templateId),
+      entries: store.entries.filter((e) => e.templateId !== templateId),
+    };
+    return null;
+  },
+};
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 11, 7, 9, 0)); // Mon 7 Dec 2026
@@ -105,63 +169,8 @@ beforeEach(() => {
 
   mockIPC((cmd, args) => {
     ipcCalls.push([cmd, args]);
-    if (cmd === 'get_training_calendar') {
-      return {
-        version: store.version,
-        templates: [...store.templates],
-        entries: [...store.entries],
-      };
-    }
-    if (cmd === 'list_calendar_activities') {
-      const { startDate, endDate } = args as { startDate: string; endDate: string };
-      return activitiesByRange(startDate, endDate);
-    }
-    if (cmd === 'get_calendar_year_days') {
-      return YEAR_DAYS_2026;
-    }
-    if (cmd === 'save_workout_template') {
-      const { input } = args as { input: SaveWorkoutTemplateInput };
-      const id = input.id ?? `tpl-${String(store.templates.length + 1)}`;
-      const template: SavedWorkoutTemplate = {
-        id,
-        name: input.name,
-        sport: input.sport,
-        notes: input.notes,
-        blocks: input.blocks,
-        serialNumber: 2000 + store.templates.length,
-        timeCreated: 1_165_500_000,
-        updatedAt: 1_796_600_000,
-      };
-      store = {
-        ...store,
-        templates: [...store.templates.filter((t) => t.id !== id), template],
-      };
-      return template;
-    }
-    if (cmd === 'set_calendar_entry') {
-      const { input } = args as { input: SetCalendarEntryInput };
-      const id = input.id ?? `ent-${String(store.entries.length + 1)}`;
-      const entry: CalendarEntry = { id, templateId: input.templateId, date: input.date };
-      store = {
-        ...store,
-        entries: [...store.entries.filter((e) => e.id !== id), entry],
-      };
-      return entry;
-    }
-    if (cmd === 'delete_calendar_entry') {
-      const { entryId } = args as { entryId: string };
-      store = { ...store, entries: store.entries.filter((e) => e.id !== entryId) };
-      return null;
-    }
-    if (cmd === 'delete_workout_template') {
-      const { templateId } = args as { templateId: string };
-      store = {
-        ...store,
-        templates: store.templates.filter((t) => t.id !== templateId),
-        entries: store.entries.filter((e) => e.templateId !== templateId),
-      };
-      return null;
-    }
+    const handler = HANDLERS[cmd];
+    if (handler !== undefined) return handler(args);
     return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
   });
 });
@@ -186,14 +195,38 @@ async function clickEl(el: HTMLElement): Promise<void> {
   await settle();
 }
 
+// Holds the calendar position the way the profile frame does, and can hide the page (as
+// opening an activity does) and show it again.
+function CalendarHarness(props: { onOpenActivity: () => void; onOpenWorkouts: () => void }) {
+  const [position, setPosition] = useState<CalendarPosition | null>(null);
+  const [isShown, setIsShown] = useState(true);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setIsShown((shown) => !shown);
+        }}
+      >
+        Toggle page
+      </button>
+      {isShown && (
+        <CalendarPage
+          profile={PROFILE}
+          mountedWatches={[]}
+          position={position}
+          onPositionChange={setPosition}
+          onOpenActivity={props.onOpenActivity}
+          onOpenWorkouts={props.onOpenWorkouts}
+        />
+      )}
+    </>
+  );
+}
+
 async function openCalendar(onOpenActivity = vi.fn(), onOpenWorkouts = vi.fn()) {
   const rendered = await render(
-    <CalendarPage
-      profile={PROFILE}
-      mountedWatches={[]}
-      onOpenActivity={onOpenActivity}
-      onOpenWorkouts={onOpenWorkouts}
-    />,
+    <CalendarHarness onOpenActivity={onOpenActivity} onOpenWorkouts={onOpenWorkouts} />,
   );
   await settle();
   return { ...rendered, onOpenActivity, onOpenWorkouts };
@@ -287,6 +320,30 @@ describe('Navigation and Week / Year views', () => {
 
     await clickEl(findControl(container, 'Next period'));
     expect(container.textContent).toContain('January 2027');
+  });
+
+  test('keeps the chosen month and view when the page is left and opened again', async () => {
+    const { container } = await openCalendar();
+
+    await clickEl(findControl(container, 'Year'));
+    await clickEl(findControl(container, 'Previous period'));
+    await clickEl(findControl(container, 'March'));
+    expect(container.textContent).toContain('March 2025');
+
+    await clickEl(findControl(container, 'Toggle page'));
+    expect(container.textContent).not.toContain('March 2025');
+    await clickEl(findControl(container, 'Toggle page'));
+    await settle();
+    expect(container.textContent).toContain('March 2025');
+
+    await clickEl(findControl(container, 'Year'));
+    await clickEl(findControl(container, 'Toggle page'));
+    await clickEl(findControl(container, 'Toggle page'));
+    await settle();
+    for (const monthName of ['January', 'August', 'November']) {
+      expect(container.textContent).toContain(monthName);
+    }
+    expect(container.textContent).not.toContain('March 2025');
   });
 
   test('switches to Week view with 7 columns and weekly totals matching activities', async () => {

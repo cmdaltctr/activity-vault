@@ -11,6 +11,7 @@ import { useMemo, useState } from 'react';
 
 import type { TrainingFitnessSummary } from '../../../ipc/bindings/TrainingFitnessSummary';
 import { badgeVariant, sport as sportOf } from '../../../shared/lib/sports';
+import { DASH } from '../../../shared/lib/units';
 import { useHealthDateState } from '../../../shared/lib/use-health-date-state';
 import {
   canStepNext,
@@ -21,15 +22,11 @@ import {
 import { useTrainingFitness } from '../hooks/use-training-fitness';
 import { buildLoadChart, buildVo2Chart } from '../lib/builders';
 import { buildLoadModel, buildVo2Model, loadReadout, vo2Readout } from '../lib/chart';
-import { type LoadZone, sportLabel, summaryTiles } from '../lib/summary';
+import { type FitnessDetails, sportLabel, summaryTiles, ZONE_BADGE } from '../lib/summary';
+import { LoadZoneInfo, Vo2Info, Vo2RatingBadge } from './TileInfo';
 import { TrainingFitnessControls } from './TrainingFitnessControls';
 import { TrendChartCard } from './TrendChartCard';
-
-const ZONE_BADGE: Record<LoadZone, { label: string; variant: 'warning' | 'success' | 'error' }> = {
-  low: { label: 'Below tunnel', variant: 'warning' },
-  optimal: { label: 'In tunnel', variant: 'success' },
-  high: { label: 'Above tunnel', variant: 'error' },
-};
+import { Vo2RatingCard } from './Vo2RatingCard';
 
 const LOAD_LEGEND = [
   { label: 'Weekly load', variant: 'blue' },
@@ -52,7 +49,15 @@ function SummaryTiles({ tiles }: { tiles: readonly SummaryTile[] }) {
               <Text type="display-3" weight="bold" hasTabularNumbers>
                 {tile.value}
               </Text>
-              {tile.zone !== null && <Badge {...ZONE_BADGE[tile.zone]} />}
+              {tile.zone !== null && (
+                <Badge
+                  label={ZONE_BADGE[tile.zone].label}
+                  variant={ZONE_BADGE[tile.zone].variant}
+                />
+              )}
+              {tile.vo2 !== null && <Vo2RatingBadge vo2={tile.vo2} />}
+              {tile.kind === 'vo2' && tile.value !== DASH && <Vo2Info vo2={tile.vo2} />}
+              {tile.zone !== null && <LoadZoneInfo />}
             </HStack>
             <Text type="supporting" color="secondary" hasTabularNumbers>
               {tile.detail}
@@ -100,12 +105,33 @@ function useOverviewCharts(summary: TrainingFitnessSummary | undefined) {
   return { vo2, load, vo2Legend };
 }
 
-function OverviewCharts({ summary }: { summary: TrainingFitnessSummary }) {
+/** The VO2 Max gauge, shown once the VO2 Max tile has a rating. */
+function RatingCard({
+  summary,
+  tiles,
+}: {
+  summary: TrainingFitnessSummary;
+  tiles: readonly SummaryTile[];
+}) {
+  const rated = tiles.find((t) => t.kind === 'vo2')?.vo2 ?? null;
+  if (rated === null || summary.latestVo2Max === null) return null;
+  return <Vo2RatingCard value={summary.latestVo2Max.value} rated={rated} />;
+}
+
+function OverviewCharts({
+  summary,
+  person,
+}: {
+  summary: TrainingFitnessSummary;
+  person: FitnessDetails | undefined;
+}) {
   const { vo2, load, vo2Legend } = useOverviewCharts(summary);
   if (summary.sports.length === 0) return <NoTrainingData />;
+  const tiles = summaryTiles(summary, person);
   return (
     <>
-      <SummaryTiles tiles={summaryTiles(summary)} />
+      <SummaryTiles tiles={tiles} />
+      <RatingCard summary={summary} tiles={tiles} />
       {vo2 !== null && (
         <TrendChartCard
           title="VO2 Max"
@@ -129,7 +155,13 @@ function OverviewCharts({ summary }: { summary: TrainingFitnessSummary }) {
   );
 }
 
-export function OverviewLoadTab({ profileId }: { profileId: string }) {
+export function OverviewLoadTab({
+  profileId,
+  person,
+}: {
+  profileId: string;
+  person?: FitnessDetails | undefined;
+}) {
   const today = todayIso();
   const dateState = useHealthDateState(today, stepEndDate);
   const [sport, setSport] = useState<string | null>(null);
@@ -160,7 +192,7 @@ export function OverviewLoadTab({ profileId }: { profileId: string }) {
       {query.error !== null && (
         <Banner status="error" collapsible={false} title={query.error.message} />
       )}
-      {summary !== undefined && <OverviewCharts summary={summary} />}
+      {summary !== undefined && <OverviewCharts summary={summary} person={person} />}
     </VStack>
   );
 }

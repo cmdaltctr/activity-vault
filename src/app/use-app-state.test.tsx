@@ -13,6 +13,8 @@ const ALEX: Profile = {
   colour: 'blue',
   timeZone: 'Europe/London',
   agentAccess: 'off',
+  sex: null,
+  birthYear: null,
   watches: [],
 };
 

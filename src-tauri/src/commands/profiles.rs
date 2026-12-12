@@ -2,7 +2,7 @@
 
 use tauri::State;
 use vault_core::domain::AgentAccess;
-use vault_core::profiles::Profile;
+use vault_core::profiles::{Profile, Sex};
 
 use super::{blocking, parse_id};
 use crate::error::CommandError;
@@ -45,6 +45,21 @@ pub async fn set_agent_access(
 ) -> Result<Profile, CommandError> {
     let id = parse_id(&id)?;
     blocking(&state, move |s| Ok(s.store.set_agent_access(id, level)?)).await
+}
+
+/// Sets or clears a profile's sex and birth year, which only rate VO2 Max.
+#[tauri::command]
+pub async fn set_fitness_details(
+    state: State<'_, SharedState>,
+    id: String,
+    sex: Option<Sex>,
+    birth_year: Option<u16>,
+) -> Result<Profile, CommandError> {
+    let id = parse_id(&id)?;
+    blocking(&state, move |s| {
+        Ok(s.store.set_fitness_details(id, sex, birth_year)?)
+    })
+    .await
 }
 
 /// Opens a profile's database and makes it the open profile.

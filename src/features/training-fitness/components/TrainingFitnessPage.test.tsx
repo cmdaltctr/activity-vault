@@ -177,6 +177,29 @@ async function openPage() {
 }
 
 describe('Overview & Load', () => {
+  test('rates VO2 Max with a gauge when sex and birth year are set', async () => {
+    const { container } = await render(
+      <TrainingFitnessPage profileId="p1" person={{ sex: 'male', birthYear: 1990 }} />,
+    );
+    await settle();
+    const text = container.textContent;
+    // 52.4 for a man aged 36 in 2026: Excellent is 48.3 to 54.0 in the 30–39 row.
+    expect(text).toContain('Excellent');
+    expect(text).toContain('VO2 Max rating');
+    expect(text).toContain('which is excellent for men 30–39');
+    expect(text).toContain('between the 80th and 95th percentile');
+    expect(container.querySelector('[data-vo2-gauge]')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="About VO2 Max ratings"]')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="About the load tunnel"]')).not.toBeNull();
+  });
+
+  test('shows no VO2 Max rating or gauge without sex and birth year', async () => {
+    const { container } = await openPage();
+    expect(container.textContent).not.toContain('VO2 Max rating');
+    expect(container.querySelector('[data-vo2-gauge]')).toBeNull();
+    expect(container.querySelector('button[aria-label="About VO2 Max ratings"]')).not.toBeNull();
+  });
+
   test('asks for one year overall and shows the four tiles', async () => {
     const { container } = await openPage();
     expect(sent).toEqual([{ range: 'year1', endDate: '2026-12-06' }]);

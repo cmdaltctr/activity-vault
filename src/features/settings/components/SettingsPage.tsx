@@ -24,6 +24,8 @@ interface SettingsPageProps {
   rebuild?: ReactNode;
   /** Slot (task 10.4): the agent access level for this profile. */
   agentAccess?: ReactNode;
+  /** Slot (ADR-020): sex and birth year for VO2 Max ratings. */
+  fitnessDetails?: ReactNode;
   /** Slot (ADR-015): privacy-safe diagnostic log viewer. */
   logs?: ReactNode;
 }
@@ -36,6 +38,7 @@ type SettingsTabId =
   | 'garminConnect'
   | 'rebuild'
   | 'agentAccess'
+  | 'fitnessDetails'
   | 'updates'
   | 'logs';
 
@@ -80,12 +83,21 @@ export function SettingsPage({
   updates,
   rebuild,
   agentAccess,
+  fitnessDetails,
   logs,
 }: SettingsPageProps) {
   const panelId = useId();
-  const [activeTab, setActiveTab] = useState<SettingsTabId>('appearance');
+  const [activeTab, setActiveTab] = useState<SettingsTabId>('fitnessDetails');
 
   const tabs: SettingsTabDef[] = [
+    {
+      id: 'fitnessDetails',
+      tabLabel: 'User profile',
+      title: 'User profile',
+      description:
+        "Sex and birth year rate this profile's VO2 Max against Garmin's age and sex table. They stay on this Mac and in iCloud backups, and AI clients never see them.",
+      content: fitnessDetails,
+    },
     {
       id: 'appearance',
       tabLabel: 'Appearance',

@@ -13,6 +13,7 @@ import type { SetCalendarEntryInput } from '../../../ipc/bindings/SetCalendarEnt
 import type { TrainingCalendar } from '../../../ipc/bindings/TrainingCalendar';
 import type { WatchStatus } from '../../../ipc/bindings/WatchStatus';
 import { useCalendarData } from '../hooks/use-calendar-data';
+import type { CalendarPosition } from '../hooks/use-calendar-position';
 import { parseIsoDate, shiftPeriod, todayLocalDate, type CalendarViewMode } from '../lib/dates';
 import {
   availableSportsForMonth,
@@ -34,6 +35,9 @@ import { YearView } from './YearView';
 interface CalendarPageProps {
   profile: Profile;
   mountedWatches: WatchStatus[];
+  /** Held by the profile frame so the calendar returns to it; `null` shows today's month. */
+  position: CalendarPosition | null;
+  onPositionChange: (position: CalendarPosition) => void;
   onOpenActivity: (id: number) => void;
   onOpenWorkouts: () => void;
 }
@@ -194,12 +198,20 @@ function CalendarModals({
 export function CalendarPage({
   profile,
   mountedWatches,
+  position,
+  onPositionChange,
   onOpenActivity,
   onOpenWorkouts,
 }: CalendarPageProps) {
   const today = todayLocalDate();
-  const [view, setView] = useState<CalendarViewMode>('month');
-  const [anchor, setAnchor] = useState<string>(today);
+  const view: CalendarViewMode = position?.view ?? 'month';
+  const anchor = position?.anchor ?? today;
+  const setView = (next: CalendarViewMode) => {
+    onPositionChange({ view: next, anchor });
+  };
+  const setAnchor = (next: string) => {
+    onPositionChange({ view, anchor: next });
+  };
   const [showWeeklyTotals, setShowWeeklyTotals] = useState(true);
   const [monthSportFilter, setMonthSportFilter] = useState<string | null>(null);
   const [scheduleModal, setScheduleModal] = useState<ScheduleModalState | null>(null);
@@ -233,10 +245,10 @@ export function CalendarPage({
               setAnchor(today);
             }}
             onPrevious={() => {
-              setAnchor((current) => shiftPeriod(current, view, -1));
+              setAnchor(shiftPeriod(anchor, view, -1));
             }}
             onNext={() => {
-              setAnchor((current) => shiftPeriod(current, view, 1));
+              setAnchor(shiftPeriod(anchor, view, 1));
             }}
             onViewChange={setView}
             onSchedule={() => {
@@ -289,8 +301,7 @@ export function CalendarPage({
                     void data.removeEntry(id);
                   }}
                   onJumpFromYear={(date) => {
-                    setAnchor(date);
-                    setView('month');
+                    onPositionChange({ view: 'month', anchor: date });
                     setMonthSportFilter(null);
                   }}
                 />

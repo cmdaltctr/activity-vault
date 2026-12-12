@@ -4,6 +4,7 @@
  */
 import type { AgentAccess } from './bindings/AgentAccess';
 import type { Profile } from './bindings/Profile';
+import type { Sex } from './bindings/Sex';
 import { invokeTyped } from './invoke';
 
 /** All profiles, in creation order. */
@@ -24,6 +25,18 @@ export function renameProfile(id: string, name: string, colour: string): Promise
 /** Sets what an AI agent may read from a profile. */
 export function setAgentAccess(id: string, level: AgentAccess): Promise<Profile> {
   return invokeTyped('set_agent_access', { id, level });
+}
+
+/**
+ * Sets or clears a profile's sex and birth year (`null` clears one). They only rate VO2 Max.
+ * Rejects with `invalid_input` for a birth year outside 1900 to this year.
+ */
+export function setFitnessDetails(
+  id: string,
+  sex: Sex | null,
+  birthYear: number | null,
+): Promise<Profile> {
+  return invokeTyped('set_fitness_details', { id, sex, birthYear });
 }
 
 /** Opens a profile. Rejects with kind `schema_mismatch` when its database needs a rebuild. */

@@ -86,6 +86,7 @@ pub fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         profiles::create_profile,
         profiles::rename_profile,
         profiles::set_agent_access,
+        profiles::set_fitness_details,
         profiles::open_profile,
         profiles::close_profile,
         profiles::delete_profile,

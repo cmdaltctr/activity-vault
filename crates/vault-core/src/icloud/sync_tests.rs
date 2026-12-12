@@ -148,6 +148,8 @@ fn corrupt_remote_archive_is_rejected_without_saving_locally() {
         colour: "blue".into(),
         time_zone: "Europe/London".into(),
         agent_access: AgentAccess::Off,
+        sex: None,
+        birth_year: None,
         watches: vec![],
     };
     store::save(&paths.icloud_vault_dir().join("profiles.json"), &[profile]).unwrap();
@@ -176,6 +178,8 @@ fn remote_profile(paths: &VaultPaths) -> Uuid {
         colour: "blue".into(),
         time_zone: "Europe/London".into(),
         agent_access: AgentAccess::Off,
+        sex: None,
+        birth_year: None,
         watches: vec![],
     };
     store::save(&paths.icloud_vault_dir().join("profiles.json"), &[profile]).unwrap();

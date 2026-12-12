@@ -13,12 +13,16 @@ const OFF_PROFILE: Profile = {
   colour: 'blue',
   timeZone: 'Europe/London',
   agentAccess: 'off',
+  sex: null,
+  birthYear: null,
   watches: [],
 };
 
 const STATS_PROFILE: Profile = {
   ...OFF_PROFILE,
   agentAccess: 'stats',
+  sex: null,
+  birthYear: null,
 };
 
 const APP_PATH = '/Applications/Activity Vault.app/Contents/MacOS/activity-vault';

@@ -11,6 +11,7 @@ import {
   ownerOf,
   renameProfile,
   setAgentAccess,
+  setFitnessDetails,
 } from './profiles';
 import { expectIpcError, expectSends, type WrapperCase } from './test-helpers';
 
@@ -36,6 +37,18 @@ const cases: WrapperCase[] = [
     () => setAgentAccess(ID, 'stats'),
     'set_agent_access',
     { id: ID, level: 'stats' },
+  ],
+  [
+    'setFitnessDetails',
+    () => setFitnessDetails(ID, 'female', 1990),
+    'set_fitness_details',
+    { id: ID, sex: 'female', birthYear: 1990 },
+  ],
+  [
+    'setFitnessDetails (clearing)',
+    () => setFitnessDetails(ID, null, null),
+    'set_fitness_details',
+    { id: ID, sex: null, birthYear: null },
   ],
   ['openProfile', () => openProfile(ID), 'open_profile', { id: ID }],
   ['closeProfile', () => closeProfile(), 'close_profile', {}],

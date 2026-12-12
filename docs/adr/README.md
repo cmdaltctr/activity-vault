@@ -27,6 +27,7 @@ For findings, workarounds and quirks, see the [TDR index](../tdr/README.md).
 | [017](./017-schema-v3-garmin-connect-json-archive.md)         | Schema v3 and archived Garmin Connect JSON files                               | 2026-12-11 | Accepted              |
 | [018](./018-fit-type-7-schedule-writes-via-newfiles.md)       | FIT_TYPE_7 schedule writes via GARMIN/NEWFILES and profile calendar storage    | 2026-12-07 | Accepted              |
 | [019](./019-workout-format-v2-free-step-list.md)              | Workout format v2 with a free list of typed steps and repeats                  | 2026-12-11 | Accepted              |
+| [020](./020-profile-sex-and-birth-year-for-vo2-ratings.md)    | Profile sex and birth year for VO2 Max ratings                                 | 2026-12-11 | Accepted              |
 
 ## How to add an ADR
 
