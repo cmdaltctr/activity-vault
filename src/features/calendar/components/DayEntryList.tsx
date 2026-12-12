@@ -58,20 +58,16 @@ interface DayEntryListProps {
   activities: CalendarActivityRow[];
   scheduled: ScheduledCalendarItem[];
   density: 'compact' | 'detailed';
-  isMutating: boolean;
   onOpenActivity: (activityId: number) => void;
-  onRescheduleEntry: (item: ScheduledCalendarItem) => void;
-  onRemoveEntry: (entryId: string) => void;
+  onSelectEntry: (item: ScheduledCalendarItem) => void;
 }
 
 export function DayEntryList({
   activities,
   scheduled,
   density,
-  isMutating,
   onOpenActivity,
-  onRescheduleEntry,
-  onRemoveEntry,
+  onSelectEntry,
 }: DayEntryListProps) {
   return (
     <>
@@ -88,9 +84,7 @@ export function DayEntryList({
           key={item.entry.id}
           item={item}
           density={density}
-          isMutating={isMutating}
-          onReschedule={onRescheduleEntry}
-          onRemove={onRemoveEntry}
+          onSelect={onSelectEntry}
         />
       ))}
     </>

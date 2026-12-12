@@ -27,29 +27,23 @@ interface MonthViewProps {
   sportFilter: string | null;
   monthTotals: CalendarTotalsSummary;
   showWeeklyTotals: boolean;
-  isMutating: boolean;
   onToggleWeeklyTotals: (show: boolean) => void;
   onSportFilterChange: (sportKey: string | null) => void;
   onOpenActivity: (activityId: number) => void;
   onScheduleDate: (date: string) => void;
-  onRescheduleEntry: (item: ScheduledCalendarItem) => void;
-  onRemoveEntry: (entryId: string) => void;
+  onSelectEntry: (item: ScheduledCalendarItem) => void;
 }
 
 function MonthDayCell({
   day,
-  isMutating,
   onOpenActivity,
   onScheduleDate,
-  onRescheduleEntry,
-  onRemoveEntry,
+  onSelectEntry,
 }: {
   day: CalendarDayCell;
-  isMutating: boolean;
   onOpenActivity: (activityId: number) => void;
   onScheduleDate: (date: string) => void;
-  onRescheduleEntry: (item: ScheduledCalendarItem) => void;
-  onRemoveEntry: (entryId: string) => void;
+  onSelectEntry: (item: ScheduledCalendarItem) => void;
 }) {
   const variant = day.isToday ? 'blue' : day.inCurrentMonth ? 'default' : 'muted';
 
@@ -61,10 +55,8 @@ function MonthDayCell({
           activities={day.activities}
           scheduled={day.scheduled}
           density="compact"
-          isMutating={isMutating}
           onOpenActivity={onOpenActivity}
-          onRescheduleEntry={onRescheduleEntry}
-          onRemoveEntry={onRemoveEntry}
+          onSelectEntry={onSelectEntry}
         />
       </VStack>
     </Card>
@@ -114,13 +106,11 @@ export function MonthView({
   sportFilter,
   monthTotals,
   showWeeklyTotals,
-  isMutating,
   onToggleWeeklyTotals,
   onSportFilterChange,
   onOpenActivity,
   onScheduleDate,
-  onRescheduleEntry,
-  onRemoveEntry,
+  onSelectEntry,
 }: MonthViewProps) {
   const columnCount = showWeeklyTotals ? 8 : 7;
   const sportOptions = [
@@ -150,11 +140,9 @@ export function MonthView({
               <MonthDayCell
                 key={day.date}
                 day={day}
-                isMutating={isMutating}
                 onOpenActivity={onOpenActivity}
                 onScheduleDate={onScheduleDate}
-                onRescheduleEntry={onRescheduleEntry}
-                onRemoveEntry={onRemoveEntry}
+                onSelectEntry={onSelectEntry}
               />
             ))}
             {showWeeklyTotals && <WeeklyTotalsCell totals={week.totals} />}

@@ -413,8 +413,8 @@ describe('Local scheduling, rescheduling, and deletion', () => {
       ),
     ).toBe(true);
 
-    // Remove scheduled entry.
-    await clickEl(findControl(container, 'Remove'));
+    // Remove scheduled entry from the Upcoming list.
+    await clickEl(findControl(container, 'Remove 5x1km on 2026-12-07'));
     expect(ipcCalls).toContainEqual(['delete_calendar_entry', { entryId: 'ent-1' }]);
 
     // Build new workout shortcut + template delete.
@@ -423,6 +423,30 @@ describe('Local scheduling, rescheduling, and deletion', () => {
 
     await clickEl(findControl(container, 'Delete template 5x1km'));
     expect(ipcCalls).toContainEqual(['delete_workout_template', { templateId: 'tpl-1' }]);
+  });
+
+  test('opens right-hand workout drawer on chip click, edits date, removes entry, and jumps to Edit workout', async () => {
+    store = {
+      version: 2,
+      templates: [TEMPLATE],
+      entries: [{ id: 'ent-1', templateId: 'tpl-1', date: '2026-12-10' }],
+    };
+    const { container, onOpenWorkouts } = await openCalendar();
+
+    // Clicking the scheduled workout chip opens the right-hand details drawer.
+    await clickEl(findControl(container, 'View 5x1km (Running) on 2026-12-10'));
+    expect(document.body.textContent).toContain('Running · Thu, 10 Dec 2026');
+    expect(document.body.textContent).toContain('Warm up');
+    expect(document.body.querySelector('[data-workout-overview]')).not.toBeNull();
+
+    // Edit workout navigates straight to Workouts with the template ID.
+    await clickEl(findControl(document.body, 'Edit workout'));
+    expect(onOpenWorkouts).toHaveBeenCalledWith('tpl-1');
+
+    // Re-open drawer and remove the scheduled entry in place.
+    await clickEl(findControl(container, 'View 5x1km (Running) on 2026-12-10'));
+    await clickEl(findControl(document.body, 'Remove from calendar'));
+    expect(ipcCalls).toContainEqual(['delete_calendar_entry', { entryId: 'ent-1' }]);
   });
 
   test('creates a new workout inline from Schedule modal, clicks Next, and schedules it', async () => {

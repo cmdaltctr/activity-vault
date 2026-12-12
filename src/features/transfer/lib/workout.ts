@@ -72,6 +72,20 @@ export type WorkoutBlock =
 
 export type WorkoutSport = 'running' | 'cycling' | 'walking' | 'hiking' | 'swimming' | 'generic';
 
+const WORKOUT_SPORT_SET = new Set<WorkoutSport>([
+  'running',
+  'cycling',
+  'walking',
+  'hiking',
+  'swimming',
+  'generic',
+]);
+
+/** Coerces a stored sport key into a valid FIT [`WorkoutSport`], defaulting to `'generic'`. */
+export function toWorkoutSport(sport: string): WorkoutSport {
+  return WORKOUT_SPORT_SET.has(sport as WorkoutSport) ? (sport as WorkoutSport) : 'generic';
+}
+
 export interface WorkoutInput {
   name: string;
   sport: WorkoutSport;

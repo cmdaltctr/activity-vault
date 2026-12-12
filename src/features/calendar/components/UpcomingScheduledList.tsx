@@ -17,21 +17,24 @@ interface UpcomingScheduledListProps {
   upcoming: ScheduledCalendarItem[];
   templates: SavedWorkoutTemplate[];
   isMutating: boolean;
+  onSelectEntry: (item: ScheduledCalendarItem) => void;
   onRescheduleEntry: (item: ScheduledCalendarItem) => void;
   onRemoveEntry: (entryId: string) => void;
   onScheduleTemplate: (templateId: string) => void;
   onDeleteTemplate: (templateId: string) => void;
-  onOpenWorkouts: () => void;
+  onOpenWorkouts: (templateId?: string) => void;
 }
 
 function UpcomingCard({
   upcoming,
   isMutating,
+  onSelectEntry,
   onRescheduleEntry,
   onRemoveEntry,
 }: {
   upcoming: ScheduledCalendarItem[];
   isMutating: boolean;
+  onSelectEntry: (item: ScheduledCalendarItem) => void;
   onRescheduleEntry: (item: ScheduledCalendarItem) => void;
   onRemoveEntry: (entryId: string) => void;
 }) {
@@ -64,6 +67,14 @@ function UpcomingCard({
                   }
                   endContent={
                     <HStack gap={1} vAlign="center">
+                      <Button
+                        label="Details"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          onSelectEntry(item);
+                        }}
+                      />
                       <Button
                         label="Reschedule"
                         size="sm"
@@ -107,14 +118,20 @@ function TemplatesCard({
   isMutating: boolean;
   onScheduleTemplate: (templateId: string) => void;
   onDeleteTemplate: (templateId: string) => void;
-  onOpenWorkouts: () => void;
+  onOpenWorkouts: (templateId?: string) => void;
 }) {
   return (
     <Card elevation="low" padding={4}>
       <VStack gap={3}>
         <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
           <Heading level={2}>Saved workout templates</Heading>
-          <Button label="Build new workout" size="sm" onClick={onOpenWorkouts} />
+          <Button
+            label="Build new workout"
+            size="sm"
+            onClick={() => {
+              onOpenWorkouts();
+            }}
+          />
         </HStack>
         {templates.length === 0 ? (
           <Text type="supporting" color="secondary">
@@ -132,6 +149,14 @@ function TemplatesCard({
                   description={<Badge label={meta.name} variant={badgeVariant(meta.colour)} />}
                   endContent={
                     <HStack gap={1} vAlign="center">
+                      <Button
+                        label="Edit"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          onOpenWorkouts(template.id);
+                        }}
+                      />
                       <Button
                         label="Schedule"
                         size="sm"
@@ -168,6 +193,7 @@ export function UpcomingScheduledList({
   upcoming,
   templates,
   isMutating,
+  onSelectEntry,
   onRescheduleEntry,
   onRemoveEntry,
   onScheduleTemplate,
@@ -179,6 +205,7 @@ export function UpcomingScheduledList({
       <UpcomingCard
         upcoming={upcoming}
         isMutating={isMutating}
+        onSelectEntry={onSelectEntry}
         onRescheduleEntry={onRescheduleEntry}
         onRemoveEntry={onRemoveEntry}
       />

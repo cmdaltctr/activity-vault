@@ -26,6 +26,7 @@ import {
 } from '../lib/grid';
 import { CalendarHeader } from './CalendarHeader';
 import { MonthView } from './MonthView';
+import { ScheduledWorkoutDrawer } from './ScheduledWorkoutDrawer';
 import { ScheduleEntryDialog } from './ScheduleEntryDialog';
 import { SyncCalendarDialog } from './SyncCalendarDialog';
 import { UpcomingScheduledList } from './UpcomingScheduledList';
@@ -39,7 +40,7 @@ interface CalendarPageProps {
   position: CalendarPosition | null;
   onPositionChange: (position: CalendarPosition) => void;
   onOpenActivity: (id: number) => void;
-  onOpenWorkouts: () => void;
+  onOpenWorkouts: (templateId?: string) => void;
 }
 
 interface ScheduleModalState {
@@ -57,13 +58,11 @@ interface ActiveCalendarViewProps {
   calendar: TrainingCalendar;
   showWeeklyTotals: boolean;
   sportFilter: string | null;
-  isMutating: boolean;
   onToggleWeeklyTotals: (show: boolean) => void;
   onSportFilterChange: (sportKey: string | null) => void;
   onOpenActivity: (id: number) => void;
   onScheduleDate: (date: string) => void;
-  onRescheduleEntry: (item: ScheduledCalendarItem) => void;
-  onRemoveEntry: (entryId: string) => void;
+  onSelectEntry: (item: ScheduledCalendarItem) => void;
   onJumpFromYear: (date: string) => void;
 }
 
@@ -86,13 +85,11 @@ function MonthViewSection(props: MonthViewSectionProps) {
       sportFilter={activeFilter}
       monthTotals={monthTotals}
       showWeeklyTotals={props.showWeeklyTotals}
-      isMutating={props.isMutating}
       onToggleWeeklyTotals={props.onToggleWeeklyTotals}
       onSportFilterChange={props.onSportFilterChange}
       onOpenActivity={props.onOpenActivity}
       onScheduleDate={props.onScheduleDate}
-      onRescheduleEntry={props.onRescheduleEntry}
-      onRemoveEntry={props.onRemoveEntry}
+      onSelectEntry={props.onSelectEntry}
     />
   );
 }
@@ -104,11 +101,9 @@ function ActiveCalendarView(props: ActiveCalendarViewProps) {
       <WeekView
         days={week.days}
         totals={week.totals}
-        isMutating={props.isMutating}
         onOpenActivity={props.onOpenActivity}
         onScheduleDate={props.onScheduleDate}
-        onRescheduleEntry={props.onRescheduleEntry}
-        onRemoveEntry={props.onRemoveEntry}
+        onSelectEntry={props.onSelectEntry}
       />
     );
   }
@@ -125,13 +120,11 @@ function ActiveCalendarView(props: ActiveCalendarViewProps) {
       calendar={props.calendar}
       showWeeklyTotals={props.showWeeklyTotals}
       sportFilter={props.sportFilter}
-      isMutating={props.isMutating}
       onToggleWeeklyTotals={props.onToggleWeeklyTotals}
       onSportFilterChange={props.onSportFilterChange}
       onOpenActivity={props.onOpenActivity}
       onScheduleDate={props.onScheduleDate}
-      onRescheduleEntry={props.onRescheduleEntry}
-      onRemoveEntry={props.onRemoveEntry}
+      onSelectEntry={props.onSelectEntry}
     />
   );
 }
@@ -195,6 +188,43 @@ function CalendarModals({
   );
 }
 
+function findScheduledItem(
+  calendar: TrainingCalendar,
+  entryId: string | null,
+): ScheduledCalendarItem | null {
+  if (entryId === null) return null;
+  const entry = calendar.entries.find((e) => e.id === entryId);
+  if (entry === undefined) return null;
+  const template = calendar.templates.find((t) => t.id === entry.templateId);
+  return template === undefined ? null : { entry, template };
+}
+
+function CalendarBanners({
+  loadError,
+  mutationError,
+  isOverlayOpen,
+}: {
+  loadError: Error | null;
+  mutationError: string | null;
+  isOverlayOpen: boolean;
+}) {
+  return (
+    <>
+      {loadError !== null && (
+        <Banner
+          status="error"
+          collapsible={false}
+          title="Calendar could not load"
+          description={loadError.message}
+        />
+      )}
+      {mutationError !== null && !isOverlayOpen && (
+        <Banner status="error" collapsible={false} title={mutationError} />
+      )}
+    </>
+  );
+}
+
 export function CalendarPage({
   profile,
   mountedWatches,
@@ -215,6 +245,7 @@ export function CalendarPage({
   const [showWeeklyTotals, setShowWeeklyTotals] = useState(true);
   const [monthSportFilter, setMonthSportFilter] = useState<string | null>(null);
   const [scheduleModal, setScheduleModal] = useState<ScheduleModalState | null>(null);
+  const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const [isSyncOpen, setIsSyncOpen] = useState(false);
 
   const data = useCalendarData(profile.id, view, anchor);
@@ -222,15 +253,39 @@ export function CalendarPage({
     () => upcomingScheduledItems(data.calendar, today),
     [data.calendar, today],
   );
+  const selectedItem = useMemo(
+    () => findScheduledItem(data.calendar, selectedEntryId),
+    [data.calendar, selectedEntryId],
+  );
 
   function openSchedule(modal: ScheduleModalState) {
     data.clearMutationError();
     setScheduleModal(modal);
   }
 
+  function openDrawer(item: ScheduledCalendarItem) {
+    data.clearMutationError();
+    setSelectedEntryId(item.entry.id);
+  }
+
   async function handleSaveEntry(input: SetCalendarEntryInput) {
     const saved = await data.saveEntry(input);
     if (saved !== null) setScheduleModal(null);
+  }
+
+  async function handleSaveDrawerEntry(input: SetCalendarEntryInput) {
+    const saved = await data.saveEntry(input);
+    if (saved !== null) setSelectedEntryId(null);
+  }
+
+  async function handleRemoveDrawerEntry(entryId: string) {
+    const removed = await data.removeEntry(entryId);
+    if (removed) setSelectedEntryId(null);
+  }
+
+  function handleEditWorkout(templateId: string) {
+    setSelectedEntryId(null);
+    onOpenWorkouts(templateId);
   }
 
   return (
@@ -263,17 +318,11 @@ export function CalendarPage({
       content={
         <LayoutContent padding={6}>
           <VStack gap={5}>
-            {data.error !== null && (
-              <Banner
-                status="error"
-                collapsible={false}
-                title="Calendar could not load"
-                description={data.error.message}
-              />
-            )}
-            {data.mutationError !== null && scheduleModal === null && (
-              <Banner status="error" collapsible={false} title={data.mutationError} />
-            )}
+            <CalendarBanners
+              loadError={data.error}
+              mutationError={data.mutationError}
+              isOverlayOpen={scheduleModal !== null || selectedItem !== null}
+            />
             {data.isLoading ? (
               <Spinner label="Loading calendar" />
             ) : (
@@ -287,19 +336,13 @@ export function CalendarPage({
                   calendar={data.calendar}
                   showWeeklyTotals={showWeeklyTotals}
                   sportFilter={monthSportFilter}
-                  isMutating={data.isMutating}
                   onToggleWeeklyTotals={setShowWeeklyTotals}
                   onSportFilterChange={setMonthSportFilter}
                   onOpenActivity={onOpenActivity}
                   onScheduleDate={(date) => {
                     openSchedule({ date });
                   }}
-                  onRescheduleEntry={(editingItem) => {
-                    openSchedule({ date: editingItem.entry.date, editingItem });
-                  }}
-                  onRemoveEntry={(id) => {
-                    void data.removeEntry(id);
-                  }}
+                  onSelectEntry={openDrawer}
                   onJumpFromYear={(date) => {
                     onPositionChange({ view: 'month', anchor: date });
                     setMonthSportFilter(null);
@@ -309,6 +352,7 @@ export function CalendarPage({
                   upcoming={upcoming}
                   templates={data.calendar.templates}
                   isMutating={data.isMutating}
+                  onSelectEntry={openDrawer}
                   onRescheduleEntry={(editingItem) => {
                     openSchedule({ date: editingItem.entry.date, editingItem });
                   }}
@@ -326,6 +370,21 @@ export function CalendarPage({
               </>
             )}
           </VStack>
+          {selectedItem !== null && (
+            <ScheduledWorkoutDrawer
+              key={`${selectedItem.entry.id}:${selectedItem.entry.date}:${selectedItem.entry.templateId}`}
+              item={selectedItem}
+              templates={data.calendar.templates}
+              isSaving={data.isMutating}
+              error={data.mutationError}
+              onSaveSchedule={handleSaveDrawerEntry}
+              onRemove={handleRemoveDrawerEntry}
+              onEditWorkout={handleEditWorkout}
+              onClose={() => {
+                setSelectedEntryId(null);
+              }}
+            />
+          )}
           <CalendarModals
             profile={profile}
             mountedWatches={mountedWatches}

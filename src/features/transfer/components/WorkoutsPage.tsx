@@ -5,18 +5,20 @@ import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { HStack, Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout';
 import { Heading, Text } from '@astryxdesign/core/Text';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import type { Profile } from '../../../ipc/bindings/Profile';
 import type { SavedWorkoutTemplate } from '../../../ipc/bindings/SavedWorkoutTemplate';
 import type { WatchStatus } from '../../../ipc/bindings/WatchStatus';
 import type { WriteOutcome } from '../../../ipc/bindings/WriteOutcome';
+import { getTrainingCalendar } from '../../../ipc/calendar';
 import { sendWorkoutToWatch } from '../../../ipc/watch-ops';
 import { WatchTargetSelect } from '../../watch/components/WatchTargetSelect';
 import type { WatchTargetState } from '../../watch/hooks/use-watch-target';
 import { useWatchTransfer } from '../hooks/use-watch-transfer';
 import { useWorkoutEditor } from '../hooks/use-workout-editor';
-import { encodeWorkout, type WorkoutInput, type WorkoutSport } from '../lib/workout';
+import { encodeWorkout, toWorkoutSport, type WorkoutInput } from '../lib/workout';
 import { ImportedWorkoutsSection } from './ImportedWorkoutsSection';
 import { SaveAndScheduleCard } from './SaveAndScheduleCard';
 import { SavedWorkoutsSection } from './SavedWorkoutsSection';
@@ -25,20 +27,9 @@ import { WorkoutEditorFields } from './WorkoutEditorFields';
 interface WorkoutsPageProps {
   profile: Profile;
   mountedWatches: WatchStatus[];
+  /** Saved template ID to load immediately into the editor (for example from Calendar). */
+  initialTemplateId?: string | undefined;
   onOpenCalendar?: () => void;
-}
-
-const VALID_SPORTS = new Set<WorkoutSport>([
-  'running',
-  'cycling',
-  'walking',
-  'hiking',
-  'swimming',
-  'generic',
-]);
-
-function toWorkoutSport(sport: string): WorkoutSport {
-  return VALID_SPORTS.has(sport as WorkoutSport) ? (sport as WorkoutSport) : 'generic';
 }
 
 function WorkoutSendCard({
@@ -90,20 +81,35 @@ function WorkoutSendCard({
   );
 }
 
-export function WorkoutsPage({ profile, mountedWatches, onOpenCalendar }: WorkoutsPageProps) {
-  const state = useWorkoutEditor();
+function templateToInput(template: SavedWorkoutTemplate): WorkoutInput {
+  return {
+    name: template.name,
+    sport: toWorkoutSport(template.sport),
+    notes: template.notes,
+    blocks: template.blocks,
+  };
+}
+
+function WorkoutsPageBody({
+  profile,
+  mountedWatches,
+  initialTemplate,
+  onOpenCalendar,
+}: Omit<WorkoutsPageProps, 'initialTemplateId'> & {
+  initialTemplate?: SavedWorkoutTemplate | undefined;
+}) {
+  const state = useWorkoutEditor(
+    initialTemplate === undefined ? undefined : templateToInput(initialTemplate),
+  );
   const transfer = useWatchTransfer(profile.watches, mountedWatches);
-  const [editingTemplate, setEditingTemplate] = useState<{ id: string; name: string } | null>(null);
+  const [editingTemplate, setEditingTemplate] = useState<{ id: string; name: string } | null>(() =>
+    initialTemplate === undefined ? null : { id: initialTemplate.id, name: initialTemplate.name },
+  );
   const workout = state.validInput;
   const canSend = transfer.target.isMounted && workout !== null && !transfer.sending;
 
   function handleLoadSaved(template: SavedWorkoutTemplate) {
-    state.actions.load({
-      name: template.name,
-      sport: toWorkoutSport(template.sport),
-      notes: template.notes,
-      blocks: template.blocks,
-    });
+    state.actions.load(templateToInput(template));
     setEditingTemplate({ id: template.id, name: template.name });
   }
 
@@ -191,6 +197,26 @@ export function WorkoutsPage({ profile, mountedWatches, onOpenCalendar }: Workou
           </VStack>
         </LayoutContent>
       }
+    />
+  );
+}
+
+export function WorkoutsPage({ initialTemplateId, ...props }: WorkoutsPageProps) {
+  const initialCalendar = useQuery({
+    queryKey: ['profile', props.profile.id, 'calendar', 'store'],
+    queryFn: getTrainingCalendar,
+    enabled: initialTemplateId !== undefined,
+  });
+  const initialTemplate =
+    initialTemplateId === undefined
+      ? undefined
+      : initialCalendar.data?.templates.find((t) => t.id === initialTemplateId);
+
+  return (
+    <WorkoutsPageBody
+      key={initialTemplate?.id ?? 'new'}
+      {...props}
+      initialTemplate={initialTemplate}
     />
   );
 }

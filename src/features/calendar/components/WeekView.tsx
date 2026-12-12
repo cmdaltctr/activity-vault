@@ -13,29 +13,23 @@ import { TotalsMetricStrip } from './TotalsMetricStrip';
 interface WeekViewProps {
   days: CalendarDayCell[];
   totals: CalendarTotalsSummary;
-  isMutating: boolean;
   onOpenActivity: (activityId: number) => void;
   onScheduleDate: (date: string) => void;
-  onRescheduleEntry: (item: ScheduledCalendarItem) => void;
-  onRemoveEntry: (entryId: string) => void;
+  onSelectEntry: (item: ScheduledCalendarItem) => void;
 }
 
 function WeekDayColumn({
   day,
   weekdayLabel,
-  isMutating,
   onOpenActivity,
   onScheduleDate,
-  onRescheduleEntry,
-  onRemoveEntry,
+  onSelectEntry,
 }: {
   day: CalendarDayCell;
   weekdayLabel: string;
-  isMutating: boolean;
   onOpenActivity: (activityId: number) => void;
   onScheduleDate: (date: string) => void;
-  onRescheduleEntry: (item: ScheduledCalendarItem) => void;
-  onRemoveEntry: (entryId: string) => void;
+  onSelectEntry: (item: ScheduledCalendarItem) => void;
 }) {
   const isEmpty = day.activities.length === 0 && day.scheduled.length === 0;
 
@@ -58,10 +52,8 @@ function WeekDayColumn({
           activities={day.activities}
           scheduled={day.scheduled}
           density="detailed"
-          isMutating={isMutating}
           onOpenActivity={onOpenActivity}
-          onRescheduleEntry={onRescheduleEntry}
-          onRemoveEntry={onRemoveEntry}
+          onSelectEntry={onSelectEntry}
         />
       </VStack>
     </Card>
@@ -71,11 +63,9 @@ function WeekDayColumn({
 export function WeekView({
   days,
   totals,
-  isMutating,
   onOpenActivity,
   onScheduleDate,
-  onRescheduleEntry,
-  onRemoveEntry,
+  onSelectEntry,
 }: WeekViewProps) {
   return (
     <VStack gap={4}>
@@ -85,11 +75,9 @@ export function WeekView({
             key={day.date}
             day={day}
             weekdayLabel={WEEKDAY_LABELS[index] ?? ''}
-            isMutating={isMutating}
             onOpenActivity={onOpenActivity}
             onScheduleDate={onScheduleDate}
-            onRescheduleEntry={onRescheduleEntry}
-            onRemoveEntry={onRemoveEntry}
+            onSelectEntry={onSelectEntry}
           />
         ))}
       </Grid>
