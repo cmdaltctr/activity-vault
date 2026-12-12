@@ -9,6 +9,7 @@
 //! Each profile owns the folder `profiles/<uuid>/` with its database and archive. Rename,
 //! access and watch changes edit `profiles.json` only and never touch any folder.
 
+mod fitness;
 mod model;
 pub(crate) mod store;
 mod time_zone;
@@ -19,7 +20,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use uuid::Uuid;
 
-pub use model::{FORMAT_VERSION, MAX_NAME_CHARS, PALETTE, Profile, Watch};
+pub use model::{FORMAT_VERSION, MAX_NAME_CHARS, PALETTE, Profile, Sex, Watch};
 pub use time_zone::mac_time_zone;
 
 use crate::domain::AgentAccess;
@@ -92,6 +93,8 @@ impl ProfileStore {
             colour: colour.to_owned(),
             time_zone: (self.local_zone)(),
             agent_access: AgentAccess::Off,
+            sex: None,
+            birth_year: None,
             watches: Vec::new(),
         };
         std::fs::create_dir_all(self.paths.archive_dir(profile.id))?;
@@ -133,6 +136,39 @@ impl ProfileStore {
             let index = position(profiles, id)?;
             profiles[index].agent_access = level;
             Ok(profiles[index].clone())
+        })
+    }
+
+    /// Sets or clears a profile's sex and birth year (both optional). They only rate VO2 Max
+    /// against Garmin's age and sex table. A birth year must be from 1900 to this calendar year.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`] for an unknown ID; [`Error::InvalidInput`] for a birth year outside
+    /// that range; [`Error::Io`] when the write fails.
+    pub fn set_fitness_details(
+        &self,
+        id: Uuid,
+        sex: Option<Sex>,
+        birth_year: Option<u16>,
+    ) -> Result<Profile> {
+        self.set_fitness_details_in_year(id, sex, birth_year, fitness::current_year())
+    }
+
+    /// [`Self::set_fitness_details`] with the calendar year given, so tests do not read the clock.
+    fn set_fitness_details_in_year(
+        &self,
+        id: Uuid,
+        sex: Option<Sex>,
+        birth_year: Option<u16>,
+        current_year: u16,
+    ) -> Result<Profile> {
+        self.update(|profiles| {
+            let index = position(profiles, id)?;
+            fitness::check_birth_year(birth_year, current_year)?;
+            let profile = &mut profiles[index];
+            profile.sex = sex;
+            profile.birth_year = birth_year;
+            Ok(profile.clone())
         })
     }
 

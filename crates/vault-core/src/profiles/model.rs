@@ -38,8 +38,28 @@ pub struct Profile {
     pub time_zone: String,
     /// What an AI agent may read through MCP. Read on every MCP tool call.
     pub agent_access: AgentAccess,
+    /// The person's sex. Used only to rate VO2 Max against Garmin's age and sex table; stays
+    /// on this Mac and in the profile's iCloud backup; never sent to MCP agents. Unset by default.
+    #[serde(default)]
+    pub sex: Option<Sex>,
+    /// The person's birth year, 1900 or later. Used only to rate VO2 Max against Garmin's age
+    /// and sex table; stays on this Mac and in the profile's iCloud backup; never sent to MCP
+    /// agents. Unset by default.
+    #[serde(default)]
+    pub birth_year: Option<u16>,
     /// The watches that belong to this profile. A watch belongs to at most one profile.
     pub watches: Vec<Watch>,
+}
+
+/// The sex Garmin's VO2 Max table uses to rate a profile's fitness.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum Sex {
+    /// Rate against the female column of the table.
+    Female,
+    /// Rate against the male column of the table.
+    Male,
 }
 
 /// A watch linked to a profile.
@@ -149,6 +169,8 @@ mod tests {
             colour: "blue".into(),
             time_zone: "UTC".into(),
             agent_access: AgentAccess::Off,
+            sex: None,
+            birth_year: None,
             watches: Vec::new(),
         }
     }
@@ -241,6 +263,8 @@ mod tests {
                 "colour": "blue",
                 "timeZone": "UTC",
                 "agentAccess": "off",
+                "sex": null,
+                "birthYear": null,
                 "watches": [{ "unitId": 3_000_000_001_u32, "model": "fenix 3 HR", "autoBackup": false }],
             })
         );
@@ -255,6 +279,27 @@ mod tests {
             "watches": [{ "unitId": 3_000_000_001_u32, "model": "fenix 3 HR" }],
         });
         assert_eq!(serde_json::from_value::<Profile>(legacy).unwrap(), p);
+    }
+
+    #[test]
+    fn fitness_details_use_lowercase_sex_and_camel_case_year() {
+        let mut p = profile("Alex");
+        p.sex = Some(Sex::Female);
+        p.birth_year = Some(1990);
+        let value = serde_json::to_value(&p).unwrap();
+        assert_eq!(value["sex"], "female");
+        assert_eq!(value["birthYear"], 1990);
+        assert_eq!(serde_json::to_value(Sex::Male).unwrap(), "male");
+        assert_eq!(serde_json::from_value::<Profile>(value).unwrap(), p);
+    }
+
+    #[test]
+    fn profiles_json_without_fitness_details_loads_as_unset() {
+        // Files written before sex and birth year existed have neither key.
+        let text = r#"{"id":"0f8fad5b-d9cb-469f-a165-70867728950e","name":"A","colour":"blue","timeZone":"UTC","agentAccess":"off","watches":[]}"#;
+        let p = serde_json::from_str::<Profile>(text).unwrap();
+        assert_eq!(p.sex, None);
+        assert_eq!(p.birth_year, None);
     }
 
     #[test]

@@ -17,6 +17,7 @@ import { WatchMoveDialog } from '../features/profiles/components/WatchMoveDialog
 import { useWatchMove } from '../features/profiles/hooks/use-watch-move';
 import { PersonalRecordsPage } from '../features/records/components/PersonalRecordsPage';
 import { AgentAccessSection } from '../features/settings/components/AgentAccessSection';
+import { FitnessDetailsSection } from '../features/settings/components/FitnessDetailsSection';
 import { AppearanceSection } from '../features/settings/components/AppearanceSection';
 import { GarminConnectImportSection } from '../features/settings/components/GarminConnectImportSection';
 import { IcloudSyncSection } from '../features/settings/components/IcloudSyncSection';
@@ -87,6 +88,7 @@ function SettingsView({
         />
       }
       agentAccess={<AgentAccessSection profile={profile} onChanged={app.updateProfile} />}
+      fitnessDetails={<FitnessDetailsSection profile={profile} onChanged={app.updateProfile} />}
       logs={<LogsSection />}
     />
   );
@@ -123,7 +125,12 @@ function Page(props: PageProps) {
     'heart-rate': <HeartRatePage profileId={profile.id} />,
     steps: <StepsPage profileId={profile.id} />,
     sleep: <SleepPage profileId={profile.id} />,
-    'training-fitness': <TrainingFitnessPage profileId={profile.id} />,
+    'training-fitness': (
+      <TrainingFitnessPage
+        profileId={profile.id}
+        person={{ sex: profile.sex, birthYear: profile.birthYear }}
+      />
+    ),
     workouts: (
       <WorkoutsPage
         profile={profile}

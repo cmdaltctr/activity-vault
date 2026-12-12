@@ -61,6 +61,43 @@ fn profile_commands_create_list_rename_and_set_agent_access() {
 }
 
 #[test]
+fn set_fitness_details_saves_clears_and_checks_the_birth_year() {
+    let h = Harness::new();
+    let id = h.create("Alex");
+    let created = h.ok("list_profiles", json!({}));
+    assert_eq!(created[0]["sex"], json!(null));
+    assert_eq!(created[0]["birthYear"], json!(null));
+
+    let set = h.ok(
+        "set_fitness_details",
+        json!({ "id": id, "sex": "female", "birthYear": 1990 }),
+    );
+    assert_eq!(set["sex"], "female");
+    assert_eq!(set["birthYear"], 1990);
+    assert_eq!(h.ok("list_profiles", json!({})), json!([set]));
+
+    let cleared = h.ok(
+        "set_fitness_details",
+        json!({ "id": id, "sex": null, "birthYear": null }),
+    );
+    assert_eq!(cleared["sex"], json!(null));
+    assert_eq!(cleared["birthYear"], json!(null));
+
+    // The message names this year, so only its start is fixed.
+    let refused = h.err(
+        "set_fitness_details",
+        json!({ "id": id, "sex": "male", "birthYear": 1899 }),
+    );
+    assert_eq!(refused["kind"], "invalid_input");
+    assert!(
+        refused["message"]
+            .as_str()
+            .is_some_and(|m| m.starts_with("Enter a birth year between 1900 and 20")),
+        "{refused}"
+    );
+}
+
+#[test]
 fn open_and_close_profile_turn_queries_on_and_off() {
     let h = Harness::new();
     let id = h.create("Alex");
@@ -243,6 +280,10 @@ fn commands_refuse_a_profile_id_that_is_not_a_uuid() {
             json!({ "id": bad, "name": "Sam", "colour": "green" }),
         ),
         ("set_agent_access", json!({ "id": bad, "level": "stats" })),
+        (
+            "set_fitness_details",
+            json!({ "id": bad, "sex": "male", "birthYear": 1990 }),
+        ),
         ("open_profile", json!({ "id": bad })),
         ("delete_profile", json!({ "id": bad })),
         (

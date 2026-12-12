@@ -493,3 +493,6 @@ fn auto_backup_defaults_to_false_and_toggles_per_watch() {
         true
     )));
 }
+
+#[path = "fitness_details_tests.rs"]
+mod fitness_details_tests;

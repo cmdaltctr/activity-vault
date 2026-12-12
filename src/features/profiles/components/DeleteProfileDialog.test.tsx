@@ -12,6 +12,8 @@ const PROFILE: Profile = {
   colour: 'blue',
   timeZone: 'Europe/London',
   agentAccess: 'off',
+  sex: null,
+  birthYear: null,
   watches: [],
 };
 

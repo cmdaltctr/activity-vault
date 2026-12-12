@@ -14,7 +14,16 @@ const ALEX = '22222222-2222-4222-8222-222222222222';
 const UNIT = 3_900_000_001;
 
 function profile(id: string, name: string): Profile {
-  return { id, name, colour: 'blue', timeZone: 'Europe/London', agentAccess: 'off', watches: [] };
+  return {
+    id,
+    name,
+    colour: 'blue',
+    timeZone: 'Europe/London',
+    agentAccess: 'off',
+    sex: null,
+    birthYear: null,
+    watches: [],
+  };
 }
 
 const LINKED = {

@@ -5,9 +5,10 @@ import { render } from '../../../test/render';
 import { SettingsPage } from './SettingsPage';
 
 describe('SettingsPage', () => {
-  test('organises all nine sections into wrapping tabs and switches active panel', async () => {
+  test('organises all ten sections into wrapping tabs and switches active panel', async () => {
     const { container } = await render(
       <SettingsPage
+        fitnessDetails="User profile content"
         appearance="Appearance content"
         offlineMaps="Offline maps content"
         watchBackups="Watch backups content"
@@ -22,6 +23,7 @@ describe('SettingsPage', () => {
 
     const tabs = [...container.querySelectorAll<HTMLElement>('[role="tab"]')];
     expect(tabs.map((tab) => tab.textContent.trim())).toEqual([
+      'User profile',
       'Appearance',
       'Offline maps',
       'Watch backups',
@@ -33,7 +35,7 @@ describe('SettingsPage', () => {
       'Logs',
     ]);
 
-    expect(container.textContent).toContain('Appearance content');
+    expect(container.textContent).toContain('User profile content');
     expect(container.textContent).not.toContain('Watch backups content');
 
     const watchTab = tabs.find((tab) => tab.textContent.trim() === 'Watch backups');
@@ -44,6 +46,6 @@ describe('SettingsPage', () => {
 
     expect(watchTab.getAttribute('aria-selected')).toBe('true');
     expect(container.textContent).toContain('Watch backups content');
-    expect(container.textContent).not.toContain('Appearance content');
+    expect(container.textContent).not.toContain('User profile content');
   });
 });

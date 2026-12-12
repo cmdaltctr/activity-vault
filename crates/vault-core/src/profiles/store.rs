@@ -93,6 +93,8 @@ mod tests {
             colour: "teal".into(),
             time_zone: "Europe/London".into(),
             agent_access: AgentAccess::Stats,
+            sex: None,
+            birth_year: None,
             watches: vec![Watch {
                 unit_id: 42,
                 model: "fenix 5S".into(),

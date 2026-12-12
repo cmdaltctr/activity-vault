@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { TrainingFitnessSummary } from '../../../ipc/bindings/TrainingFitnessSummary';
 import { DASH } from '../../../shared/lib/units';
-import { loadZone, sportLabel, statusLabel, summaryTiles } from './summary';
+import { loadZone, sportLabel, statusLabel, summaryTiles, ZONE_BADGE } from './summary';
 
 const empty: TrainingFitnessSummary = {
   sports: [],
@@ -133,5 +133,57 @@ describe('summaryTiles', () => {
       });
       expect(tile?.detail).toBe('9 Mar 2024');
     }
+  });
+
+  it('rates VO2 Max with the person’s sex and age in the reading year', () => {
+    const summary = {
+      ...empty,
+      latestVo2Max: { date: '2025-08-20', sport: 'running', value: 43 },
+    };
+    const [tile] = summaryTiles(summary, { sex: 'female', birthYear: 1990 });
+    expect(tile?.vo2).toEqual({ rating: 'excellent', sex: 'female', age: 35 });
+    const [older] = summaryTiles(summary, { sex: 'male', birthYear: 1960 });
+    expect(older?.vo2).toEqual({ rating: 'excellent', sex: 'male', age: 65 });
+  });
+
+  it('has no VO2 Max rating without a value, a sex or a birth year', () => {
+    const vo2 = { date: '2025-08-20', sport: 'running', value: 43 };
+    expect(summaryTiles(empty, { sex: 'female', birthYear: 1990 })[0]?.vo2).toBeNull();
+    expect(summaryTiles({ ...empty, latestVo2Max: vo2 })[0]?.vo2).toBeNull();
+    expect(
+      summaryTiles({ ...empty, latestVo2Max: vo2 }, { sex: null, birthYear: 1990 })[0]?.vo2,
+    ).toBeNull();
+    expect(
+      summaryTiles({ ...empty, latestVo2Max: vo2 }, { sex: 'male', birthYear: null })[0]?.vo2,
+    ).toBeNull();
+  });
+});
+
+describe('tile kinds and zone badges', () => {
+  it('tags each tile, with or without data', () => {
+    const kinds = ['vo2', 'fitness-age', 'status', 'load'];
+    expect(summaryTiles(empty).map((t) => t.kind)).toEqual(kinds);
+    const load = { date: '2024-03-09', sport: 'all', weeklyLoad: 300, tunnelMin: 1, tunnelMax: 9 };
+    expect(summaryTiles({ ...empty, latestLoad: load }).map((t) => t.kind)).toEqual(kinds);
+  });
+
+  it('labels and explains each zone', () => {
+    expect(ZONE_BADGE).toEqual({
+      low: {
+        label: 'Below tunnel',
+        variant: 'warning',
+        meaning: 'Less than your optimal range. Fine for a rest week, but fitness may slip.',
+      },
+      optimal: {
+        label: 'In tunnel',
+        variant: 'success',
+        meaning: 'The right amount of training to keep improving.',
+      },
+      high: {
+        label: 'Above tunnel',
+        variant: 'error',
+        meaning: 'More than optimal. A higher risk of fatigue or injury if it continues.',
+      },
+    });
   });
 });

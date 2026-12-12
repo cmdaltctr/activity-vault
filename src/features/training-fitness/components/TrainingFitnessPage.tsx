@@ -7,6 +7,7 @@ import { useId, useState } from 'react';
 import { PillTabs } from '../../../shared/ui/PillTabs';
 import type { TrainingTab } from '../lib/view';
 import { GearTab } from './GearTab';
+import type { FitnessDetails } from '../lib/summary';
 import { OverviewLoadTab } from './OverviewLoadTab';
 import { WeeklyReportsTab } from './WeeklyReportsTab';
 
@@ -18,9 +19,11 @@ const TRAINING_TABS = [
 
 interface TrainingFitnessPageProps {
   profileId: string;
+  /** Sex and birth year, used only to rate VO2 Max. */
+  person?: FitnessDetails | undefined;
 }
 
-export function TrainingFitnessPage({ profileId }: TrainingFitnessPageProps) {
+export function TrainingFitnessPage({ profileId, person }: TrainingFitnessPageProps) {
   const [tab, setTab] = useState<TrainingTab>('overview');
   const panelId = useId();
   return (
@@ -44,7 +47,7 @@ export function TrainingFitnessPage({ profileId }: TrainingFitnessPageProps) {
       content={
         <LayoutContent padding={6}>
           <VStack id={panelId} role="tabpanel">
-            {tab === 'overview' && <OverviewLoadTab profileId={profileId} />}
+            {tab === 'overview' && <OverviewLoadTab profileId={profileId} person={person} />}
             {tab === 'gear' && <GearTab profileId={profileId} />}
             {tab === 'weekly' && <WeeklyReportsTab profileId={profileId} />}
           </VStack>
