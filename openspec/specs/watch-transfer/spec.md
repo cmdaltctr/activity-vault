@@ -170,7 +170,7 @@ When the workout being sent has a known saved route (the builder's selected rout
 
 #### Scenario: Calendar sync sends no courses
 
-- **WHEN** the owner runs Calendar "Sync to watch" with entries linked to routes
+- **WHEN** the owner runs Calendar "Sync calendar to watch" with entries linked to routes
 - **THEN** only workout and schedule files are written; courses are sent per entry with "Send workout and route"
 
 #### Scenario: Workout without a route

@@ -60,7 +60,7 @@ export function WorkoutSendCard({
         <WatchTargetSelect target={target} />
         {route !== null && (
           <Text type="supporting" color="secondary">
-            {`Linked route: ${route.name}. It is sent as a course next to the workout.`}
+            {`Linked route: ${route.name}. It is sent as a course next to the workout. On the watch, start the course first (Navigation, Courses), then the workout.`}
           </Text>
         )}
         <HStack gap={3} vAlign="center" wrap="wrap">

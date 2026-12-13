@@ -153,6 +153,10 @@ function SyncDialogBody({ sync }: { sync: CalendarSyncState }) {
 
   return (
     <>
+      <Text type="supporting" color="secondary">
+        Puts your scheduled dates on the watch's Training Calendar. To send a route, open the
+        workout and use Send workout and route.
+      </Text>
       <WatchTargetSelect target={sync.target} />
       <MountedWatchStatus sync={sync} />
       {sync.problem !== null && <Banner status="error" collapsible={false} title={sync.problem} />}
@@ -193,7 +197,7 @@ export function SyncCalendarDialog({
               <Button label={sync.outcome !== null ? 'Done' : 'Cancel'} onClick={onClose} />
               {sync.outcome === null && (
                 <Button
-                  label={sync.syncing ? 'Syncing...' : 'Sync to watch'}
+                  label={sync.syncing ? 'Syncing...' : 'Sync calendar to watch'}
                   variant="primary"
                   isDisabled={!sync.canSync}
                   clickAction={sync.runSync}

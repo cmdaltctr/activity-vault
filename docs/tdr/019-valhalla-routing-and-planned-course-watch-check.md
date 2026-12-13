@@ -1,7 +1,7 @@
 # TDR-019: FOSSGIS Valhalla routing limits and planned-course watch check
 
 - **Date:** 2026-12-12
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-13)
 - **Deciders:** Project owner
 - **Tags:** routing, network, fit, watch
 
@@ -41,7 +41,18 @@ Probe results (Valhalla `3.9.3`, 2026-12-12):
 - Every non-200 status, timeout or parse failure maps to a fixed plain-English message. The upstream body is never returned or logged.
 - Saved-route courses get synthetic timestamps. The encoder thins to at most 1,000 points first, then sets `t[0] = 0` and `t[i] = max(t[i-1] + 1, round(distance_i / sport speed))`.
 
-**Real-watch check (task 6.3):** pending. Before this record is accepted, the owner sends one planned walking course and one dense cycling course through `GARMIN/NEWFILES` to a Fenix watch, starts each as a course, and records the result here.
+**Real-watch check (task 6.3), 2026-12-13, Activity Vault v0.11.0:**
+
+| Check                                                        | Result                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MCP on a `Stats only` profile (synthetic data, scratch home) | Pass. `list_routes` and `plan_route` return no names, notes or coordinates. `get_route` is refused. Scheduled entries show only the route ID. The audit log holds counts only. At `Stats and routes`, names and points appear (positive control).                     |
+| MCP on the owner's profile                                   | Pass. `search_places` + `plan_route` built a 5-waypoint walking loop (3.78 km, 173 points) and `save_workout` linked it to a workout.                                                                                                                                 |
+| "Send workout and route" to a Fenix 3 HR                     | Pass. The course appears under Navigation, Courses, shows the loop and starts with Do Course. The workout appears under Training, My Workouts.                                                                                                                        |
+| Course and workout together                                  | Pass when the course is started first, then the workout. Both run. Once the timer starts, the map centres on the wearer, so a course far away is off screen until you zoom out. Starting the workout first and then the course was not retested after this was found. |
+
+Not checked: the course file was not read back from `NEWFILES` (the watch was ejected first), and no dense cycling course was sent. The watch accepting and drawing the walking course shows the synthetic timestamps work there. A dense cycling course stays a revisit trigger.
+
+The app tells the owner to start the course first, then the workout (next to "Send workout and route").
 
 ## Consequences
 
@@ -75,6 +86,7 @@ Probe results (Valhalla `3.9.3`, 2026-12-12):
 
 - FOSSGIS changes its limits or the response shape (check `/status` `version`).
 - A watch rejects or misreads a synthetic-timestamp course.
+- A dense cycling course (near the 1,000-point cap) is sent for the first time.
 
 ## References
 

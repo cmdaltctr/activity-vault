@@ -107,7 +107,7 @@ describe('SyncCalendarDialog', () => {
     await settle();
 
     expect(document.body.textContent).toContain('Plug in your watch');
-    expect(dialogButton('Sync to watch').getAttribute('aria-disabled')).toBe('true');
+    expect(dialogButton('Sync calendar to watch').getAttribute('aria-disabled')).toBe('true');
   });
 
   test('refuses sync cleanly when mounted watch does not support FIT_TYPE_7', async () => {
@@ -140,7 +140,7 @@ describe('SyncCalendarDialog', () => {
 
     expect(document.body.textContent).toContain('Watch does not support calendar sync');
     expect(document.body.textContent).toContain('FIT_TYPE_7');
-    expect(dialogButton('Sync to watch').getAttribute('aria-disabled')).toBe('true');
+    expect(dialogButton('Sync calendar to watch').getAttribute('aria-disabled')).toBe('true');
     expect(syncCalls).toHaveLength(0);
   });
 
@@ -198,7 +198,7 @@ describe('SyncCalendarDialog', () => {
     expect(document.body.textContent).toContain('1 existing watch entry will be preserved');
     expect(document.body.textContent).not.toContain('will be removed');
 
-    const syncBtn = dialogButton('Sync to watch');
+    const syncBtn = dialogButton('Sync calendar to watch');
     expect(syncBtn.getAttribute('aria-disabled')).not.toBe('true');
     act(() => {
       syncBtn.click();
@@ -269,7 +269,7 @@ describe('SyncCalendarDialog', () => {
       '2 earlier entries from Activity Vault (past, moved or deleted workouts) will be removed',
     );
     act(() => {
-      dialogButton('Sync to watch').click();
+      dialogButton('Sync calendar to watch').click();
     });
     await settle();
 
@@ -310,7 +310,7 @@ describe('SyncCalendarDialog', () => {
     await settle();
 
     expect(document.body.textContent).toContain('Existing watch schedule could not be read');
-    expect(dialogButton('Sync to watch').getAttribute('aria-disabled')).toBe('true');
+    expect(dialogButton('Sync calendar to watch').getAttribute('aria-disabled')).toBe('true');
 
     const checkbox = document.body.querySelector<HTMLInputElement>('dialog input[type="checkbox"]');
     expect(checkbox).not.toBeNull();
@@ -319,7 +319,7 @@ describe('SyncCalendarDialog', () => {
     });
     await settle();
 
-    const syncBtn = dialogButton('Sync to watch');
+    const syncBtn = dialogButton('Sync calendar to watch');
     expect(syncBtn.getAttribute('aria-disabled')).not.toBe('true');
     act(() => {
       syncBtn.click();
@@ -368,7 +368,7 @@ describe('SyncCalendarDialog', () => {
     );
 
     act(() => {
-      dialogButton('Sync to watch').click();
+      dialogButton('Sync calendar to watch').click();
     });
     await settle();
 
