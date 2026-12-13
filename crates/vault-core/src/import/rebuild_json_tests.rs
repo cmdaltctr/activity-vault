@@ -133,7 +133,7 @@ fn json_and_fit_files_only_go_through_their_own_insert() {
     let mut session = begin_rebuild(&v.paths, v.id).unwrap();
     let json_sha = sha256_hex(&fixture(FILES[0]));
     let parsed = outdoor_run(3_000_000_001, 1_700_000_000);
-    let err = insert_rebuilt(&mut session, &json_sha, &parsed).unwrap_err();
+    let err = insert_rebuilt(&mut session, &json_sha, std::slice::from_ref(&parsed)).unwrap_err();
     assert_eq!(err.kind(), "invalid_input");
     let err = insert_rebuilt_json(&mut session, &fit_sha).unwrap_err();
     assert_eq!(err.kind(), "invalid_input");

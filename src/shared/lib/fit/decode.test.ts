@@ -20,11 +20,21 @@ const fixture = (name: string): Uint8Array => readFileSync(`fixtures/fit/${name}
 
 const unix = (iso: string): number => Date.parse(iso) / 1000;
 
-function activity(name: string, zone = 'UTC'): ParsedActivity {
+/** Every leg of an activity fixture; fails the test for any other result. */
+function legsOf(name: string, zone = 'UTC'): ParsedActivity[] {
   const result = decode(fixture(name), zone);
   if (result.kind !== 'activity')
     throw new Error(`${name}: expected an activity, got ${result.kind}`);
-  return result.activity;
+  return result.activities;
+}
+
+/** The one activity of a single-session fixture; fails the test unless there is exactly one. */
+function activity(name: string, zone = 'UTC'): ParsedActivity {
+  const all = legsOf(name, zone);
+  const [only] = all;
+  if (all.length !== 1 || only === undefined)
+    throw new Error(`${name}: got ${String(all.length)} legs`);
+  return only;
 }
 
 /** The reason of a damaged result; fails the test for any other result. */
@@ -250,6 +260,123 @@ describe('device product', () => {
     encoder.onMesg(FILE_ID, fileId);
     encoder.onMesg(SESSION, session);
     const result = decode(encoder.close(), 'UTC');
-    expect(result).toMatchObject({ kind: 'activity', activity: { deviceProduct: 'fenix3_hr' } });
+    expect(result).toMatchObject({
+      kind: 'activity',
+      activities: [{ deviceProduct: 'fenix3_hr' }],
+    });
+  });
+});
+
+describe('single-session fixtures (design D1 step 1)', () => {
+  test.each([
+    'walk-gps-hr.fit',
+    'ride-indoor.fit',
+    'swim-pool.fit',
+    'yoga.fit',
+    'no-serial-no-local-time.fit',
+    'ride-10k.fit',
+    'run-utc8-local-midnight.fit',
+  ])('%s gives one activity, index 0, no multisport kind', (name) => {
+    const all = legsOf(name);
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ sessionIndex: 0, multisport: null });
+  });
+});
+
+describe('triathlon.fit (swim, T1, bike, T2, run; lap indices; UTC+8)', () => {
+  const START = unix('2019-09-15T00:00:00Z');
+  const legs = legsOf('triathlon.fit');
+
+  test('five activities in start order with their own sport keys and index', () => {
+    expect(legs.map((a) => [a.sessionIndex, a.sport, a.startTimeUtc - START])).toEqual([
+      [0, 'open_water', 0],
+      [1, 'transition', 600],
+      [2, 'cycling', 690],
+      [3, 'transition', 1630],
+      [4, 'running', 1690],
+    ]);
+    expect(legs.every((a) => a.multisport === 'triathlon')).toBe(true);
+  });
+
+  test('every leg shares the serial, product, time created and offset', () => {
+    for (const a of legs) {
+      expect(a).toMatchObject({
+        deviceSerial: SERIAL,
+        deviceProduct: null,
+        timeCreated: START,
+        utcOffsetS: 8 * HOUR,
+        offsetEstimated: false,
+      });
+    }
+  });
+
+  test('each leg has its own totals from its session', () => {
+    expect(legs.map((a) => [a.distance, a.elapsedTime])).toEqual([
+      [540.34, 600],
+      [138.26, 90],
+      [7265.65, 900],
+      [85.46, 60],
+      [3604.04, 1200],
+    ]);
+  });
+
+  test('each leg has its own laps (by lap index) and streams from 0 at its start', () => {
+    expect(legs.map((a) => a.laps.length)).toEqual([1, 1, 2, 1, 2]);
+    expect(legs.map((a) => a.streams.time.length)).toEqual([120, 18, 181, 12, 241]);
+    expect(legs.map((a) => [a.streams.time[0], a.streams.time.at(-1)])).toEqual([
+      [0, 595],
+      [0, 85],
+      [0, 900],
+      [0, 55],
+      [0, 1200],
+    ]);
+    expect(legs.every((a) => columnLengths(a).every((n) => n === a.streams.time.length))).toBe(
+      true,
+    );
+  });
+
+  test('each leg takes its own session heart-rate zones', () => {
+    expect(legs.map((a) => a.hrZones?.zones.map((z) => z.seconds))).toEqual([
+      [600, 0, 0, 0, 0],
+      [0, 90, 0, 0, 0],
+      [190, 710, 0, 0, 0],
+      [0, 60, 0, 0, 0],
+      [0, 375, 825, 0, 0],
+    ]);
+  });
+
+  test('running best efforts come from the run leg only', () => {
+    const running = (a: ParsedActivity): string[] =>
+      a.bestEfforts.filter((e) => e.sportGroup === 'running').map((e) => e.category);
+    expect(legs.map(running)).toEqual([[], [], [], [], ['1k', '1mi', 'longest_run']]);
+    const longest = legs[4]?.bestEfforts.find((e) => e.category === 'longest_run');
+    expect(longest?.value).toBe(3604.04);
+  });
+});
+
+describe('triathlon-summary-first.fit', () => {
+  test('gives exactly the same activities as the summary-last file', () => {
+    expect(legsOf('triathlon-summary-first.fit')).toEqual(legsOf('triathlon.fit'));
+  });
+});
+
+describe('duathlon-no-lap-index.fit (run, bike, run; laps placed by start time)', () => {
+  const legs = legsOf('duathlon-no-lap-index.fit');
+
+  test('three duathlon legs with their own laps and records', () => {
+    expect(legs.map((a) => [a.sessionIndex, a.sport, a.multisport])).toEqual([
+      [0, 'running', 'duathlon'],
+      [1, 'cycling', 'duathlon'],
+      [2, 'running', 'duathlon'],
+    ]);
+    expect(legs.map((a) => a.distance)).toEqual([1801.12, 9010.1, 1741.08]);
+    expect(legs.map((a) => a.laps.length)).toEqual([1, 2, 1]);
+    expect(legs.map((a) => a.streams.time.length)).toEqual([120, 240, 121]);
+  });
+
+  test('every leg shares the time created and offset', () => {
+    for (const a of legs) {
+      expect(a).toMatchObject({ timeCreated: unix('2019-10-20T23:30:00Z'), utcOffsetS: 8 * HOUR });
+    }
   });
 });

@@ -263,3 +263,6 @@ mod calendar_tests;
 
 #[cfg(test)]
 mod queries_tests;
+
+#[cfg(test)]
+mod multisport_tests;

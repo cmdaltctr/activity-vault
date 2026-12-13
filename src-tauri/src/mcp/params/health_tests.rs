@@ -173,6 +173,8 @@ fn personal_records_parses_builtin_dynamic_and_periods() {
         ("strength", RecordSportGroup::Strength),
         ("yoga", RecordSportGroup::Yoga),
         (" Hiking ", RecordSportGroup::Sport("hiking".into())),
+        // Any case reaches the query as `transition`, which has no records (design D2).
+        ("Transition", RecordSportGroup::Sport("transition".into())),
     ] {
         assert_eq!(make(raw, "year1").parsed_sport_group(), Ok(expected));
     }

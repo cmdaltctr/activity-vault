@@ -206,6 +206,19 @@ mod tests {
         );
     }
 
+    /// The legs of a multisport file are separate `activities` rows; the description names
+    /// the columns that link them (design D7, task 6.2).
+    #[test]
+    fn sql_description_explains_multisport_legs() {
+        let text = read::SQL_DESCRIPTION;
+        assert!(
+            text.contains("activities (id, file_sha256, session_index, multisport, device_serial,"),
+            "{text}"
+        );
+        assert!(text.contains("share file_sha256"), "{text}");
+        assert!(text.contains("'transition'"), "{text}");
+    }
+
     /// Every column of every Garmin Connect JSON table is named in the `run_sql` description,
     /// so an agent never has to guess (task 6.2).
     #[test]

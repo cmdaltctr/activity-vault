@@ -125,7 +125,9 @@ pub fn execute_restore_with_progress<P: FnMut(WatchProgress)>(
 }
 
 /// Copies archived `.fit` files into `GARMIN/NEWFILES`, skipping hashes already in
-/// `GARMIN/ACTIVITY` or already waiting in `GARMIN/NEWFILES` (counted as skipped).
+/// `GARMIN/ACTIVITY` or already waiting in `GARMIN/NEWFILES` (counted as skipped). A hash
+/// given more than once (several legs of one multisport file) is handled once, at its
+/// first place; the outcome counts files.
 ///
 /// # Errors
 /// Refuses non-watch volumes, corrupt archives, or watch write errors.
@@ -156,9 +158,14 @@ pub fn restore_activities_to_watch_with_progress<P: FnMut(WatchProgress)>(
         .ok_or_else(|| Error::NotFound("Plug in your watch first.".into()))?;
     let on_watch_hashes = hashes_on_watch(&watch.activity_dir)?;
 
+    // Legs of one multisport file share its hash: each file is handled once, first wins.
+    let mut seen = HashSet::with_capacity(archived_hashes.len());
     let mut skipped = 0_u32;
     let mut to_write = Vec::new();
     for sha in archived_hashes {
+        if !seen.insert(sha.as_str()) {
+            continue;
+        }
         if on_watch_hashes.contains(sha) {
             skipped += 1;
             continue;

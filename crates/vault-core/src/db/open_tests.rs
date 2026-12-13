@@ -39,8 +39,9 @@ fn insert_activity(conn: &Connection, sha: &str, serial: i64, created: i64) -> i
     .unwrap();
     insert_file(conn, sha, "imported").unwrap();
     conn.execute(
-        "INSERT INTO activities (file_sha256, device_serial, time_created, sport, \
-         start_time_utc, utc_offset_s, offset_estimated) VALUES (?1, ?2, ?3, 'cycling', ?3, 0, 0)",
+        "INSERT INTO activities (file_sha256, session_index, device_serial, time_created, \
+         sport, start_time_utc, utc_offset_s, offset_estimated) \
+         VALUES (?1, 0, ?2, ?3, 'cycling', ?3, 0, 0)",
         params![sha, serial, created],
     )
     .unwrap();
@@ -135,26 +136,107 @@ fn open_app_refuses_a_version_mismatch_without_changing_the_file() {
 }
 
 #[test]
-fn schema_v3_refuses_a_schema_v2_database_so_the_user_rebuilds() {
-    assert_eq!(SCHEMA_VERSION, 3);
+fn schema_v4_refuses_a_schema_v3_database_so_the_user_rebuilds() {
+    assert_eq!(SCHEMA_VERSION, 4);
     let (_dir, path) = temp_db();
     drop(open_app(&path).unwrap());
-    set_user_version(&path, 2);
-    let err = open_app(&path).unwrap_err();
-    assert_eq!(err.kind(), "schema_mismatch");
-    assert!(matches!(
-        err,
-        Error::SchemaMismatch {
-            found: 2,
-            expected: 3
-        }
-    ));
+    set_user_version(&path, 3);
+    for err in [open_app(&path).unwrap_err(), open_mcp(&path).unwrap_err()] {
+        assert_eq!(err.kind(), "schema_mismatch");
+        assert!(matches!(
+            err,
+            Error::SchemaMismatch {
+                found: 3,
+                expected: 4
+            }
+        ));
+    }
     // The file is left as it was.
     let raw = Connection::open(&path).unwrap();
     let version: i32 = raw
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 2);
+    assert_eq!(version, 3);
+}
+
+/// Inserts a leg of the file `sha` with serial 1 and `time_created` 100.
+fn insert_leg(conn: &Connection, sha: &str, session_index: i64) -> rusqlite::Result<usize> {
+    conn.execute(
+        "INSERT INTO activities (file_sha256, session_index, device_serial, time_created, \
+         sport, start_time_utc, utc_offset_s, offset_estimated, multisport) \
+         VALUES (?1, ?2, 1, 100, 'running', ?2, 0, 0, 'triathlon')",
+        params![sha, session_index],
+    )
+}
+
+#[test]
+fn the_legs_of_one_file_share_its_hash_and_duplicate_key_but_not_their_index() {
+    let (_dir, path) = temp_db();
+    let conn = open_app(&path).unwrap();
+    conn.execute("INSERT INTO devices (serial) VALUES (1)", [])
+        .unwrap();
+    insert_file(&conn, HASH_A, "imported").unwrap();
+    for index in 0..5 {
+        insert_leg(&conn, HASH_A, index).unwrap();
+    }
+    // The same index again: refused by both (file_sha256, session_index) and
+    // (device_serial, time_created, session_index).
+    let dup = insert_leg(&conn, HASH_A, 2).unwrap_err();
+    assert!(dup.to_string().contains("UNIQUE"), "{dup}");
+    // Another file with the same serial and creation time cannot reuse an index either.
+    insert_file(&conn, HASH_B, "imported").unwrap();
+    let dup = insert_leg(&conn, HASH_B, 0).unwrap_err();
+    assert!(
+        dup.to_string()
+            .contains("activities.device_serial, activities.time_created"),
+        "{dup}"
+    );
+    assert_eq!(count(&conn, "activities"), 5);
+}
+
+#[test]
+fn session_index_is_required_and_never_negative() {
+    let (_dir, path) = temp_db();
+    let conn = open_app(&path).unwrap();
+    conn.execute("INSERT INTO devices (serial) VALUES (1)", [])
+        .unwrap();
+    insert_file(&conn, HASH_A, "imported").unwrap();
+    let err = insert_leg(&conn, HASH_A, -1).unwrap_err();
+    assert!(err.to_string().contains("CHECK"), "{err}");
+    let err = conn
+        .execute(
+            "INSERT INTO activities (file_sha256, device_serial, time_created, sport, \
+             start_time_utc, utc_offset_s, offset_estimated) \
+             VALUES (?1, 1, 100, 'running', 0, 0, 0)",
+            [HASH_A],
+        )
+        .unwrap_err();
+    assert!(err.to_string().contains("NOT NULL"), "{err}");
+}
+
+#[test]
+fn multisport_accepts_only_the_three_kinds_or_null() {
+    let (_dir, path) = temp_db();
+    let conn = open_app(&path).unwrap();
+    let id = insert_activity(&conn, HASH_A, 1, 100);
+    let set = |kind: Option<&str>| {
+        conn.execute(
+            "UPDATE activities SET multisport = ?1 WHERE id = ?2",
+            params![kind, id],
+        )
+    };
+    for kind in [
+        Some("triathlon"),
+        Some("duathlon"),
+        Some("multisport"),
+        None,
+    ] {
+        set(kind).unwrap();
+    }
+    for kind in ["relay", "Triathlon", ""] {
+        let err = set(Some(kind)).unwrap_err();
+        assert!(err.to_string().contains("CHECK"), "{kind}: {err}");
+    }
 }
 
 #[test]
@@ -259,8 +341,9 @@ fn duplicate_key_is_not_null_and_unique() {
     insert_file(&conn, HASH_B, "imported").unwrap();
     let insert = |serial: Option<i64>, created: Option<i64>| {
         conn.execute(
-            "INSERT INTO activities (file_sha256, device_serial, time_created, sport, \
-             start_time_utc, utc_offset_s, offset_estimated) VALUES (?1, ?2, ?3, 'run', 0, 0, 0)",
+            "INSERT INTO activities (file_sha256, session_index, device_serial, time_created, \
+             sport, start_time_utc, utc_offset_s, offset_estimated) \
+             VALUES (?1, 0, ?2, ?3, 'run', 0, 0, 0)",
             params![HASH_B, serial, created],
         )
         .map_err(Error::from)
@@ -339,8 +422,9 @@ fn activities_need_a_known_device_and_file() {
     let (_dir, path) = temp_db();
     let conn = open_app(&path).unwrap();
     let orphan = conn.execute(
-        "INSERT INTO activities (file_sha256, device_serial, time_created, sport, \
-         start_time_utc, utc_offset_s, offset_estimated) VALUES (?1, 5, 1, 'run', 0, 0, 0)",
+        "INSERT INTO activities (file_sha256, session_index, device_serial, time_created, \
+         sport, start_time_utc, utc_offset_s, offset_estimated) \
+         VALUES (?1, 0, 5, 1, 'run', 0, 0, 0)",
         [HASH_A],
     );
     assert!(orphan.unwrap_err().to_string().contains("FOREIGN KEY"));

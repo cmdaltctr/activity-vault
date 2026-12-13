@@ -4,7 +4,7 @@
 //! SQL for reads lives only here.
 //!
 //! - [`list_activities`], [`list_sports`], [`list_years`]: the activity list and its filters.
-//! - [`get_activity`]: one activity's summary and laps.
+//! - [`get_activity`]: one activity's summary, laps and the legs of its file.
 //! - [`get_series`]: one activity's samples, thinned and without positions on request.
 //! - [`totals`], [`monthly_distance`]: totals per sport by local month, year or date range.
 //! - [`agent`]: the same reads for an AI agent, with access checks and the SQL tool.
@@ -25,6 +25,7 @@ mod health_steps;
 mod hydration;
 mod json_range;
 mod list;
+mod multisport;
 pub(crate) mod period;
 mod records;
 mod records_dynamic;
@@ -43,6 +44,7 @@ mod consistency_tests;
 
 pub use calendar::{
     CalendarActivityRow, CalendarYearDay, get_calendar_year_days, list_calendar_activities,
+    list_calendar_activities_whole_files,
 };
 pub use detail::{ActivityDetail, ActivityLap, get_activity};
 pub use fitness_library::{
@@ -55,6 +57,7 @@ pub use health::{
 };
 pub use hydration::{HydrationPoint, HydrationSummary, get_hydration_summary};
 pub use list::{ActivityFilter, ActivityRow, list_activities, list_sports, list_years};
+pub use multisport::{ActivityLeg, MultisportRef};
 pub use records::{
     PersonalRecordRow, PersonalRecordTabCounts, PersonalRecordsResponse, RecordPeriod,
     RecordSportGroup, RecordUnit, get_personal_records,

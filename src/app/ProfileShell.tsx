@@ -8,6 +8,7 @@ import { VStack } from '@astryxdesign/core/VStack';
 import type { ReactNode } from 'react';
 
 import { ActivitiesPage } from '../features/activities/components/ActivitiesPage';
+import { useExpandedGroups } from '../features/activities/hooks/use-expanded-groups';
 import { ActivityPage } from '../features/activity/components/ActivityPage';
 import { CalendarPage } from '../features/calendar/components/CalendarPage';
 import {
@@ -61,6 +62,9 @@ interface PageProps {
   isCheckingWatches: boolean;
   calendarPosition: CalendarPosition | null;
   onCalendarPositionChange: (position: CalendarPosition) => void;
+  /** Open multisport groups in the activity list; kept here so Back from a leg keeps them. */
+  expandedGroups: ReadonlySet<string>;
+  onExpandedGroupsChange: (keys: ReadonlySet<string>) => void;
   onImport: () => void;
 }
 
@@ -71,7 +75,10 @@ function SettingsView({
   mountedWatches,
   watchProblem,
   isCheckingWatches,
-}: Omit<PageProps, 'onImport' | 'calendarPosition' | 'onCalendarPositionChange'>) {
+}: Pick<
+  PageProps,
+  'app' | 'profile' | 'runner' | 'mountedWatches' | 'watchProblem' | 'isCheckingWatches'
+>) {
   return (
     <SettingsPage
       appearance={<AppearanceSection />}
@@ -235,6 +242,10 @@ function Page(props: PageProps) {
         onOpenRoute={(routeId) => {
           navigate({ name: 'routes', routeId });
         }}
+        onOpenActivity={(id) => {
+          // Another leg of the same file: Back still returns to where the first leg came from.
+          navigate({ ...view, id });
+        }}
       />
     );
   }
@@ -246,6 +257,8 @@ function Page(props: PageProps) {
           openActivity(id, 'list');
         }}
         onImport={onImport}
+        expandedGroups={props.expandedGroups}
+        onExpandedGroupsChange={props.onExpandedGroupsChange}
       />
     )
   );
@@ -255,6 +268,7 @@ export function ProfileShell({ app, profile }: ProfileShellProps) {
   const runner = useImportRunner(profile.id, profile.timeZone);
   const watch = useWatchImport(profile.id, runner);
   const [calendarPosition, setCalendarPosition] = useCalendarPosition();
+  const [expandedGroups, setExpandedGroups] = useExpandedGroups();
   // A watch is linked before its first import; once linked, the watch import starts.
   const watchMove = useWatchMove(profile.id, (linked) => {
     app.updateProfile(linked);
@@ -291,6 +305,8 @@ export function ProfileShell({ app, profile }: ProfileShellProps) {
         isCheckingWatches={watch.isChecking}
         calendarPosition={calendarPosition}
         onCalendarPositionChange={setCalendarPosition}
+        expandedGroups={expandedGroups}
+        onExpandedGroupsChange={setExpandedGroups}
         onImport={runner.openChooser}
       />
       <WatchMoveDialog move={watchMove} profileName={profile.name} />

@@ -47,18 +47,19 @@ pub async fn read_rebuild_file(
     Ok(Response::new(bytes))
 }
 
-/// Stores the parsed activity of archived file `index` in the new database.
+/// Stores the activities of archived file `index`, one per session (leg), in the new
+/// database in one transaction (ADR-028).
 #[tauri::command]
 pub async fn insert_rebuilt_file(
     state: State<'_, SharedState>,
     session_id: String,
     index: u32,
-    parsed: ParsedActivity,
+    activities: Vec<ParsedActivity>,
 ) -> Result<SaveOutcome, CommandError> {
     blocking(&state, move |s| {
         s.with_rebuild(&session_id, |session| {
             let sha = hash_at(session, index)?;
-            insert_rebuilt(session, &sha, &parsed)
+            insert_rebuilt(session, &sha, &activities)
         })
     })
     .await

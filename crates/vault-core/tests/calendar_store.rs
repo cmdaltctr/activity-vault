@@ -93,6 +93,8 @@ fn minimal_parsed_activity() -> ParsedActivity {
         device_serial: 1001,
         device_product: Some("fenix3_hr".into()),
         time_created: 1_700_000_000,
+        session_index: 0,
+        multisport: None,
         sport: "running".into(),
         sub_sport: None,
         start_time_utc: 1_700_000_000,
@@ -492,7 +494,7 @@ fn profiles_are_isolated_and_calendar_survives_database_rebuild() {
                 source_name: "run.fit",
                 bytes,
             },
-            &parsed,
+            std::slice::from_ref(&parsed),
         )
         .unwrap();
         assert_eq!(outcome, SaveOutcome::Imported);
@@ -527,7 +529,7 @@ fn profiles_are_isolated_and_calendar_survives_database_rebuild() {
     assert_eq!(session.hashes(), std::slice::from_ref(&sha));
     assert_eq!(session.read_file(&sha).unwrap(), bytes);
     assert_eq!(
-        insert_rebuilt(&mut session, &sha, &parsed).unwrap(),
+        insert_rebuilt(&mut session, &sha, std::slice::from_ref(&parsed)).unwrap(),
         SaveOutcome::Imported
     );
     assert_eq!(commit_rebuild(session).unwrap().activities_stored, 1);

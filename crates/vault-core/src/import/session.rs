@@ -288,8 +288,8 @@ impl ImportSession {
         read_checked(self.waiting_kind(index, ArchiveKind::Fit)?)
     }
 
-    /// Archives a waiting file and stores its activity ([`save_activity`]), then marks it
-    /// handled. A failed save leaves it waiting.
+    /// Archives a waiting file and stores its legs, one per session ([`save_activity`]),
+    /// then marks it handled. A failed save leaves it waiting.
     ///
     /// # Errors
     /// As [`ImportSession::read_file`], and as [`save_activity`].
@@ -298,7 +298,7 @@ impl ImportSession {
         conn: &mut Connection,
         archive_dir: &Path,
         index: u32,
-        parsed: &ParsedActivity,
+        legs: &[ParsedActivity],
     ) -> Result<SaveOutcome> {
         let file = self.waiting_kind(index, ArchiveKind::Fit)?;
         let bytes = fs::read(&file.path)?;
@@ -307,7 +307,7 @@ impl ImportSession {
             source_name: &file.name,
             bytes: &bytes,
         };
-        let outcome = save_activity(conn, archive_dir, &source, parsed)?;
+        let outcome = save_activity(conn, archive_dir, &source, legs)?;
         self.mark_done(index);
         Ok(outcome)
     }

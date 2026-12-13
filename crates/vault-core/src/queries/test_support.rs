@@ -64,9 +64,10 @@ pub(crate) fn insert(conn: &Connection, seed: &Seed) -> i64 {
     )
     .unwrap();
     conn.execute(
-        "INSERT INTO activities (file_sha256, device_serial, time_created, sport, sub_sport, \
-         start_time_utc, utc_offset_s, offset_estimated, distance, elapsed_time, moving_time, \
-         ascent, avg_heart_rate) VALUES (?1, 3, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8, ?9, ?10, ?11)",
+        "INSERT INTO activities (file_sha256, session_index, device_serial, time_created, sport, \
+         sub_sport, start_time_utc, utc_offset_s, offset_estimated, distance, elapsed_time, \
+         moving_time, ascent, avg_heart_rate) \
+         VALUES (?1, 0, 3, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8, ?9, ?10, ?11)",
         params![
             sha,
             n,
@@ -83,6 +84,57 @@ pub(crate) fn insert(conn: &Connection, seed: &Seed) -> i64 {
     )
     .unwrap();
     conn.last_insert_rowid()
+}
+
+/// Inserts the legs of one multi-session file: one `files` row and one activity per seed,
+/// `session_index` in seed order, every leg marked with `kind` (`"triathlon"` and so on).
+/// Returns the leg ids in leg order.
+pub(crate) fn insert_legs(conn: &Connection, kind: &str, legs: &[Seed]) -> Vec<i64> {
+    let ids: Vec<i64> = legs.iter().map(|seed| insert(conn, seed)).collect();
+    let Some(&first) = ids.first() else {
+        return ids;
+    };
+    let sha: String = conn
+        .query_row(
+            "SELECT file_sha256 FROM activities WHERE id = ?1",
+            [first],
+            |r| r.get(0),
+        )
+        .unwrap();
+    for (index, id) in ids.iter().enumerate() {
+        conn.execute(
+            "UPDATE activities SET file_sha256 = ?1, session_index = ?2, multisport = ?3, \
+             time_created = (SELECT time_created FROM activities WHERE id = ?4) WHERE id = ?5",
+            params![sha, i64::try_from(index).unwrap(), kind, first, id],
+        )
+        .unwrap();
+    }
+    conn.execute(
+        "DELETE FROM files WHERE sha256 NOT IN (SELECT file_sha256 FROM activities)",
+        [],
+    )
+    .unwrap();
+    ids
+}
+
+/// A synthetic triathlon on `day` (`YYYY-MM-DD`, UTC+0): open-water swim, transition,
+/// cycling, transition, running, each with its own distance and times.
+pub(crate) fn triathlon_seeds(day: &str) -> Vec<Seed> {
+    let start = utc(&format!("{day} 07:00"));
+    let leg = |sport, offset: i64, distance: Option<f64>, moving: f64| Seed {
+        distance,
+        moving: Some(moving),
+        elapsed: Some(moving + 30.0),
+        ascent: distance.map(|_| 5.0),
+        ..Seed::new(sport, start + offset, 0)
+    };
+    vec![
+        leg("open_water", 0, Some(1_500.0), 1_800.0),
+        leg("transition", 1_900, None, 120.0),
+        leg("cycling", 2_100, Some(40_000.0), 4_200.0),
+        leg("transition", 6_400, None, 90.0),
+        leg("running", 6_600, Some(10_000.0), 2_700.0),
+    ]
 }
 
 /// Stores the streams of an activity, with route bounds worked out from the positions.

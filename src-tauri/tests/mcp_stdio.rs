@@ -53,9 +53,9 @@ mod stdio {
             "INSERT INTO devices (serial, product) VALUES (3, 'fenix3_hr');
              INSERT INTO files (sha256, source_name, size, status, seen_at)
                VALUES ('{sha}', 'a.fit', 10, 'imported', 0);
-             INSERT INTO activities (file_sha256, device_serial, time_created, sport,
+             INSERT INTO activities (file_sha256, session_index, device_serial, time_created, sport,
                start_time_utc, utc_offset_s, offset_estimated, distance)
-               VALUES ('{sha}', 3, 1, 'cycling', 1559376000, 3600, 0, 1000.0);",
+               VALUES ('{sha}', 0, 3, 1, 'cycling', 1559376000, 3600, 0, 1000.0);",
             sha = "a".repeat(64)
         ))
         .unwrap();
@@ -203,6 +203,22 @@ mod stdio {
                 "search_places",
                 "unschedule_workout",
             ]
+        );
+    }
+
+    /// A single-session activity is one leg of its own file, with no multisport kind.
+    fn assert_single_leg_detail(server: &mut Server, shared: &str) {
+        let (is_error, text) = server.call(
+            40,
+            "get_activity",
+            json!({ "profile_id": shared, "activity_id": 1 }),
+        );
+        assert!(!is_error, "{text}");
+        let detail: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(detail["multisport"], Value::Null);
+        assert_eq!(
+            detail["legs"],
+            json!([{ "id": 1, "sessionIndex": 0, "sport": "cycling" }])
         );
     }
 
@@ -500,6 +516,7 @@ mod stdio {
         server.handshake();
         assert_tool_inventory(&mut server);
         assert_read_tools(&mut server, &shared, &hidden);
+        assert_single_leg_detail(&mut server, &shared);
         assert_workout_write_flow(&mut server, &home, shared_id, &shared);
         assert_mcp_audit_logs(&mut server, &shared);
 

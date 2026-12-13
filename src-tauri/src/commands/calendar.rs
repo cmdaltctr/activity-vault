@@ -27,7 +27,8 @@ pub struct ScheduleSyncFileInput {
     pub bytes: Vec<u8>,
 }
 
-/// Completed activities whose local date falls in `[start_date, end_date]` (inclusive).
+/// Completed activities whose local date falls in `[start_date, end_date]` (inclusive), plus
+/// every other leg of a multisport file with a leg in that range (design D9).
 #[tauri::command]
 pub async fn list_calendar_activities(
     state: State<'_, SharedState>,
@@ -35,7 +36,9 @@ pub async fn list_calendar_activities(
     end_date: String,
 ) -> Result<Vec<CalendarActivityRow>, CommandError> {
     blocking(&state, move |s| {
-        s.with_open(|conn| queries::list_calendar_activities(conn, &start_date, &end_date))
+        s.with_open(|conn| {
+            queries::list_calendar_activities_whole_files(conn, &start_date, &end_date)
+        })
     })
     .await
 }

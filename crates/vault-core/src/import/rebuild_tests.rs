@@ -14,13 +14,13 @@ use crate::{Error, db};
 const T0: i64 = 1_700_000_000;
 
 /// A temporary home folder with one profile folder in it, but no database yet.
-struct Vault {
+pub(super) struct Vault {
     _home: TempDir,
-    paths: VaultPaths,
-    id: Uuid,
+    pub(super) paths: VaultPaths,
+    pub(super) id: Uuid,
 }
 
-fn vault() -> Vault {
+pub(super) fn vault() -> Vault {
     let home = tempfile::tempdir().unwrap();
     let paths = VaultPaths::new(home.path());
     let id = Uuid::new_v4();
@@ -33,24 +33,24 @@ fn vault() -> Vault {
 }
 
 impl Vault {
-    fn live(&self) -> PathBuf {
+    pub(super) fn live(&self) -> PathBuf {
         self.paths.database(self.id)
     }
 
-    fn archive_dir(&self) -> PathBuf {
+    pub(super) fn archive_dir(&self) -> PathBuf {
         self.paths.archive_dir(self.id)
     }
 
-    fn open_live(&self) -> Connection {
+    pub(super) fn open_live(&self) -> Connection {
         db::open_app(&self.live()).unwrap()
     }
 
     /// Imports each file into the live database, as the import runner would. Returns the
-    /// live connection, still open, and the parsed activity of each file by hash.
-    fn import(
+    /// live connection, still open, and the legs of each file by hash.
+    pub(super) fn import(
         &self,
-        files: &[(&[u8], ParsedActivity)],
-    ) -> (Connection, HashMap<String, ParsedActivity>) {
+        files: &[(&[u8], Vec<ParsedActivity>)],
+    ) -> (Connection, HashMap<String, Vec<ParsedActivity>>) {
         let mut conn = self.open_live();
         let mut parsed_by_sha = HashMap::new();
         for (bytes, parsed) in files {
@@ -73,17 +73,17 @@ fn side(db: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(text)
 }
 
-fn staging(v: &Vault) -> PathBuf {
+pub(super) fn staging(v: &Vault) -> PathBuf {
     v.paths.profile_dir(v.id).join("activities.rebuild.db")
 }
 
-fn no_db_files(db: &Path) -> bool {
+pub(super) fn no_db_files(db: &Path) -> bool {
     ["", "-wal", "-shm", "-journal"]
         .iter()
         .all(|suffix| !side(db, suffix).exists())
 }
 
-fn count(conn: &Connection, table: &str) -> i64 {
+pub(super) fn count(conn: &Connection, table: &str) -> i64 {
     conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))
         .unwrap()
 }
@@ -107,7 +107,7 @@ fn rows(conn: &Connection, sql: &str, skip: usize) -> Vec<Vec<Value>> {
 }
 
 /// The stored activities, laps and streams, without the row IDs that may differ.
-fn stored(conn: &Connection) -> [Vec<Vec<Value>>; 3] {
+pub(super) fn stored(conn: &Connection) -> [Vec<Vec<Value>>; 3] {
     [
         rows(conn, "SELECT * FROM activities", 0),
         rows(
@@ -123,7 +123,7 @@ fn stored(conn: &Connection) -> [Vec<Vec<Value>>; 3] {
     ]
 }
 
-fn files(conn: &Connection) -> Vec<(String, String)> {
+pub(super) fn files(conn: &Connection) -> Vec<(String, String)> {
     let mut stmt = conn
         .prepare("SELECT sha256, status FROM files ORDER BY sha256")
         .unwrap();
@@ -134,20 +134,23 @@ fn files(conn: &Connection) -> Vec<(String, String)> {
 }
 
 /// Runs the rebuild over every archived file, decoding each from `parsed_by_sha`.
-fn rebuild_all(session: &mut RebuildSession, parsed_by_sha: &HashMap<String, ParsedActivity>) {
+pub(super) fn rebuild_all(
+    session: &mut RebuildSession,
+    parsed_by_sha: &HashMap<String, Vec<ParsedActivity>>,
+) {
     for sha in session.hashes().to_vec() {
         insert_rebuilt(session, &sha, &parsed_by_sha[&sha]).unwrap();
     }
 }
 
-fn three_activities() -> Vec<(&'static [u8], ParsedActivity)> {
+pub(super) fn three_activities() -> Vec<(&'static [u8], Vec<ParsedActivity>)> {
     vec![
-        (b"run one".as_slice(), outdoor_run(3_900_000_001, T0)),
+        (b"run one".as_slice(), vec![outdoor_run(3_900_000_001, T0)]),
         (
             b"yoga one".as_slice(),
-            indoor_yoga(3_900_000_001, T0 + 4000),
+            vec![indoor_yoga(3_900_000_001, T0 + 4000)],
         ),
-        (b"run two".as_slice(), outdoor_run(3_900_000_002, T0)),
+        (b"run two".as_slice(), vec![outdoor_run(3_900_000_002, T0)]),
     ]
 }
 
@@ -156,7 +159,10 @@ fn a_rebuild_stores_the_same_activities_as_the_import() {
     let v = vault();
     let mut imported = three_activities();
     // A duplicate activity and a non-activity file: recorded, never archived.
-    imported.push((b"run one copy".as_slice(), outdoor_run(3_900_000_001, T0)));
+    imported.push((
+        b"run one copy".as_slice(),
+        vec![outdoor_run(3_900_000_001, T0)],
+    ));
     let (live, parsed_by_sha) = v.import(&imported);
     record_skipped(
         &live,
@@ -178,6 +184,7 @@ fn a_rebuild_stores_the_same_activities_as_the_import() {
         counts,
         RebuildCounts {
             files_read: 3,
+            activity_files_stored: 3,
             activities_stored: 3,
             ..RebuildCounts::default()
         }
@@ -244,8 +251,8 @@ fn a_duplicate_activity_in_the_archive_is_skipped_and_recorded() {
     let mut session = begin_rebuild(&v.paths, v.id).unwrap();
     let [a, b] = [session.hashes()[0].clone(), session.hashes()[1].clone()];
 
-    let first = insert_rebuilt(&mut session, &a, &outdoor_run(7, T0)).unwrap();
-    let second = insert_rebuilt(&mut session, &b, &outdoor_run(7, T0)).unwrap();
+    let first = insert_rebuilt(&mut session, &a, &[outdoor_run(7, T0)]).unwrap();
+    let second = insert_rebuilt(&mut session, &b, &[outdoor_run(7, T0)]).unwrap();
 
     assert_eq!(first, SaveOutcome::Imported);
     assert_eq!(second, SaveOutcome::DuplicateActivity);
@@ -259,6 +266,7 @@ fn a_duplicate_activity_in_the_archive_is_skipped_and_recorded() {
         counts,
         RebuildCounts {
             files_read: 2,
+            activity_files_stored: 1,
             activities_stored: 1,
             duplicates_skipped: 1,
             ..RebuildCounts::default()
@@ -274,7 +282,7 @@ fn damaged_and_non_activity_files_are_recorded_and_counted() {
         write_archive(&dir, &sha256_hex(bytes), bytes).unwrap();
     }
     let mut session = begin_rebuild(&v.paths, v.id).unwrap();
-    insert_rebuilt(&mut session, &sha256_hex(b"good"), &indoor_yoga(1, T0)).unwrap();
+    insert_rebuilt(&mut session, &sha256_hex(b"good"), &[indoor_yoga(1, T0)]).unwrap();
     record_rebuilt_skipped(&mut session, &sha256_hex(b"broken"), FileStatus::Damaged).unwrap();
     record_rebuilt_skipped(
         &mut session,
@@ -286,6 +294,7 @@ fn damaged_and_non_activity_files_are_recorded_and_counted() {
         session.counts(),
         RebuildCounts {
             files_read: 3,
+            activity_files_stored: 1,
             activities_stored: 1,
             damaged: 1,
             not_activity: 1,
@@ -336,13 +345,13 @@ fn a_file_not_in_the_archive_or_added_twice_is_refused() {
     let sha = sha256_hex(b"a");
     let stranger = sha256_hex(b"not archived");
 
-    let err = insert_rebuilt(&mut session, &stranger, &outdoor_run(1, T0)).unwrap_err();
+    let err = insert_rebuilt(&mut session, &stranger, &[outdoor_run(1, T0)]).unwrap_err();
     assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
     let err = record_rebuilt_skipped(&mut session, &stranger, FileStatus::Damaged).unwrap_err();
     assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
 
-    insert_rebuilt(&mut session, &sha, &outdoor_run(1, T0)).unwrap();
-    let err = insert_rebuilt(&mut session, &sha, &outdoor_run(1, T0 + 1)).unwrap_err();
+    insert_rebuilt(&mut session, &sha, &[outdoor_run(1, T0)]).unwrap();
+    let err = insert_rebuilt(&mut session, &sha, &[outdoor_run(1, T0 + 1)]).unwrap_err();
     assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
     let err = record_rebuilt_skipped(&mut session, &sha, FileStatus::Damaged).unwrap_err();
     assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
@@ -471,7 +480,7 @@ fn a_failed_insert_stores_nothing_and_abort_keeps_the_old_database() {
     let hashes = session.hashes().to_vec();
     insert_rebuilt(&mut session, &hashes[0], &parsed_by_sha[&hashes[0]]).unwrap();
     let mut bad = parsed_by_sha[&hashes[1]].clone();
-    bad.sport = String::new(); // breaks CHECK (sport <> '')
+    bad[0].sport = String::new(); // breaks CHECK (sport <> '')
     let err = insert_rebuilt(&mut session, &hashes[1], &bad).unwrap_err();
     assert!(matches!(err, Error::Sqlite(_)), "{err:?}");
 
@@ -494,7 +503,7 @@ fn a_failed_commit_keeps_the_old_database_and_leaves_no_partial_one() {
     std::fs::create_dir_all(v.live().join("inside")).unwrap();
 
     let mut session = begin_rebuild(&v.paths, v.id).unwrap();
-    insert_rebuilt(&mut session, &sha256_hex(b"a"), &outdoor_run(1, T0)).unwrap();
+    insert_rebuilt(&mut session, &sha256_hex(b"a"), &[outdoor_run(1, T0)]).unwrap();
     assert!(commit_rebuild(session).is_err());
 
     assert!(no_db_files(&staging(&v)));
@@ -512,7 +521,7 @@ fn a_stale_rebuild_file_is_replaced() {
 
     let mut session = begin_rebuild(&v.paths, v.id).unwrap();
     assert_eq!(count(&session.conn, "files"), 0);
-    insert_rebuilt(&mut session, &sha256_hex(b"a"), &outdoor_run(1, T0)).unwrap();
+    insert_rebuilt(&mut session, &sha256_hex(b"a"), &[outdoor_run(1, T0)]).unwrap();
     commit_rebuild(session).unwrap();
     assert_eq!(count(&v.open_live(), "activities"), 1);
 }

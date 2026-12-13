@@ -4,6 +4,7 @@
 pub mod garmin_json;
 pub mod json_names;
 pub mod rebuild;
+mod rebuild_files;
 pub mod save;
 pub mod save_json;
 mod save_monitoring;

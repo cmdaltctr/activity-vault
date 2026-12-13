@@ -9,6 +9,11 @@ The calendar SHALL show the legs of one multi-session file as one completed-acti
 - **WHEN** the month holds one triathlon recorded on the 14th
 - **THEN** the 14th shows one "Triathlon" chip, not five chips
 
+#### Scenario: Race across a week edge
+
+- **WHEN** a triathlon starts late on Sunday and its last legs fall on Monday, and the user views either week
+- **THEN** the week holding Sunday shows one "Triathlon" chip with the distance and time of all its legs, and the following week shows no chip for it
+
 #### Scenario: Open from the chip
 
 - **WHEN** the user chooses the "Triathlon" chip

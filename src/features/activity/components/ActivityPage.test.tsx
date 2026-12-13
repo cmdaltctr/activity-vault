@@ -93,6 +93,8 @@ const detail: ActivityDetail = {
   deviceProduct: null,
   hasPositions: true,
   laps: [],
+  multisport: null,
+  legs: [{ id: 7, sessionIndex: 0, sport: 'walking' }],
 };
 
 const series: Series = {
@@ -353,6 +355,55 @@ test('the back button returns to the list', async () => {
     back?.click();
   });
   expect(onBack).toHaveBeenCalledOnce();
+});
+
+test('a triathlon leg shows "Triathlon" and leg pills; choosing one opens that leg (spec activity-detail)', async () => {
+  serve({
+    detail: {
+      ...detail,
+      sport: 'cycling',
+      multisport: 'triathlon',
+      legs: [
+        { id: 5, sessionIndex: 0, sport: 'open_water' },
+        { id: 6, sessionIndex: 1, sport: 'transition' },
+        { id: 7, sessionIndex: 2, sport: 'cycling' },
+        { id: 8, sessionIndex: 3, sport: 'transition' },
+        { id: 9, sessionIndex: 4, sport: 'running' },
+      ],
+    },
+  });
+  const onOpenActivity = vi.fn();
+  const { container: page } = await render(
+    <ActivityPage
+      profileId="p1"
+      activityId={7}
+      onBack={() => undefined}
+      onOpenActivity={onOpenActivity}
+    />,
+  );
+  await settle();
+  await settle();
+  const legs = page.querySelector('[role="tablist"][aria-label="Triathlon legs"]');
+  expect(legs).not.toBeNull();
+  expect(page.textContent).toContain('Triathlon');
+  const pills = [...(legs?.querySelectorAll('[role="tab"]') ?? [])];
+  expect(pills.map(visibleText)).toEqual([
+    '1 Open water swimming',
+    '2 Transition',
+    '3 Cycling',
+    '4 Transition',
+    '5 Running',
+  ]);
+  const selected = pills.find((pill) => pill.getAttribute('aria-selected') === 'true');
+  expect(selected === undefined ? '' : visibleText(selected)).toBe('3 Cycling');
+  clickRoleOption(legs as HTMLElement, 'tab', '5 Running');
+  expect(onOpenActivity).toHaveBeenCalledWith(9);
+});
+
+test('a single-session activity shows no leg pills (spec "Single-session activity")', async () => {
+  serve({});
+  const page = await open();
+  expect(page.querySelector('[role="tablist"][aria-label$=" legs"]')).toBeNull();
 });
 
 test('shows "Send course to watch" when GPS points exist and hides it without GPS (spec watch-transfer)', async () => {

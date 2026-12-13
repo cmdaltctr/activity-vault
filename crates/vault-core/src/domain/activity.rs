@@ -5,15 +5,19 @@ use ts_rs::TS;
 
 use super::Streams;
 
-/// Everything Rust stores for one activity file, after the UI has decoded and normalised it.
+/// Everything Rust stores for one session (leg) of an activity file, after the UI has
+/// decoded and normalised it.
 ///
-/// `save_activity` (import) and `insert_rebuilt` (rebuild) both take this type, so a
-/// rebuild stores exactly what an import stores. It fills the `devices`, `activities`,
-/// `laps` and `streams` tables (spec "Store activity data"). Units: see [`crate::domain`].
+/// A FIT file with one session gives one `ParsedActivity`; a multisport file gives one per
+/// session, in start-time order (ADR-028). `save_activity` (import) and `insert_rebuilt`
+/// (rebuild) both take a file's legs as a slice of this type, so a rebuild stores exactly
+/// what an import stores. It fills the `devices`, `activities`, `laps` and `streams`
+/// tables (spec "Store activity data"). Units: see [`crate::domain`].
 ///
-/// **Duplicate key.** `(device_serial, time_created)` identifies an activity across
-/// sources (watch, folder, Garmin Connect export). Both are always set: the normaliser
-/// sends serial 0 when the file has none, and the session start time when the file has no
+/// **Duplicate key.** `(device_serial, time_created)` identifies a file's activities across
+/// sources (watch, folder, Garmin Connect export); `session_index` tells its legs apart.
+/// Both are always set and the same on every leg: the normaliser sends serial 0 when the
+/// file has none, and the earliest session start time when the file has no
 /// `time_created`.
 ///
 /// **Sport key.** `sport` is the one key that groups activities in the list filter, the
@@ -35,9 +39,16 @@ pub struct ParsedActivity {
     pub device_serial: u32,
     /// Product name of the recording device from the file (for example `fenix3_hr`), if known.
     pub device_product: Option<String>,
-    /// `file_id.time_created` in Unix seconds; the session start when the file has none.
+    /// `file_id.time_created` in Unix seconds; the earliest session start when the file has
+    /// none. The same on every leg of a file.
     #[ts(type = "number")]
     pub time_created: i64,
+    /// Position of this leg among the file's sessions sorted by start time: 0, 1, 2…
+    /// A single-session file has one leg, index 0.
+    pub session_index: u32,
+    /// The kind of multisport activity this leg belongs to, the same on every leg of the
+    /// file. Set exactly when the file has two or more legs; unset for a single session.
+    pub multisport: Option<MultisportKind>,
     /// Grouping key, see "Sport key" above. Never empty.
     pub sport: String,
     /// Non-generic FIT sub-sport in snake_case, for display only.
@@ -115,6 +126,33 @@ pub struct ParsedActivity {
     pub laps: Vec<Lap>,
     /// The time series. The only place that holds positions.
     pub streams: Streams,
+}
+
+/// The kind of a multi-session file, worked out by the normaliser from the legs' parent
+/// FIT sports with transitions left out (design D9): swim, bike, run is a triathlon; run,
+/// bike, run is a duathlon; anything else is multisport.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum MultisportKind {
+    /// Swimming, cycling, running.
+    Triathlon,
+    /// Running, cycling, running.
+    Duathlon,
+    /// Any other set of two or more legs.
+    Multisport,
+}
+
+impl MultisportKind {
+    /// The text stored in `activities.multisport`, equal to its JSON form.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Triathlon => "triathlon",
+            Self::Duathlon => "duathlon",
+            Self::Multisport => "multisport",
+        }
+    }
 }
 
 /// One lap summary. Holds no coordinates (the FIT lap start and end positions are dropped).
@@ -224,6 +262,7 @@ mod tests {
     const MINIMAL_JSON: &str = r#"{
         "deviceSerial": 0,
         "timeCreated": 1700000000,
+        "sessionIndex": 0,
         "sport": "yoga",
         "startTimeUtc": 1700000000,
         "utcOffsetS": 28800,
@@ -245,6 +284,39 @@ mod tests {
         assert!(parsed.offset_estimated);
         assert_eq!(parsed.distance, None);
         assert_eq!(parsed.streams.heart_rate, vec![Some(90.0), Some(91.0)]);
+        assert_eq!(parsed.session_index, 0);
+        assert_eq!(parsed.multisport, None);
+    }
+
+    #[test]
+    fn a_leg_of_a_multisport_file_carries_its_index_and_kind() {
+        let json = MINIMAL_JSON.replace(
+            r#""sessionIndex": 0"#,
+            r#""sessionIndex": 4, "multisport": "triathlon""#,
+        );
+        let parsed: ParsedActivity = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed.session_index, 4);
+        assert_eq!(parsed.multisport, Some(MultisportKind::Triathlon));
+    }
+
+    #[test]
+    fn a_leg_without_a_session_index_is_refused() {
+        let json = MINIMAL_JSON.replace(r#""sessionIndex": 0,"#, "");
+        let err = serde_json::from_str::<ParsedActivity>(&json).unwrap_err();
+        assert!(err.to_string().contains("sessionIndex"), "{err}");
+    }
+
+    #[test]
+    fn multisport_kinds_are_lower_case_text_in_json_and_sqlite() {
+        for (kind, text) in [
+            (MultisportKind::Triathlon, "triathlon"),
+            (MultisportKind::Duathlon, "duathlon"),
+            (MultisportKind::Multisport, "multisport"),
+        ] {
+            assert_eq!(serde_json::to_value(kind).unwrap(), text);
+            assert_eq!(kind.as_str(), text);
+        }
+        assert!(serde_json::from_str::<MultisportKind>(r#""relay""#).is_err());
     }
 
     #[test]

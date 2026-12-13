@@ -2,18 +2,23 @@
 import type { ActivityEffort } from "./ActivityEffort";
 import type { HrZones } from "./HrZones";
 import type { Lap } from "./Lap";
+import type { MultisportKind } from "./MultisportKind";
 import type { Streams } from "./Streams";
 
 /**
- * Everything Rust stores for one activity file, after the UI has decoded and normalised it.
+ * Everything Rust stores for one session (leg) of an activity file, after the UI has
+ * decoded and normalised it.
  *
- * `save_activity` (import) and `insert_rebuilt` (rebuild) both take this type, so a
- * rebuild stores exactly what an import stores. It fills the `devices`, `activities`,
- * `laps` and `streams` tables (spec "Store activity data"). Units: see [`crate::domain`].
+ * A FIT file with one session gives one `ParsedActivity`; a multisport file gives one per
+ * session, in start-time order (ADR-028). `save_activity` (import) and `insert_rebuilt`
+ * (rebuild) both take a file's legs as a slice of this type, so a rebuild stores exactly
+ * what an import stores. It fills the `devices`, `activities`, `laps` and `streams`
+ * tables (spec "Store activity data"). Units: see [`crate::domain`].
  *
- * **Duplicate key.** `(device_serial, time_created)` identifies an activity across
- * sources (watch, folder, Garmin Connect export). Both are always set: the normaliser
- * sends serial 0 when the file has none, and the session start time when the file has no
+ * **Duplicate key.** `(device_serial, time_created)` identifies a file's activities across
+ * sources (watch, folder, Garmin Connect export); `session_index` tells its legs apart.
+ * Both are always set and the same on every leg: the normaliser sends serial 0 when the
+ * file has none, and the earliest session start time when the file has no
  * `time_created`.
  *
  * **Sport key.** `sport` is the one key that groups activities in the list filter, the
@@ -38,9 +43,20 @@ deviceSerial: number,
  */
 deviceProduct: string | null, 
 /**
- * `file_id.time_created` in Unix seconds; the session start when the file has none.
+ * `file_id.time_created` in Unix seconds; the earliest session start when the file has
+ * none. The same on every leg of a file.
  */
 timeCreated: number, 
+/**
+ * Position of this leg among the file's sessions sorted by start time: 0, 1, 2…
+ * A single-session file has one leg, index 0.
+ */
+sessionIndex: number, 
+/**
+ * The kind of multisport activity this leg belongs to, the same on every leg of the
+ * file. Set exactly when the file has two or more legs; unset for a single session.
+ */
+multisport: MultisportKind | null, 
 /**
  * Grouping key, see "Sport key" above. Never empty.
  */

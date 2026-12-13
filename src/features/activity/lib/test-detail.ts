@@ -35,4 +35,6 @@ export const WALK: ActivityDetail = {
   deviceProduct: 'Fenix 3 HR',
   hasPositions: true,
   laps: [],
+  multisport: null,
+  legs: [{ id: 1, sessionIndex: 0, sport: 'walking' }],
 };

@@ -24,11 +24,17 @@ CREATE TABLE files (
   seen_at INTEGER NOT NULL
 ) WITHOUT ROWID;
 
--- One row per activity. (device_serial, time_created) is the duplicate-activity key.
+-- One row per activity: one per session (leg) of a FIT file, numbered from 0 in start-time
+-- order (schema v4, ADR-028). The legs of one file share file_sha256, device_serial,
+-- time_created and multisport. (device_serial, time_created) is the duplicate-activity key
+-- of a file; session_index tells its legs apart. multisport is NULL for a single-session
+-- file and the same kind on every leg of a multi-session file.
 -- Local start time is start_time_utc + utc_offset_s. A distance of 0 is stored as NULL.
 CREATE TABLE activities (
   id INTEGER PRIMARY KEY,
-  file_sha256 TEXT NOT NULL UNIQUE REFERENCES files (sha256),
+  file_sha256 TEXT NOT NULL REFERENCES files (sha256),
+  session_index INTEGER NOT NULL CHECK (session_index >= 0),
+  multisport TEXT CHECK (multisport IN ('triathlon', 'duathlon', 'multisport')),
   device_serial INTEGER NOT NULL REFERENCES devices (serial),
   time_created INTEGER NOT NULL,
   sport TEXT NOT NULL CHECK (sport <> ''),
@@ -59,7 +65,8 @@ CREATE TABLE activities (
   hr_zones_json TEXT,
   pool_length REAL,
   num_lengths INTEGER,
-  UNIQUE (device_serial, time_created)
+  UNIQUE (file_sha256, session_index),
+  UNIQUE (device_serial, time_created, session_index)
 );
 
 CREATE INDEX activities_start_time ON activities (start_time_utc);

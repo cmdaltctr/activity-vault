@@ -67,10 +67,10 @@ A 34-second test recording with the watch's Triathlon profile, made indoors with
 - Each session starts at the second the one before it ends. `start_time + total_elapsed_time` gives the true end of every leg. The last session's `timestamp` is 19 seconds later than that: it is the time the activity was saved, not the end of the leg.
 - Ten `time_in_zone` messages: one for each lap and one for each session, matched by `reference_mesg` and `reference_index`.
 - Five `sport` messages, one per session, in the same order.
-- 16 records, all inside a session span. None fall in a gap, before the first leg or after the last.
+- 16 records, none in a gap, before the first leg or after the last. The last leg's final record is 0.076 s after `start_time + total_elapsed_time` (8.924 s elapsed, record at +9 s), because record times are whole seconds. The splitting rule therefore rounds the elapsed time up to the whole second; without that, this record would be dropped.
 - Not covered by this file: positions and distance (no GPS fix), a long recording, several laps in one leg, and the Fenix 5S.
 
-This matches the splitting rule in the `add-multisport-activities` design. No rule had to change.
+This matches the splitting rule in the `add-multisport-activities` design, with one change: the leg end is rounded up to the whole second.
 
 ### Local-only check on the real backups (task 5.9)
 

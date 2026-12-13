@@ -1,12 +1,13 @@
-//! The summary and laps of one activity (task 6.2, spec `activity-detail`).
+//! The summary, laps and legs of one activity (task 6.2, spec `activity-detail`).
 
 use rusqlite::{Connection, OptionalExtension, Row};
 use serde::Serialize;
 use ts_rs::TS;
 
+use super::multisport::{ActivityLeg, legs_of};
 use super::not_found;
 use crate::Result;
-use crate::domain::{HrZones, Lap};
+use crate::domain::{HrZones, Lap, MultisportKind};
 
 /// One activity's summary, recording device and laps. Holds no coordinates.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -79,6 +80,11 @@ pub struct ActivityDetail {
     pub has_positions: bool,
     /// Laps in file order. Empty when the activity has none.
     pub laps: Vec<ActivityLap>,
+    /// The kind of multisport activity this leg belongs to; `None` for a single-session file.
+    pub multisport: Option<MultisportKind>,
+    /// Every leg of the file this activity came from, in leg order, this one included.
+    /// One entry for a single-session activity. Ids, indices and sports only.
+    pub legs: Vec<ActivityLeg>,
 }
 
 /// One lap with the number shown to the user.
@@ -99,7 +105,7 @@ const DETAIL_SQL: &str = "\
            a.min_altitude, a.max_altitude, a.avg_heart_rate, a.max_heart_rate, a.calories, \
            a.avg_speed, a.max_speed, a.avg_cadence, a.max_cadence, a.steps, a.avg_power, \
            a.max_power, a.aerobic_training_effect, a.anaerobic_training_effect, a.hr_zones_json, \
-           a.pool_length, a.num_lengths, d.product, s.min_lat IS NOT NULL \
+           a.pool_length, a.num_lengths, d.product, s.min_lat IS NOT NULL, a.multisport \
     FROM activities a \
     LEFT JOIN devices d ON d.serial = a.device_serial \
     LEFT JOIN streams s ON s.activity_id = a.id \
@@ -111,7 +117,7 @@ const LAPS_SQL: &str = "\
            avg_cadence \
     FROM laps WHERE activity_id = ?1 ORDER BY lap_index";
 
-/// Reads one activity's summary and laps.
+/// Reads one activity's summary, laps and the legs of its file.
 ///
 /// # Errors
 /// [`crate::Error::NotFound`] when the activity does not exist;
@@ -127,6 +133,7 @@ pub fn get_activity(conn: &Connection, id: i64) -> Result<ActivityDetail> {
         .map(serde_json::from_str)
         .transpose()?;
     detail.laps = laps(conn, id)?;
+    detail.legs = legs_of(conn, id)?;
     Ok(detail)
 }
 
@@ -165,6 +172,8 @@ fn detail_from_row(r: &Row<'_>) -> rusqlite::Result<(ActivityDetail, Option<Stri
         device_product: r.get(29)?,
         has_positions: r.get(30)?,
         laps: Vec::new(),
+        multisport: r.get(31)?,
+        legs: Vec::new(),
     };
     Ok((detail, hr_zones_json))
 }

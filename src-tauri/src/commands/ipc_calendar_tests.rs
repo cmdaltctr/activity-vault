@@ -8,7 +8,9 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use vault_core::watch::write::WriteFile;
 
-use super::ipc_harness::{Harness, NO_OPEN_PROFILE, UNIT, assert_error};
+use vault_core::domain::{MultisportKind, ParsedActivity};
+
+use super::ipc_harness::{Harness, NO_OPEN_PROFILE, UNIT, assert_error, sample_activity};
 
 fn setup_watch(home: &Path, unit_id: u32, supports_schedule: bool, schedule_bytes: Option<&[u8]>) {
     let vol = home.join("Volumes/GARMIN");
@@ -131,6 +133,42 @@ fn calendar_queries_return_local_dates_and_validate_inputs() {
 
     let bad_year = h.err("get_calendar_year_days", json!({ "year": 0 }));
     assert_eq!(bad_year["kind"], "invalid_input");
+}
+
+#[test]
+fn calendar_command_returns_every_leg_of_a_file_with_a_leg_in_the_range() {
+    let h = Harness::new();
+    let pid = h.create("Alex");
+    let run = ParsedActivity {
+        multisport: Some(MultisportKind::Multisport),
+        ..sample_activity()
+    };
+    // The ride leg starts a day later, outside a one-day range on the run's date.
+    let ride = ParsedActivity {
+        session_index: 1,
+        sport: "cycling".into(),
+        start_time_utc: run.start_time_utc + 86_400,
+        ..run.clone()
+    };
+    h.insert_legs(&pid, &[run, ride]);
+    h.ok("open_profile", json!({ "id": pid }));
+
+    let rows = h.ok(
+        "list_calendar_activities",
+        json!({ "startDate": "2026-03-15", "endDate": "2026-03-15" }),
+    );
+    let got: Vec<(&str, &str)> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["sport"].as_str().unwrap(),
+                r["localDate"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(got, [("running", "2026-03-15"), ("cycling", "2026-03-16")]);
 }
 
 #[test]

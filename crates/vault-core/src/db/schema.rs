@@ -6,7 +6,10 @@ use crate::{Error, Result};
 
 /// The schema version this app writes and reads, stored in `PRAGMA user_version`.
 /// Raise it on any change to `schema.sql` or to the stored stream format.
-pub const SCHEMA_VERSION: i32 = 3;
+///
+/// Version 4 (ADR-028) adds `activities.session_index` and `activities.multisport`, with one
+/// row per session of a multisport file.
+pub const SCHEMA_VERSION: i32 = 4;
 
 const SCHEMA_SQL: &str = include_str!("schema.sql");
 

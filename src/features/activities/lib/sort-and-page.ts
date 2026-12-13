@@ -1,7 +1,9 @@
-// Pure sorting and pagination helpers for the Activities table.
-import type { ActivityRow } from '../../../ipc/bindings/ActivityRow';
-import { sport } from '../../../shared/lib/sports';
+// Pure sorting and pagination helpers for the Activities table. Both act on list entries, so
+// a multisport group sorts as one row by its own values and is never split across pages
+// (add-multisport-activities D9).
+import { multisportName, sport } from '../../../shared/lib/sports';
 import type { FilterOption } from './filters';
+import type { ListEntry } from './group-rows';
 
 type SortField = 'date' | 'sport' | 'distance' | 'duration' | 'heartRate';
 type SortDirection = 'desc' | 'asc';
@@ -55,16 +57,32 @@ export function resolvePageSize(mode: string, customSize: number): number {
   return clampPageSize(parsed);
 }
 
-function numericValue(row: ActivityRow, field: Exclude<SortField, 'sport'>): number | null {
+/** The values an entry sorts by: an activity's own, or a group's summed ones. */
+interface SortKey {
+  id: number;
+  startTimeUtc: number;
+  utcOffsetS: number;
+  distance: number | null;
+  movingTime: number | null;
+  avgHeartRate: number | null;
+  name: string;
+}
+
+function sortKey(entry: ListEntry): SortKey {
+  if (entry.type === 'group') return { ...entry.group, name: multisportName(entry.group.kind) };
+  return { ...entry.row, name: sport(entry.row.sport).name };
+}
+
+function numericValue(key: SortKey, field: Exclude<SortField, 'sport'>): number | null {
   switch (field) {
     case 'date':
-      return row.startTimeUtc + row.utcOffsetS;
+      return key.startTimeUtc + key.utcOffsetS;
     case 'distance':
-      return row.distance !== null && row.distance > 0 ? row.distance : null;
+      return key.distance !== null && key.distance > 0 ? key.distance : null;
     case 'duration':
-      return row.movingTime;
+      return key.movingTime;
     case 'heartRate':
-      return row.avgHeartRate;
+      return key.avgHeartRate;
   }
 }
 
@@ -75,16 +93,18 @@ function compareNullable(a: number | null, b: number | null, dir: number): numbe
   return (a - b) * dir;
 }
 
-/** Sorts activities using raw numeric or local-time values, keeping missing values last. */
-export function sortActivities(rows: ActivityRow[], sort: ActivitySort): ActivityRow[] {
+/** Sorts list entries using raw numeric or local-time values, keeping missing values last. */
+export function sortActivities(entries: ListEntry[], sort: ActivitySort): ListEntry[] {
   const dir = sort.direction === 'asc' ? 1 : -1;
-  return [...rows].sort((a, b) => {
+  const keyed = entries.map((entry) => ({ entry, key: sortKey(entry) }));
+  keyed.sort(({ key: a }, { key: b }) => {
     const cmp =
       sort.field === 'sport'
-        ? sport(a.sport).name.localeCompare(sport(b.sport).name) * dir
+        ? a.name.localeCompare(b.name) * dir
         : compareNullable(numericValue(a, sort.field), numericValue(b, sort.field), dir);
     return cmp !== 0 ? cmp : b.id - a.id;
   });
+  return keyed.map(({ entry }) => entry);
 }
 
 interface PageSlice<T> {

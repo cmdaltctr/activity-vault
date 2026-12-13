@@ -20,20 +20,28 @@ interface ActivitiesPageProps {
   onOpen: (activityId: number) => void;
   /** Opens the folder or zip import. The empty state offers it when this is set. */
   onImport?: () => void;
+  /** Table keys of the open multisport groups, kept by the profile frame across pages. */
+  expandedGroups: ReadonlySet<string>;
+  onExpandedGroupsChange: (keys: ReadonlySet<string>) => void;
 }
 
-interface ListBodyProps {
+type ListBodyProps = Omit<ActivitiesPageProps, 'profileId' | 'onImport'> & {
   list: ActivityList;
-  onOpen: (activityId: number) => void;
   onImport: (() => void) | undefined;
-}
+};
 
 function countLabel(count: number): string {
   return `${count.toLocaleString('en-GB')} ${count === 1 ? 'activity' : 'activities'}`;
 }
 
 /** The table, or the loading, error or empty state in its place. */
-function ListBody({ list, onOpen, onImport }: ListBodyProps) {
+function ListBody({
+  list,
+  onOpen,
+  onImport,
+  expandedGroups,
+  onExpandedGroupsChange,
+}: ListBodyProps) {
   if (list.error !== null) {
     return (
       <Banner status="error" title="Activities could not load" description={list.error.message} />
@@ -43,7 +51,12 @@ function ListBody({ list, onOpen, onImport }: ListBodyProps) {
   if (list.rows.length > 0) {
     return (
       <VStack gap={3}>
-        <ActivityTable rows={list.rows} onOpen={onOpen} />
+        <ActivityTable
+          rows={list.rows}
+          onOpen={onOpen}
+          expandedGroups={expandedGroups}
+          onExpandedGroupsChange={onExpandedGroupsChange}
+        />
         <ActivityPaginationBar list={list} />
       </VStack>
     );
@@ -74,7 +87,13 @@ function ListBody({ list, onOpen, onImport }: ListBodyProps) {
   );
 }
 
-export function ActivitiesPage({ profileId, onOpen, onImport }: ActivitiesPageProps) {
+export function ActivitiesPage({
+  profileId,
+  onOpen,
+  onImport,
+  expandedGroups,
+  onExpandedGroupsChange,
+}: ActivitiesPageProps) {
   const list = useActivityList(profileId);
   // A new profile shows only the empty state: there is nothing to filter yet.
   const hasFilters = list.isFiltered || list.totalCount > 0;
@@ -102,7 +121,13 @@ export function ActivitiesPage({ profileId, onOpen, onImport }: ActivitiesPagePr
                 <ActivitySortAndSizeBar list={list} />
               </HStack>
             )}
-            <ListBody list={list} onOpen={onOpen} onImport={onImport} />
+            <ListBody
+              list={list}
+              onOpen={onOpen}
+              onImport={onImport}
+              expandedGroups={expandedGroups}
+              onExpandedGroupsChange={onExpandedGroupsChange}
+            />
           </VStack>
         </LayoutContent>
       }

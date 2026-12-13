@@ -1,7 +1,7 @@
 use rusqlite::params;
 
 use super::*;
-use crate::queries::test_support::{Seed, insert, new_db, utc};
+use crate::queries::test_support::{Seed, insert, insert_legs, new_db, triathlon_seeds, utc};
 
 fn insert_effort(
     conn: &Connection,
@@ -233,5 +233,78 @@ fn personal_record_bindings_emit_no_bigint() {
         PersonalRecordTabCounts::decl(&cfg),
     ] {
         assert!(!decl.contains("bigint"), "{decl}");
+    }
+}
+
+#[test]
+fn transition_legs_get_no_tab_and_the_run_leg_holds_the_running_record() {
+    let (_dir, conn) = new_db();
+    let legs = insert_legs(&conn, "triathlon", &triathlon_seeds("2026-06-14"));
+    let slower = insert(&conn, &Seed::new("running", utc("2026-06-01 08:00"), 0));
+    insert_effort(
+        &conn,
+        slower,
+        "running",
+        "5k",
+        Some(1_500.0),
+        Some(5_000.0),
+        1_500.0,
+    );
+    insert_effort(
+        &conn,
+        legs[4],
+        "running",
+        "5k",
+        Some(1_320.0),
+        Some(5_000.0),
+        1_320.0,
+    );
+
+    let res = get_personal_records(
+        &conn,
+        RecordSportGroup::Running,
+        RecordPeriod::AllTime,
+        "2026-12-07",
+    )
+    .unwrap();
+    let five_k = res.records.iter().find(|r| r.category == "5k").unwrap();
+    assert_eq!(five_k.activity_id, Some(legs[4]));
+    assert_eq!(five_k.value, Some(1_320.0));
+    assert_eq!(res.tab_counts.running, 1);
+
+    let tabs: Vec<&str> = res.extra_tabs.iter().map(|t| t.sport.as_str()).collect();
+    assert_eq!(tabs, ["open_water"]);
+}
+
+#[test]
+fn transition_by_name_returns_no_record_values() {
+    let (_dir, conn) = new_db();
+    let mut seeds = triathlon_seeds("2026-06-14");
+    // Give the transitions every value a record reads, so each query must leave them out.
+    for leg in [1, 3] {
+        seeds[leg].distance = Some(150.0);
+        seeds[leg].ascent = Some(4.0);
+    }
+    let legs = insert_legs(&conn, "triathlon", &seeds);
+    for leg in [legs[1], legs[3]] {
+        conn.execute("UPDATE activities SET calories = 25 WHERE id = ?1", [leg])
+            .unwrap();
+    }
+
+    let res = get_personal_records(
+        &conn,
+        RecordSportGroup::Sport("transition".into()),
+        RecordPeriod::AllTime,
+        "2026-12-07",
+    )
+    .unwrap();
+    assert_eq!(res.records.len(), 5);
+    for row in &res.records {
+        assert_eq!(
+            (row.value, row.activity_id, row.local_date.as_deref()),
+            (None, None, None),
+            "{}",
+            row.category
+        );
     }
 }

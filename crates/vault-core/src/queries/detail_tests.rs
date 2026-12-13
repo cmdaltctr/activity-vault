@@ -2,7 +2,7 @@ use rusqlite::params;
 
 use super::*;
 use crate::queries::test_support::{
-    Seed, insert, insert_laps, insert_streams, new_db, streams, utc,
+    Seed, insert, insert_laps, insert_legs, insert_streams, new_db, streams, triathlon_seeds, utc,
 };
 
 #[test]
@@ -58,6 +58,12 @@ fn summary_has_every_stored_field_and_the_device_product() {
             device_product: Some("fenix3_hr".into()),
             has_positions: false,
             laps: Vec::new(),
+            multisport: None,
+            legs: vec![ActivityLeg {
+                id,
+                session_index: 0,
+                sport: "lap_swimming".into(),
+            }],
         }
     );
 }
@@ -184,4 +190,69 @@ fn lap_json_is_flat_camel_case() {
         !decl.contains("lat"),
         "detail must hold no coordinates: {decl}"
     );
+}
+
+fn leg_list(legs: &[ActivityLeg]) -> Vec<(i64, u32, &str)> {
+    legs.iter()
+        .map(|l| (l.id, l.session_index, l.sport.as_str()))
+        .collect()
+}
+
+#[test]
+fn every_leg_of_a_triathlon_lists_the_files_legs_in_leg_order() {
+    let (_dir, conn) = new_db();
+    let before = insert(&conn, &Seed::new("running", utc("2026-06-13 07:00"), 0));
+    let ids = insert_legs(&conn, "triathlon", &triathlon_seeds("2026-06-14"));
+    let after = insert(&conn, &Seed::new("running", utc("2026-06-15 07:00"), 0));
+    // Swap the first and last legs' indices, so row order is not leg order.
+    for (id, index) in [(ids[0], 9), (ids[4], 0), (ids[0], 4)] {
+        conn.execute(
+            "UPDATE activities SET session_index = ?1 WHERE id = ?2",
+            params![index, id],
+        )
+        .unwrap();
+    }
+
+    let expected = vec![
+        (ids[4], 0, "running"),
+        (ids[1], 1, "transition"),
+        (ids[2], 2, "cycling"),
+        (ids[3], 3, "transition"),
+        (ids[0], 4, "open_water"),
+    ];
+    for &id in &ids {
+        let detail = get_activity(&conn, id).unwrap();
+        assert_eq!(leg_list(&detail.legs), expected, "leg {id}");
+        assert_eq!(detail.multisport, Some(MultisportKind::Triathlon));
+    }
+    // The cycling leg's summary is its own.
+    let ride = get_activity(&conn, ids[2]).unwrap();
+    assert_eq!(
+        (ride.sport.as_str(), ride.distance),
+        ("cycling", Some(40_000.0))
+    );
+    // Activities of other files are not legs.
+    for id in [before, after] {
+        let detail = get_activity(&conn, id).unwrap();
+        assert_eq!(leg_list(&detail.legs), vec![(id, 0, "running")]);
+        assert_eq!(detail.multisport, None);
+    }
+}
+
+#[test]
+fn legs_hold_ids_indices_and_sports_only() {
+    let (_dir, conn) = new_db();
+    let ids = insert_legs(&conn, "duathlon", &triathlon_seeds("2026-06-14"));
+    insert_streams(&conn, ids[2], &streams(10, true));
+    let detail = get_activity(&conn, ids[2]).unwrap();
+    assert!(detail.has_positions);
+    let json = serde_json::to_value(&detail).unwrap();
+    assert_eq!(json["multisport"], "duathlon");
+    for leg in json["legs"].as_array().unwrap() {
+        let mut keys: Vec<&String> = leg.as_object().unwrap().keys().collect();
+        keys.sort();
+        assert_eq!(keys, ["id", "sessionIndex", "sport"]);
+    }
+    let decl = ActivityLeg::decl(&ts_rs::Config::default());
+    assert!(!decl.contains("bigint"), "{decl}");
 }

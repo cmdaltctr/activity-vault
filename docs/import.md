@@ -46,7 +46,7 @@ Rust owns the files and the database. The UI decodes FIT bytes (ADR-003), so the
 1. `read_import_file(sessionId, index)` returns the original bytes as an `ArrayBuffer` (`ipc::Response`). Rust hashes the bytes again. If the file changed since the scan, it refuses with `invalid_input`.
 2. The UI decodes and normalises the bytes (`src/shared/lib/fit/`).
 3. Then one of:
-   - `save_import_file(sessionId, index, parsed)`: Rust copies the original file to the archive, checks the copy, and saves the parsed data in one transaction. It returns `imported`, `duplicate_file` or `duplicate_activity`.
+   - `save_import_file(sessionId, index, activities)`: `activities` holds one parsed activity per session of the file (one for most files, five for a triathlon; ADR-028). Rust checks the list, copies the original file to the archive, checks the copy, and saves every activity in one transaction. It returns `imported`, `duplicate_file` or `duplicate_activity`.
    - `skip_import_file(sessionId, index, status)` with `status` `damaged` or `not_activity`: Rust records the hash and the status, so the file is not offered again. Nothing is archived.
 4. A failed save leaves the file waiting. The UI counts it as failed and goes on with the next file. So does a fault in the decoder or normaliser (not a damaged file): the hash is not recorded and the next import tries the file again.
 

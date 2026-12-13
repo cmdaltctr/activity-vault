@@ -214,7 +214,7 @@ fn monitoring_and_rich_activity_metrics_survive_database_rebuild() {
             source_name: "RUN.FIT",
             bytes: act_bytes,
         },
-        &run,
+        std::slice::from_ref(&run),
     )
     .unwrap();
 
@@ -238,7 +238,7 @@ fn monitoring_and_rich_activity_metrics_survive_database_rebuild() {
     let by_sha: HashMap<String, bool> = [(act_sha, true), (mon_sha, false)].into_iter().collect();
     for sha in session.hashes().to_vec() {
         if by_sha[&sha] {
-            insert_rebuilt(&mut session, &sha, &run).unwrap();
+            insert_rebuilt(&mut session, &sha, std::slice::from_ref(&run)).unwrap();
         } else {
             insert_rebuilt_monitoring(&mut session, &sha, &mon).unwrap();
         }
@@ -248,6 +248,7 @@ fn monitoring_and_rich_activity_metrics_survive_database_rebuild() {
         counts,
         RebuildCounts {
             files_read: 2,
+            activity_files_stored: 1,
             activities_stored: 1,
             monitoring_stored: 1,
             ..RebuildCounts::default()

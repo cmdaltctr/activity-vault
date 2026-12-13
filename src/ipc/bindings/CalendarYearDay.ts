@@ -9,10 +9,13 @@ export type CalendarYearDay = {
  */
 localDate: string, 
 /**
- * Number of completed activities on this local date (`>= 1`).
+ * Number of completed activities on this local date (`>= 1`): each single-session
+ * activity counts once, and a multisport file counts once for its legs on this date,
+ * as the month view shows one chip for it. Transition legs never count.
  */
 activityCount: number, 
 /**
  * Distinct sport keys recorded on this local date, in chronological start-time order.
+ * Never `transition`.
  */
 sports: Array<string>, };

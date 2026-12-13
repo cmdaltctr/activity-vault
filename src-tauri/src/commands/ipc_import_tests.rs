@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use vault_core::Uuid;
+use vault_core::domain::{MultisportKind, ParsedActivity};
 
 use super::ipc_harness::*;
 use crate::state::PickKind;
@@ -19,8 +20,24 @@ const CHANNEL: &str = "__CHANNEL__:1";
 
 const ENDED: &str = "This import has ended. Start the import again.";
 
-fn parsed() -> Value {
-    serde_json::to_value(sample_activity()).unwrap()
+/// The `activities` argument for a single-session file: one leg.
+fn one_leg() -> Value {
+    serde_json::to_value([sample_activity()]).unwrap()
+}
+
+/// The `activities` argument for a synthetic two-leg file: the sample run, then a ride.
+fn two_legs() -> Value {
+    let run = ParsedActivity {
+        multisport: Some(MultisportKind::Multisport),
+        ..sample_activity()
+    };
+    let ride = ParsedActivity {
+        session_index: 1,
+        sport: "cycling".into(),
+        start_time_utc: run.start_time_utc + 1600,
+        ..run.clone()
+    };
+    serde_json::to_value([run, ride]).unwrap()
 }
 
 /// A folder `<home>/source` with three synthetic files; the fake dialog returns it.
@@ -73,7 +90,7 @@ fn a_folder_import_runs_the_loop_and_a_second_import_finds_only_duplicates() {
     assert_eq!(bytes, b"first file");
     let saved = h.ok(
         "save_import_file",
-        json!({ "sessionId": sid, "index": 0, "parsed": parsed() }),
+        json!({ "sessionId": sid, "index": 0, "activities": one_leg() }),
     );
     assert_eq!(saved, "imported");
     let damaged = json!({ "sessionId": sid, "index": 1, "status": "damaged" });
@@ -133,7 +150,7 @@ fn import_steps_need_an_open_profile_and_a_running_session() {
         ),
         (
             "save_import_file",
-            json!({ "sessionId": stale, "index": 0, "parsed": parsed() }),
+            json!({ "sessionId": stale, "index": 0, "activities": one_leg() }),
         ),
         (
             "skip_import_file",
@@ -269,7 +286,7 @@ fn the_watch_poll_counts_new_files_and_a_watch_import_links_the_watch() {
     assert_eq!(h.ok("owner_of", json!({ "unitId": UNIT })), json!(a));
     h.ok(
         "save_import_file",
-        json!({ "sessionId": sid, "index": 0, "parsed": parsed() }),
+        json!({ "sessionId": sid, "index": 0, "activities": one_leg() }),
     );
     h.ok(
         "skip_import_file",
@@ -362,12 +379,13 @@ fn a_rebuild_closes_the_profile_and_commit_opens_the_new_database() {
     assert_eq!(bytes, ARCHIVED);
     let inserted = h.ok(
         "insert_rebuilt_file",
-        json!({ "sessionId": sid, "index": 0, "parsed": parsed() }),
+        json!({ "sessionId": sid, "index": 0, "activities": one_leg() }),
     );
     assert_eq!(inserted, "imported");
     let counts = h.ok("commit_rebuild", json!({ "sessionId": sid }));
     let expected = json!({
         "filesRead": 1,
+        "activityFilesStored": 1,
         "activitiesStored": 1,
         "monitoringStored": 0,
         "jsonStored": 0,
@@ -417,10 +435,62 @@ fn a_rebuild_of_a_closed_profile_opens_it_on_commit() {
     );
     h.ok(
         "insert_rebuilt_file",
-        json!({ "sessionId": sid, "index": 0, "parsed": parsed() }),
+        json!({ "sessionId": sid, "index": 0, "activities": one_leg() }),
     );
     h.ok("commit_rebuild", json!({ "sessionId": sid }));
     assert_eq!(h.ok("list_sports", json!({})), json!(["running"]));
+}
+
+#[test]
+fn a_multisport_file_is_saved_as_its_legs_in_one_call() {
+    let h = with_source_folder();
+    let id = h.create("Alex");
+    h.ok("open_profile", json!({ "id": id }));
+    let sid = session(&start(&h, json!({ "kind": "folder" })));
+
+    // Legs that do not belong together are refused, and the file stays waiting.
+    let mut mixed = two_legs();
+    mixed[1]["sessionIndex"] = json!(0);
+    let refused = h.err(
+        "save_import_file",
+        json!({ "sessionId": sid, "index": 0, "activities": mixed }),
+    );
+    assert_eq!(refused["kind"], "invalid_input");
+    let saved = h.ok(
+        "save_import_file",
+        json!({ "sessionId": sid, "index": 0, "activities": two_legs() }),
+    );
+    assert_eq!(saved, "imported");
+    h.ok("end_import", json!({ "sessionId": sid }));
+
+    let rows = h.ok("list_activities", json!({ "filter": {} }));
+    assert_eq!(rows.as_array().unwrap().len(), 2);
+    assert_eq!(
+        h.ok("list_sports", json!({})),
+        json!(["cycling", "running"])
+    );
+}
+
+#[test]
+fn a_rebuilt_multisport_file_counts_one_file_and_each_leg() {
+    let h = Harness::new();
+    let id = h.create("Alex");
+    h.insert_activity(&id);
+    let started = h.ok("begin_rebuild", json!({ "id": id }));
+    let sid = started["sessionId"].as_str().unwrap().to_owned();
+    let inserted = h.ok(
+        "insert_rebuilt_file",
+        json!({ "sessionId": sid, "index": 0, "activities": two_legs() }),
+    );
+    assert_eq!(inserted, "imported");
+    let counts = h.ok("commit_rebuild", json!({ "sessionId": sid }));
+    assert_eq!(counts["filesRead"], 1);
+    assert_eq!(counts["activityFilesStored"], 1);
+    assert_eq!(counts["activitiesStored"], 2);
+    assert_eq!(
+        h.ok("list_sports", json!({})),
+        json!(["cycling", "running"])
+    );
 }
 
 #[test]

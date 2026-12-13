@@ -157,6 +157,62 @@ fn activity_restore_skips_only_the_files_already_waiting_in_newfiles() {
     );
 }
 
+/// Writes each byte string to the archive and returns its hash.
+fn archive_all(archive: &Path, files: &[&[u8]]) -> Vec<String> {
+    fs::create_dir_all(archive).unwrap();
+    files
+        .iter()
+        .map(|bytes| {
+            let sha = sha256_hex(bytes);
+            write_archive(archive, &sha, bytes).unwrap();
+            sha
+        })
+        .collect()
+}
+
+#[test]
+fn activity_restore_writes_a_repeated_hash_once_keeping_the_first() {
+    // Two legs of one multisport file share one hash (design D7).
+    let dir = TempDir::new().unwrap();
+    let (vol, _) = setup_watch_and_snapshot(dir.path(), "fenix 3 HR");
+    let archive = dir.path().join("archive");
+    let shas = archive_all(&archive, &[b"triathlon-file", b"lone-run"]);
+    let (tri, run) = (shas[0].clone(), shas[1].clone());
+
+    let outcome =
+        restore_activities_to_watch(&vol, &archive, &[tri.clone(), run, tri.clone(), tri]).unwrap();
+
+    assert_eq!(outcome.skipped_already_on_watch, 0);
+    assert_eq!(outcome.written_files.len(), 2);
+    let newfiles = vol.join("GARMIN/NEWFILES");
+    assert_eq!(fs::read_dir(&newfiles).unwrap().count(), 2);
+    // The first entry keeps its place: the triathlon file is written first.
+    assert_eq!(
+        fs::read(newfiles.join(&outcome.written_files[0])).unwrap(),
+        b"triathlon-file"
+    );
+    assert_eq!(
+        fs::read(newfiles.join(&outcome.written_files[1])).unwrap(),
+        b"lone-run"
+    );
+}
+
+#[test]
+fn activity_restore_counts_a_repeated_hash_already_on_watch_once() {
+    let dir = TempDir::new().unwrap();
+    let (vol, _) = setup_watch_and_snapshot(dir.path(), "fenix 3 HR");
+    let archive = dir.path().join("archive");
+    let shas = archive_all(&archive, &[b"triathlon-on-watch"]);
+    fs::write(vol.join("GARMIN/ACTIVITY/TRI.FIT"), b"triathlon-on-watch").unwrap();
+
+    let outcome =
+        restore_activities_to_watch(&vol, &archive, &[shas[0].clone(), shas[0].clone()]).unwrap();
+
+    assert_eq!(outcome.skipped_already_on_watch, 1);
+    assert!(outcome.written_files.is_empty());
+    assert!(!vol.join("GARMIN/NEWFILES").exists());
+}
+
 #[test]
 fn execute_restore_reports_verifying_and_writing_progress() {
     let dir = TempDir::new().unwrap();

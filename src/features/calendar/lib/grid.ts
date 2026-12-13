@@ -7,6 +7,7 @@ import type { TrainingCalendar } from '../../../ipc/bindings/TrainingCalendar';
 import { formatDuration } from '../../../shared/lib/dates';
 import { sportName } from '../../../shared/lib/sports';
 import { DASH, formatCalories } from '../../../shared/lib/units';
+import { activityDurationSeconds, buildActivityChips, type CalendarActivityChip } from './chips';
 import {
   MONTH_NAMES,
   addDays,
@@ -39,7 +40,8 @@ export interface CalendarDayCell {
   dayOfMonth: number;
   inCurrentMonth: boolean;
   isToday: boolean;
-  activities: CalendarActivityRow[];
+  /** One chip per activity, and one per multisport activity on its first leg's date (D9). */
+  activities: CalendarActivityChip[];
   scheduled: ScheduledCalendarItem[];
 }
 
@@ -69,18 +71,22 @@ export interface CalendarYearMiniMonth {
   weeks: CalendarYearMiniDay[][];
 }
 
-/** Duration used for calendar chips and totals: moving time when recorded, else elapsed time. */
-export function activityDurationSeconds(row: CalendarActivityRow): number {
-  return row.movingTime ?? row.elapsedTime ?? 0;
-}
+/** Transition legs are not a sport: calendar totals and the sport filter leave them out (D2). */
+const TRANSITION_SPORT = 'transition';
 
-/** Summarises completed activities into count, total metres, total seconds, and calories. */
+/**
+ * Summarises completed activities into count, total metres, total seconds, and calories. Each
+ * multisport leg counts on its own; transition legs are left out (D2).
+ */
 export function summariseActivities(rows: readonly CalendarActivityRow[]): CalendarTotalsSummary {
+  let activities = 0;
   let distanceM = 0;
   let durationS = 0;
   let calories = 0;
   let hasCalories = false;
   for (const row of rows) {
+    if (row.sport === TRANSITION_SPORT) continue;
+    activities += 1;
     if (row.distance !== null) distanceM += row.distance;
     durationS += activityDurationSeconds(row);
     if (row.calories !== null) {
@@ -89,7 +95,7 @@ export function summariseActivities(rows: readonly CalendarActivityRow[]): Calen
     }
   }
   return {
-    activities: rows.length,
+    activities,
     distanceM,
     durationS,
     calories,
@@ -97,7 +103,10 @@ export function summariseActivities(rows: readonly CalendarActivityRow[]): Calen
   };
 }
 
-/** Distinct sport keys recorded strictly within `year`/`month`, sorted by count desc then name asc. */
+/**
+ * Distinct sport keys recorded strictly within `year`/`month`, sorted by count desc then name asc.
+ * Never `transition` (D2).
+ */
 export function availableSportsForMonth(
   rows: readonly CalendarActivityRow[],
   year: number,
@@ -107,6 +116,7 @@ export function availableSportsForMonth(
   const counts = new Map<string, number>();
   for (const row of rows) {
     if (row.localDate < startDate || row.localDate > endDate) continue;
+    if (row.sport === TRANSITION_SPORT) continue;
     counts.set(row.sport, (counts.get(row.sport) ?? 0) + 1);
   }
   return Array.from(counts.entries())
@@ -147,22 +157,35 @@ function compareScheduledItems(a: ScheduledCalendarItem, b: ScheduledCalendarIte
   );
 }
 
-function groupActivitiesByDate(
-  activities: readonly CalendarActivityRow[],
-): Map<string, CalendarActivityRow[]> {
-  const byDate = new Map<string, CalendarActivityRow[]>();
-  for (const row of activities) {
-    const bucket = byDate.get(row.localDate);
+/** Groups items by local date, keeping their order inside each date. */
+function groupByLocalDate<T extends { localDate: string }>(items: readonly T[]): Map<string, T[]> {
+  const byDate = new Map<string, T[]>();
+  for (const item of items) {
+    const bucket = byDate.get(item.localDate);
     if (bucket === undefined) {
-      byDate.set(row.localDate, [row]);
+      byDate.set(item.localDate, [item]);
     } else {
-      bucket.push(row);
+      bucket.push(item);
     }
   }
-  for (const bucket of byDate.values()) {
-    bucket.sort((a, b) => a.startTimeUtc - b.startTimeUtc || a.id - b.id);
-  }
   return byDate;
+}
+
+/**
+ * Day buckets for Month and Week views: chips to show and leg rows to total, by local date.
+ * Only the grid's own dates are read from them, so a chip or row dated outside the grid (the
+ * other legs of a race that crosses its edge) is neither drawn nor counted.
+ */
+interface ActivitiesByDate {
+  chips: ReadonlyMap<string, CalendarActivityChip[]>;
+  rows: ReadonlyMap<string, CalendarActivityRow[]>;
+}
+
+function groupActivitiesByDate(activities: readonly CalendarActivityRow[]): ActivitiesByDate {
+  return {
+    chips: groupByLocalDate(buildActivityChips(activities)),
+    rows: groupByLocalDate(activities),
+  };
 }
 
 function groupScheduledByDate(calendar: TrainingCalendar): Map<string, ScheduledCalendarItem[]> {
@@ -189,7 +212,7 @@ function buildWeekRow(
   weekStart: string,
   today: string,
   activeMonth: { year: number; month: number } | null,
-  activitiesByDate: ReadonlyMap<string, CalendarActivityRow[]>,
+  activitiesByDate: ActivitiesByDate,
   scheduledByDate: ReadonlyMap<string, ScheduledCalendarItem[]>,
 ): CalendarMonthWeekRow {
   const days: CalendarDayCell[] = [];
@@ -197,9 +220,8 @@ function buildWeekRow(
   for (let offset = 0; offset < 7; offset += 1) {
     const date = addDays(weekStart, offset);
     const parsed = parseIsoDate(date);
-    const dayActivities = activitiesByDate.get(date) ?? [];
     const dayScheduled = scheduledByDate.get(date) ?? [];
-    weekActivities.push(...dayActivities);
+    weekActivities.push(...(activitiesByDate.rows.get(date) ?? []));
     days.push({
       date,
       dayOfMonth: parsed.day,
@@ -207,7 +229,7 @@ function buildWeekRow(
         activeMonth === null ||
         (parsed.year === activeMonth.year && parsed.month === activeMonth.month),
       isToday: date === today,
-      activities: dayActivities,
+      activities: activitiesByDate.chips.get(date) ?? [],
       scheduled: dayScheduled,
     });
   }

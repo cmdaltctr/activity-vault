@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { colourVar, sport, sportName } from './sports';
+import { colourVar, multisportName, sport, sportName } from './sports';
 
 // The ten categorical colours in Astryx 0.7.19 (`--color-data-categorical-<name>`), read
 // from node_modules/@astryxdesign/core/dist/astryx.css. Written out so the test does not
@@ -249,5 +249,19 @@ describe('colourVar', () => {
   test('a key outside the palette falls back to neutral', () => {
     expect(colourVar('magenta')).toBe('--color-data-neutral');
     expect(colourVar('')).toBe('--color-data-neutral');
+  });
+});
+
+describe('multisport legs (add-multisport-activities D2, D9)', () => {
+  test('a transition leg is "Transition" in the neutral other family', () => {
+    expect(sport('transition')).toEqual({ name: 'Transition', colour: 'neutral', speed: 'speed' });
+  });
+
+  test.each([
+    ['triathlon', 'Triathlon'],
+    ['duathlon', 'Duathlon'],
+    ['multisport', 'Multisport'],
+  ] as const)('the %s kind is named "%s"', (kind, name) => {
+    expect(multisportName(kind)).toBe(name);
   });
 });

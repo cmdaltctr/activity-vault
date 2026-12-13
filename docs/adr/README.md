@@ -35,6 +35,7 @@ For findings, workarounds and quirks, see the [TDR index](../tdr/README.md).
 | [025](./025-workout-default-routes.md)                             | Workout default routes, schedule-time copy and one-batch "Send workout and route"   | 2026-12-13 | Accepted              |
 | [026](./026-icloud-sync-deletes-and-watch-moves.md)                | iCloud sync carries deletes and watch moves, merged under the store lock            | 2026-12-13 | Accepted              |
 | [027](./027-remember-deleted-workout-serials-for-schedule-sync.md) | Remember deleted workout serials so calendar sync removes their watch entries       | 2026-12-13 | Accepted              |
+| [028](./028-multisport-files-one-activity-per-session.md)          | Multisport FIT files as one activity per session                                    | 2026-12-13 | Accepted              |
 
 ## How to add an ADR
 

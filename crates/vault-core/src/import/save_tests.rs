@@ -17,26 +17,32 @@ fn save(p: &mut TestProfile, bytes: &[u8], parsed: &ParsedActivity) -> Result<Sa
         source_name: "A1B2C3.FIT",
         bytes,
     };
-    save_activity(&mut p.conn, &p.archive_dir, &source, parsed)
+    save_activity(
+        &mut p.conn,
+        &p.archive_dir,
+        &source,
+        std::slice::from_ref(parsed),
+    )
 }
 
-fn count(conn: &Connection, table: &str) -> i64 {
+pub(super) fn count(conn: &Connection, table: &str) -> i64 {
     conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))
         .unwrap()
 }
 
-fn row_counts(conn: &Connection) -> [i64; 5] {
+/// Rows in `files`, `devices`, `activities`, `laps` and `streams`.
+pub(super) fn row_counts(conn: &Connection) -> [i64; 5] {
     ["files", "devices", "activities", "laps", "streams"].map(|t| count(conn, t))
 }
 
-fn archived(p: &TestProfile, bytes: &[u8]) -> bool {
+pub(super) fn archived(p: &TestProfile, bytes: &[u8]) -> bool {
     archive_path(&p.archive_dir, &sha256_hex(bytes))
         .unwrap()
         .is_file()
 }
 
 /// Every file in the archive folder, at any depth.
-fn archive_files(dir: &Path) -> usize {
+pub(super) fn archive_files(dir: &Path) -> usize {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return 0;
     };
@@ -367,7 +373,8 @@ fn source_bytes_that_changed_since_the_scan_are_refused() {
         source_name: "A.FIT",
         bytes: b"bytes changed since",
     };
-    let err = save_activity(&mut p.conn, &p.archive_dir, &source, &outdoor_run(1, T0)).unwrap_err();
+    let err =
+        save_activity(&mut p.conn, &p.archive_dir, &source, &[outdoor_run(1, T0)]).unwrap_err();
     assert_eq!(err.kind(), "invalid_input");
     assert_eq!(row_counts(&p.conn), [0; 5]);
     assert_eq!(archive_files(&p.archive_dir), 0);
@@ -383,7 +390,8 @@ fn a_changed_source_is_refused_even_when_it_would_be_a_duplicate_activity() {
         source_name: "A.FIT",
         bytes: b"bytes changed since",
     };
-    let err = save_activity(&mut p.conn, &p.archive_dir, &source, &outdoor_run(1, T0)).unwrap_err();
+    let err =
+        save_activity(&mut p.conn, &p.archive_dir, &source, &[outdoor_run(1, T0)]).unwrap_err();
     assert_eq!(err.kind(), "invalid_input");
     assert_eq!(seen_status(&p.conn, &scanned_sha).unwrap(), None);
 }
@@ -396,7 +404,8 @@ fn a_bad_hash_is_refused_before_anything_is_written() {
         source_name: "A.FIT",
         bytes: b"x",
     };
-    let err = save_activity(&mut p.conn, &p.archive_dir, &source, &outdoor_run(1, T0)).unwrap_err();
+    let err =
+        save_activity(&mut p.conn, &p.archive_dir, &source, &[outdoor_run(1, T0)]).unwrap_err();
     assert_eq!(err.kind(), "invalid_input");
     assert_eq!(row_counts(&p.conn), [0; 5]);
     assert_eq!(archive_files(&p.archive_dir), 0);

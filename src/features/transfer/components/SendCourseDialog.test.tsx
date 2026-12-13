@@ -66,6 +66,8 @@ const DETAIL: ActivityDetail = {
   deviceProduct: null,
   hasPositions: true,
   laps: [],
+  multisport: null,
+  legs: [{ id: 7, sessionIndex: 0, sport: 'walking' }],
 };
 
 const SERIES: Series = {

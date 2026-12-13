@@ -356,7 +356,7 @@ fn a_file_counts_as_new_until_the_profile_has_seen_it_with_any_status() {
         bytes: &bytes,
     };
     let parsed = outdoor_run(UNIT_ID, 1_000_000_000);
-    save_activity(&mut profile.conn, &profile.archive_dir, &source, &parsed).unwrap();
+    save_activity(&mut profile.conn, &profile.archive_dir, &source, &[parsed]).unwrap();
     assert_eq!(count_new(&profile.conn, &files).unwrap(), 0);
 }
 

@@ -1,5 +1,6 @@
 // One file of an import or a rebuild: read its bytes from Rust, decode them here, then save
-// the activity or monitoring payload or record why it was skipped (design D2, D13, ADR-014).
+// the activity legs or monitoring payload or record why it was skipped (design D2, D13,
+// ADR-014; multisport legs: add-multisport-activities D5).
 import type { ParsedActivity } from '../../../ipc/bindings/ParsedActivity';
 import type { ParsedMonitoring } from '../../../ipc/bindings/ParsedMonitoring';
 import { decode } from './decode';
@@ -7,14 +8,20 @@ import { decode } from './decode';
 /** The IPC calls for one file, already bound to its session and index. */
 export interface FileSteps<O> {
   read: () => Promise<ArrayBuffer>;
-  save: (activity: ParsedActivity) => Promise<O>;
+  /** Saves every leg of the file in one call: one transaction in Rust (one entry for most files). */
+  save: (activities: ParsedActivity[]) => Promise<O>;
   saveMonitoring?: (monitoring: ParsedMonitoring) => Promise<O>;
   skip: (status: 'damaged' | 'not_activity') => Promise<unknown>;
 }
 
-/** What happened to the file: saved (with Rust's outcome) or skipped; damage has a reason. */
+/**
+ * What happened to the file: saved (with Rust's outcome and the number of activities sent,
+ * one per leg, 0 for monitoring data) or skipped; damage has a reason.
+ */
 export type FileResult<O> =
-  { kind: 'saved'; outcome: O } | { kind: 'not_activity' } | { kind: 'damaged'; reason: string };
+  | { kind: 'saved'; outcome: O; activities: number }
+  | { kind: 'not_activity' }
+  | { kind: 'damaged'; reason: string };
 
 /**
  * Reads, decodes and saves or skips one file. A damaged file is recorded and gives a
@@ -28,10 +35,11 @@ export async function processFile<O>(
 ): Promise<FileResult<O>> {
   const result = decode(new Uint8Array(await steps.read()), homeTimeZone);
   if (result.kind === 'activity') {
-    return { kind: 'saved', outcome: await steps.save(result.activity) };
+    const outcome = await steps.save(result.activities);
+    return { kind: 'saved', outcome, activities: result.activities.length };
   }
   if (result.kind === 'monitoring' && steps.saveMonitoring !== undefined) {
-    return { kind: 'saved', outcome: await steps.saveMonitoring(result.monitoring) };
+    return { kind: 'saved', outcome: await steps.saveMonitoring(result.monitoring), activities: 0 };
   }
   const skipStatus = result.kind === 'damaged' ? 'damaged' : 'not_activity';
   await steps.skip(skipStatus);
