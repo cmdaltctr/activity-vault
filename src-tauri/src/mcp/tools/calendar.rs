@@ -38,8 +38,11 @@ impl VaultServer {
         in place while keeping its FIT serialNumber and scheduled calendar links. Watch limits: \
         name 1-15 printable ASCII chars, sport in running/cycling/walking/hiking/swimming/\
         generic, workout notes max 512 chars, step notes max 200 chars, 1-20 expanded FIT steps \
-        (a step is 1, a repeat is steps.length + 1), repeatCount 1-99. Writes only to \
-        training-calendar.json, never to a watch."
+        (a step is 1, a repeat is steps.length + 1), repeatCount 1-99. Optionally pass \
+        route_id (from list_routes) to set the workout's default route, which new calendar \
+        entries copy when scheduled without a route choice, or clear_route: true to remove it; \
+        an update without either keeps the route. Linking needs only canWriteWorkouts. Writes \
+        only to training-calendar.json, never to a watch."
     )]
     async fn save_workout(&self, Parameters(input): Parameters<SaveWorkoutInput>) -> ToolResult {
         self.call("save_workout", move |v| {
@@ -68,8 +71,11 @@ impl VaultServer {
         description = "Schedule a saved workout template onto local calendar date(s) (requires \
         canWriteWorkouts). Pass a single date (YYYY-MM-DD, optionally with entry_id to move or \
         reassign an existing entry) OR a dates array (1 to 60 YYYY-MM-DD dates, scheduled \
-        atomically). Do not mix date, entry_id and dates. Writes only to \
-        training-calendar.json, never to a watch."
+        atomically). Do not mix date, entry_id and dates. Optionally pass route_id (from \
+        list_routes) to pair the entry or entries with a saved route, or clear_route: true to \
+        link no route. New entries without either copy the workout's default route; moving an \
+        entry without either keeps its route. Writes only to training-calendar.json, never to \
+        a watch."
     )]
     async fn schedule_workout(
         &self,

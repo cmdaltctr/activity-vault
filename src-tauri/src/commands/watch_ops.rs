@@ -1,5 +1,6 @@
 //! Watch backup, restore, and course/workout transfer commands (`add-watch-backup-and-transfer`).
 
+use serde::Deserialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime, State};
 use vault_core::profiles::Profile;
@@ -9,7 +10,7 @@ use vault_core::watch::restore::{
     ActivityRestoreOutcome, RestoreGroup, RestoreOutcome, RestorePlan,
 };
 use vault_core::watch::snapshot::{SnapshotSummary, SnapshotVerification};
-use vault_core::watch::write::{WriteKind, WriteOutcome};
+use vault_core::watch::write::{WriteFile, WriteKind, WriteOutcome};
 
 use super::{blocking, parse_id};
 use crate::error::CommandError;
@@ -154,6 +155,38 @@ pub async fn send_workout_to_watch(
 ) -> Result<WriteOutcome, CommandError> {
     blocking(&state, move |s| {
         s.send_fit_to_watch(unit_id, WriteKind::Workout, name, bytes)
+    })
+    .await
+}
+
+/// One encoded `.fit` file sent with [`send_workout_with_course_to_watch`].
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FitFileInput {
+    /// Plain file name without folders.
+    pub name: String,
+    /// Complete `.fit` file bytes.
+    pub bytes: Vec<u8>,
+}
+
+/// Writes a workout `.fit` file and its linked route's course `.fit` file into
+/// `GARMIN/NEWFILES` in one batch, so both fit or neither is written (ADR-025).
+#[tauri::command]
+pub async fn send_workout_with_course_to_watch(
+    state: State<'_, SharedState>,
+    unit_id: u32,
+    workout: FitFileInput,
+    course: FitFileInput,
+) -> Result<WriteOutcome, CommandError> {
+    let files = [workout, course]
+        .into_iter()
+        .map(|file| WriteFile {
+            name: file.name,
+            bytes: file.bytes,
+        })
+        .collect();
+    blocking(&state, move |s| {
+        s.send_fit_batch_to_watch(unit_id, WriteKind::Workout, files)
     })
     .await
 }

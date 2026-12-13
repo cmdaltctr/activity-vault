@@ -28,6 +28,7 @@ import {
   HeartRateIcon,
   MoonIcon,
   RecordsIcon,
+  RoutesIcon,
   SleepNavIcon,
   StepsNavIcon,
   SunIcon,
@@ -109,6 +110,12 @@ const NAV = [
     view: { name: 'workouts' } as View,
     selectedFor: ['workouts'] as View['name'][],
     icon: WorkoutsIcon,
+  },
+  {
+    label: 'Routes',
+    view: { name: 'routes' } as View,
+    selectedFor: ['routes'] as View['name'][],
+    icon: RoutesIcon,
   },
   {
     label: 'Settings',

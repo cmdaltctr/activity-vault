@@ -123,6 +123,13 @@ impl VaultPaths {
         self.profile_dir(id).join("training-calendar.json")
     }
 
+    /// `<data>/profiles/<uuid>/routes.json`: saved routes, kept outside SQLite so a
+    /// database rebuild never loses them.
+    #[must_use]
+    pub fn routes_file(&self, id: Uuid) -> PathBuf {
+        self.profile_dir(id).join("routes.json")
+    }
+
     /// `<data>/profiles/<uuid>/hidden-imported-workouts.json`: keys of imported Garmin
     /// Connect workouts the owner deleted (ADR-021).
     #[must_use]
@@ -164,6 +171,13 @@ impl VaultPaths {
     #[must_use]
     pub fn maps_index_file(&self) -> PathBuf {
         self.maps_dir().join("packs.json")
+    }
+
+    /// `<data>/net/`: shared cross-process throttle files for outbound services
+    /// (place search, routing), used by the GUI and every `--mcp` process.
+    #[must_use]
+    pub fn net_dir(&self) -> PathBuf {
+        self.data_dir().join("net")
     }
 
     /// `~/Library/Mobile Documents/com~apple~CloudDocs`: user's iCloud Drive root on macOS.
@@ -246,6 +260,11 @@ mod tests {
             paths().training_calendar_file(id),
             PathBuf::from(format!("{data}/profiles/{ID}/training-calendar.json"))
         );
+        assert_eq!(
+            paths().routes_file(id),
+            PathBuf::from(format!("{data}/profiles/{ID}/routes.json"))
+        );
+        assert_eq!(paths().net_dir(), PathBuf::from(format!("{data}/net")));
         assert_eq!(
             paths().hidden_workouts_file(id),
             PathBuf::from(format!(

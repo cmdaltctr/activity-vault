@@ -241,6 +241,13 @@ pub struct SaveWorkoutInput {
     /// Ordered workout blocks: at least 1 block and at most 20 expanded FIT steps
     /// (a `step` counts as 1; a `repeat` counts as `steps.len() + 1`).
     pub blocks: Vec<WorkoutBlockInput>,
+    /// Saved route ID from `list_routes` to set as the workout's default route. New calendar
+    /// entries copy it when scheduled without a route choice. An update without `route_id`
+    /// or `clear_route` keeps the current route. Do not combine with `clear_route`.
+    pub route_id: Option<String>,
+    /// Set to true to remove the workout's default route.
+    #[serde(default)]
+    pub clear_route: bool,
 }
 
 impl SaveWorkoutInput {
@@ -252,6 +259,8 @@ impl SaveWorkoutInput {
             sport: self.sport,
             notes: self.notes,
             blocks: self.blocks.into_iter().map(Into::into).collect(),
+            route_id: self.route_id,
+            clear_route: self.clear_route,
         }
     }
 }
@@ -268,7 +277,7 @@ pub struct DeleteWorkoutInput {
 }
 
 /// Input of `schedule_workout`: either a single `date` (optionally with `entry_id` to move)
-/// or an atomic `dates` list (1 to 60 dates).
+/// or an atomic `dates` list (1 to 60 dates), optionally linked to a saved route.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(crate = "rmcp::schemars")]
@@ -284,23 +293,40 @@ pub struct ScheduleWorkoutInput {
     /// List of 1 to 60 local calendar dates (`YYYY-MM-DD`) to schedule atomically. Do not combine
     /// with `date` or `entry_id`.
     pub dates: Option<Vec<String>>,
+    /// Saved route ID from `list_routes` to link to the new or moved entry (or every entry of
+    /// `dates`). New entries without `route_id` or `clear_route` copy the workout's default
+    /// route; moving an entry without either keeps its link. Do not combine with
+    /// `clear_route`.
+    pub route_id: Option<String>,
+    /// Set to true to link no route: removes a moved entry's link, and new entries (single
+    /// `date` or `dates`) skip the workout's default route.
+    #[serde(default)]
+    pub clear_route: bool,
 }
 
 impl ScheduleWorkoutInput {
     /// Converts this input into a single-entry or atomic-batch [`ScheduleWorkoutAction`].
     ///
     /// # Errors
-    /// A plain message when `date`, `entry_id` and `dates` are missing or mixed.
+    /// A plain message when `date`, `entry_id` and `dates` are missing or mixed, or when
+    /// `route_id` and `clear_route` are both given.
     pub fn into_action(self) -> Result<ScheduleWorkoutAction, String> {
+        if self.route_id.is_some() && self.clear_route {
+            return Err("Give either `route_id` or `clear_route: true`, not both.".to_owned());
+        }
         match (self.entry_id, self.date, self.dates) {
             (None, None, Some(dates)) => Ok(ScheduleWorkoutAction::Batch {
                 template_id: self.template_id,
                 dates,
+                route_id: self.route_id,
+                clear_route: self.clear_route,
             }),
             (id, Some(date), None) => Ok(ScheduleWorkoutAction::Single(SetCalendarEntryInput {
                 id,
                 template_id: self.template_id,
                 date,
+                route_id: self.route_id,
+                clear_route: self.clear_route,
             })),
             _ => Err(
                 "Give either a single `date` (optionally with `entry_id` to move an entry) \

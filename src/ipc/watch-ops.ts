@@ -114,3 +114,25 @@ export function sendWorkoutToWatch(
 ): Promise<WriteOutcome> {
   return invokeTyped('send_workout_to_watch', { unitId, name, bytes: Array.from(bytes) });
 }
+
+/** One encoded `.FIT` file in a workout-and-course send. */
+interface FitFileInput {
+  name: string;
+  bytes: Uint8Array;
+}
+
+/**
+ * Writes a workout `.FIT` file and its linked route's course `.FIT` file into `GARMIN/NEWFILES`
+ * in one batch, so both fit or neither is written (ADR-025).
+ */
+export function sendWorkoutWithCourseToWatch(
+  unitId: number,
+  workout: FitFileInput,
+  course: FitFileInput,
+): Promise<WriteOutcome> {
+  return invokeTyped('send_workout_with_course_to_watch', {
+    unitId,
+    workout: { name: workout.name, bytes: Array.from(workout.bytes) },
+    course: { name: course.name, bytes: Array.from(course.bytes) },
+  });
+}

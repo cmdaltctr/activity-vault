@@ -1,10 +1,24 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
+import type { Profile } from '../../../ipc/bindings/Profile';
 import type { SavedWorkoutTemplate } from '../../../ipc/bindings/SavedWorkoutTemplate';
 import { render, settle } from '../../../test/render';
 import type { ScheduledCalendarItem } from '../lib/grid';
 import { ScheduledWorkoutDrawer } from './ScheduledWorkoutDrawer';
+
+const PROFILE: Profile = {
+  id: '11111111-1111-4111-8111-111111111111',
+  name: 'Me',
+  colour: 'blue',
+  timeZone: 'Europe/London',
+  agentAccess: 'off',
+  agentWriteWorkouts: false,
+  agentWriteRoutes: false,
+  sex: null,
+  birthYear: null,
+  watches: [],
+};
 
 const WALK_TEMPLATE: SavedWorkoutTemplate = {
   id: 'tpl-walk',
@@ -123,6 +137,8 @@ test('shows workout details, notes, overview bars and repeat steps inside the dr
   };
   await render(
     <ScheduledWorkoutDrawer
+      profile={PROFILE}
+      mountedWatches={[]}
       item={jogItem}
       templates={[WALK_TEMPLATE, JOG_TEMPLATE]}
       isSaving={false}
@@ -154,6 +170,8 @@ test('edits scheduled date, removes entry, and jumps to Edit workout', async () 
 
   await render(
     <ScheduledWorkoutDrawer
+      profile={PROFILE}
+      mountedWatches={[]}
       item={ITEM}
       templates={[WALK_TEMPLATE, JOG_TEMPLATE]}
       isSaving={false}
@@ -182,6 +200,8 @@ test('edits scheduled date, removes entry, and jumps to Edit workout', async () 
     id: 'ent-1',
     templateId: 'tpl-walk',
     date: '2026-12-16',
+    routeId: null,
+    clearRoute: false,
   });
 
   await click(findButton(document, 'Edit workout'));
@@ -194,6 +214,8 @@ test('edits scheduled date, removes entry, and jumps to Edit workout', async () 
 test('displays an error banner when schedule mutation fails', async () => {
   await render(
     <ScheduledWorkoutDrawer
+      profile={PROFILE}
+      mountedWatches={[]}
       item={ITEM}
       templates={[WALK_TEMPLATE]}
       isSaving={false}

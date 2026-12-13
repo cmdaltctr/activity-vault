@@ -15,4 +15,9 @@ templateId: string,
 /**
  * Local calendar date (`YYYY-MM-DD`).
  */
-date: string, };
+date: string, 
+/**
+ * Linked saved route ID in `routes.json`, if any. May dangle after a crash between
+ * deleting a route and unlinking it; readers treat an unknown ID as no link.
+ */
+routeId?: string | null, };

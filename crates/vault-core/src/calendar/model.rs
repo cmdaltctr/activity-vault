@@ -206,9 +206,19 @@ pub struct SavedWorkoutTemplate {
     /// Last modification time in Unix seconds (UTC).
     #[ts(type = "number")]
     pub updated_at: i64,
+    /// Default saved route ID in `routes.json`, if any (ADR-025). New calendar entries of
+    /// this workout copy it when they are scheduled without a route choice. Deleting the
+    /// route clears it; readers treat an unknown ID (after a crash) as no route.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route_id: Option<String>,
 }
 
 /// Input for creating or updating a [`SavedWorkoutTemplate`].
+///
+/// Route rule (ADR-025, the same as [`SetCalendarEntryInput`]): `route_id: None,
+/// clear_route: false` keeps the template's route on an update and sets none on create;
+/// `route_id: Some(id)` sets `id` (it must exist in `routes.json`); `clear_route: true`
+/// removes it; both together are refused.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -225,6 +235,12 @@ pub struct SaveWorkoutTemplateInput {
     pub notes: String,
     /// Ordered workout blocks (1 to 20 FIT steps).
     pub blocks: Vec<SavedWorkoutBlock>,
+    /// Saved route ID to set as the workout's default route.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route_id: Option<String>,
+    /// Remove the workout's default route.
+    #[serde(default)]
+    pub clear_route: bool,
 }
 
 /// One scheduled workout pinned onto a local calendar date.
@@ -238,9 +254,19 @@ pub struct CalendarEntry {
     pub template_id: String,
     /// Local calendar date (`YYYY-MM-DD`).
     pub date: String,
+    /// Linked saved route ID in `routes.json`, if any. May dangle after a crash between
+    /// deleting a route and unlinking it; readers treat an unknown ID as no link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route_id: Option<String>,
 }
 
 /// Input for creating or moving a [`CalendarEntry`].
+///
+/// Route link rule (design D5, ADR-025): `route_id: None, clear_route: false` keeps the
+/// existing link on a move and, on create, copies the workout template's default route when
+/// that route still exists; `route_id: Some(id)` links `id` (it must exist in `routes.json`);
+/// `clear_route: true` removes the link (on create: no link, the default is not copied);
+/// both together are refused.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -252,6 +278,12 @@ pub struct SetCalendarEntryInput {
     pub template_id: String,
     /// Local calendar date (`YYYY-MM-DD`).
     pub date: String,
+    /// Saved route ID to link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route_id: Option<String>,
+    /// Remove the entry's route link.
+    #[serde(default)]
+    pub clear_route: bool,
 }
 
 /// Total FIT `workout_step` messages: a step is 1, a repeat is its steps plus 1
@@ -276,21 +308,28 @@ pub(crate) fn unix_to_fit_seconds(unix_s: i64) -> u32 {
 
 /// Validates and trims a watch-safe workout name (1 to 15 printable ASCII characters).
 pub(crate) fn clean_workout_name(raw: &str) -> Result<String> {
+    clean_watch_name(raw, "Workout")
+}
+
+/// Validates and trims a watch-safe name (1 to 15 printable ASCII characters) shared by
+/// workouts and saved routes. `label` is the capitalised noun used in messages.
+pub(crate) fn clean_watch_name(raw: &str, label: &str) -> Result<String> {
     let name = raw.trim();
     if name.is_empty() {
-        return Err(Error::InvalidInput(
-            "Enter a workout name of at least 1 character.".into(),
-        ));
+        return Err(Error::InvalidInput(format!(
+            "Enter a {} name of at least 1 character.",
+            label.to_lowercase()
+        )));
     }
     if name.chars().count() > MAX_WORKOUT_NAME_CHARS {
         return Err(Error::InvalidInput(format!(
-            "Workout name must be at most {MAX_WORKOUT_NAME_CHARS} characters."
+            "{label} name must be at most {MAX_WORKOUT_NAME_CHARS} characters."
         )));
     }
     if !name.bytes().all(|b| (0x20..=0x7E).contains(&b)) {
-        return Err(Error::InvalidInput(
-            "Workout name must use printable ASCII characters only.".into(),
-        ));
+        return Err(Error::InvalidInput(format!(
+            "{label} name must use printable ASCII characters only."
+        )));
     }
     Ok(name.to_owned())
 }

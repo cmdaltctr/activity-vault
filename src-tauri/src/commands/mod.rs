@@ -14,6 +14,7 @@ pub mod maps;
 pub mod profiles;
 pub mod queries;
 pub mod rebuild;
+pub mod routes;
 pub mod updates;
 pub mod watch;
 pub mod watch_ops;
@@ -58,6 +59,9 @@ mod ipc_import_tests;
 #[cfg(test)]
 #[path = "ipc_maps_tests.rs"]
 mod ipc_maps_tests;
+#[cfg(test)]
+#[path = "ipc_routes_tests.rs"]
+mod ipc_routes_tests;
 #[cfg(test)]
 #[path = "ipc_tests.rs"]
 mod ipc_tests;

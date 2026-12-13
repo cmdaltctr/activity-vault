@@ -43,6 +43,8 @@ fn off_profile_refuses_all_write_tools_even_when_workout_writes_was_enabled() {
                 id: None,
                 template_id: "tpl-1".into(),
                 date: "2026-07-01".into(),
+                route_id: None,
+                clear_route: false,
             }),
         ),
         Err(Error::ProfileNotAvailable)
@@ -53,6 +55,8 @@ fn off_profile_refuses_all_write_tools_even_when_workout_writes_was_enabled() {
             ScheduleWorkoutAction::Batch {
                 template_id: "tpl-1".into(),
                 dates: vec!["2026-07-01".into()],
+                route_id: None,
+                clear_route: false,
             },
         ),
         Err(Error::ProfileNotAvailable)
@@ -87,6 +91,8 @@ fn shared_profiles_with_workout_writes_off_return_writes_not_allowed_and_leave_d
                 id: None,
                 template_id: seeded.id.clone(),
                 date: "2026-07-10".into(),
+                route_id: None,
+                clear_route: false,
             },
         )
         .unwrap();
@@ -104,6 +110,8 @@ fn shared_profiles_with_workout_writes_off_return_writes_not_allowed_and_leave_d
                 id: None,
                 template_id: seeded.id.clone(),
                 date: "2026-07-11".into(),
+                route_id: None,
+                clear_route: false,
             }),
         ));
         assert_writes_not_allowed(vault.agent.schedule_workout(
@@ -111,6 +119,8 @@ fn shared_profiles_with_workout_writes_off_return_writes_not_allowed_and_leave_d
             ScheduleWorkoutAction::Batch {
                 template_id: seeded.id.clone(),
                 dates: vec!["2026-07-12".into(), "2026-07-13".into()],
+                route_id: None,
+                clear_route: false,
             },
         ));
         assert_writes_not_allowed(vault.agent.unschedule_workout(&profile, &[entry.id]));
@@ -186,6 +196,8 @@ fn save_workout_rejects_invalid_workouts_without_changing_disk() {
                     ))
                 })
                 .collect(),
+            route_id: None,
+            clear_route: false,
         },
         SaveWorkoutTemplateInput {
             id: None,
@@ -200,6 +212,8 @@ fn save_workout_rejects_invalid_workouts_without_changing_disk() {
                     high_bpm: 150,
                 },
             ))],
+            route_id: None,
+            clear_route: false,
         },
         SaveWorkoutTemplateInput {
             id: None,
@@ -211,6 +225,8 @@ fn save_workout_rejects_invalid_workouts_without_changing_disk() {
                 SavedWorkoutDuration::HeartRateAbove { bpm: 250 },
                 SavedWorkoutTarget::Open,
             ))],
+            route_id: None,
+            clear_route: false,
         },
     ];
 
@@ -247,6 +263,8 @@ fn schedule_workout_supports_single_create_move_and_atomic_batch() {
                 id: None,
                 template_id: tpl.id.clone(),
                 date: "2026-08-01".into(),
+                route_id: None,
+                clear_route: false,
             }),
         )
         .unwrap();
@@ -261,6 +279,8 @@ fn schedule_workout_supports_single_create_move_and_atomic_batch() {
                 id: Some(entry_id.clone()),
                 template_id: tpl.id.clone(),
                 date: "2026-08-03".into(),
+                route_id: None,
+                clear_route: false,
             }),
         )
         .unwrap();
@@ -281,6 +301,8 @@ fn schedule_workout_supports_single_create_move_and_atomic_batch() {
                     "2026-08-09".into(),
                     "2026-08-11".into(),
                 ],
+                route_id: None,
+                clear_route: false,
             },
         )
         .unwrap();
@@ -293,6 +315,8 @@ fn schedule_workout_supports_single_create_move_and_atomic_batch() {
         ScheduleWorkoutAction::Batch {
             template_id: tpl.id,
             dates: vec!["2026-08-15".into(), "2026-02-30".into()],
+            route_id: None,
+            clear_route: false,
         },
     );
     assert!(matches!(bad_batch, Err(Error::InvalidInput(_))));
@@ -325,6 +349,8 @@ fn unschedule_workout_removes_single_or_batch_and_rejects_partial_unknown_atomic
                     "2026-09-05".into(),
                     "2026-09-07".into(),
                 ],
+                route_id: None,
+                clear_route: false,
             },
         )
         .unwrap();
@@ -391,6 +417,8 @@ fn delete_workout_removes_template_and_its_three_entries_only() {
                     "2026-10-03".into(),
                     "2026-10-05".into(),
                 ],
+                route_id: None,
+                clear_route: false,
             },
         )
         .unwrap();
@@ -402,6 +430,8 @@ fn delete_workout_removes_template_and_its_three_entries_only() {
                 id: None,
                 template_id: tpl_b.id.clone(),
                 date: "2026-10-02".into(),
+                route_id: None,
+                clear_route: false,
             }),
         )
         .unwrap();
@@ -459,6 +489,8 @@ fn run_all_audit_writes(vault: &Vault, profile: &str) -> Vec<String> {
                 id: None,
                 template_id: tpl.id.clone(),
                 date: "2026-11-15".into(),
+                route_id: None,
+                clear_route: false,
             }),
         )
         .unwrap();
@@ -473,6 +505,8 @@ fn run_all_audit_writes(vault: &Vault, profile: &str) -> Vec<String> {
                     "2026-11-19".into(),
                     "2026-11-21".into(),
                 ],
+                route_id: None,
+                clear_route: false,
             },
         )
         .unwrap();
@@ -561,4 +595,98 @@ fn write_refuses_and_does_not_recreate_a_deleted_profile_folder() {
         .unwrap_err();
     assert!(matches!(err, Error::ProfileNotAvailable), "{err:?}");
     assert!(!folder.exists(), "profile folder must not be recreated");
+}
+
+/// Saves a two-point "Park" route in the profile and returns it.
+fn park_route(vault: &Vault, id: crate::Uuid) -> Result<crate::routes::SavedRoute> {
+    let point = |lon: f64| crate::routes::RoutePointInput {
+        lat: 0.0,
+        lon,
+        altitude_m: None,
+    };
+    crate::routes::save_route(
+        &vault.paths(),
+        id,
+        crate::routes::SaveRouteInput {
+            id: None,
+            name: "Park".into(),
+            sport: "walking".into(),
+            notes: String::new(),
+            source: crate::routes::RouteSource::Manual,
+            waypoints: Vec::new(),
+            points: vec![point(0.0), point(0.01)],
+        },
+        1_700_000_000,
+    )
+}
+
+#[test]
+fn save_workout_links_a_default_route_with_workout_writes_only() {
+    let vault = Vault::new();
+    let id = vault.profile("Shared", AgentAccess::Stats);
+    let profile = id.to_string();
+    let route = park_route(&vault, id).unwrap();
+    let with_route = |route_id: Option<String>, clear_route: bool| SaveWorkoutTemplateInput {
+        route_id,
+        clear_route,
+        ..sample_workout("Z2 Walk", "walking", "")
+    };
+
+    // Linking a route is a workout write: refused while workout writes are off.
+    assert_writes_not_allowed(
+        vault
+            .agent
+            .save_workout(&profile, with_route(Some(route.id.clone()), false)),
+    );
+    // Workout writes alone allow it; route writes stay off and routes.json is not touched.
+    vault.enable_workout_writes(id);
+    let routes_before = std::fs::read(vault.paths().routes_file(id)).unwrap();
+    let saved = vault
+        .agent
+        .save_workout(&profile, with_route(Some(route.id.clone()), false))
+        .unwrap();
+    assert_eq!(saved.route_id.as_deref(), Some(route.id.as_str()));
+    let entries = vault
+        .agent
+        .schedule_workout(
+            &profile,
+            ScheduleWorkoutAction::Batch {
+                template_id: saved.id.clone(),
+                dates: vec!["2026-12-20".into()],
+                route_id: None,
+                clear_route: false,
+            },
+        )
+        .unwrap();
+    assert_eq!(entries[0].route_id.as_deref(), Some(route.id.as_str()));
+    assert!(matches!(
+        vault
+            .agent
+            .save_workout(&profile, with_route(Some("missing".into()), false)),
+        Err(Error::NotFound(_))
+    ));
+    let cleared = vault
+        .agent
+        .save_workout(
+            &profile,
+            SaveWorkoutTemplateInput {
+                id: Some(saved.id.clone()),
+                ..with_route(None, true)
+            },
+        )
+        .unwrap();
+    assert_eq!(cleared.route_id, None);
+    assert_eq!(
+        std::fs::read(vault.paths().routes_file(id)).unwrap(),
+        routes_before
+    );
+    // At Stats only, the calendar shows the opaque route ID (as `list_routes` does), never
+    // the route's name or points.
+    let view = vault
+        .agent
+        .training_calendar(&profile, None, None, false)
+        .unwrap();
+    let text = serde_json::to_string(&view).unwrap();
+    assert!(text.contains(&route.id));
+    assert!(!text.contains("Park"));
 }

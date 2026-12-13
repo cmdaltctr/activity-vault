@@ -6,6 +6,7 @@ import type { CalendarActivityRow } from '../../../ipc/bindings/CalendarActivity
 import type { CalendarEntry } from '../../../ipc/bindings/CalendarEntry';
 import type { CalendarYearDay } from '../../../ipc/bindings/CalendarYearDay';
 import type { Profile } from '../../../ipc/bindings/Profile';
+import type { SavedRouteSummary } from '../../../ipc/bindings/SavedRouteSummary';
 import type { SavedWorkoutTemplate } from '../../../ipc/bindings/SavedWorkoutTemplate';
 import type { SaveWorkoutTemplateInput } from '../../../ipc/bindings/SaveWorkoutTemplateInput';
 import type { SetCalendarEntryInput } from '../../../ipc/bindings/SetCalendarEntryInput';
@@ -22,6 +23,7 @@ const PROFILE: Profile = {
   timeZone: 'Europe/London',
   agentAccess: 'off',
   agentWriteWorkouts: false,
+  agentWriteRoutes: false,
   sex: null,
   birthYear: null,
   watches: [{ unitId: 3_900_000_001, model: 'fenix 3 HR', autoBackup: false }],
@@ -81,6 +83,7 @@ const YEAR_DAYS_2026: CalendarYearDay[] = [
 let store: TrainingCalendar;
 let activitiesByRange: (startDate: string, endDate: string) => CalendarActivityRow[];
 let ipcCalls: Array<[string, unknown]>;
+let savedRoutes: SavedRouteSummary[];
 
 /** The mocked IPC commands; each reads and updates the shared `store`. */
 const HANDLERS: Record<string, (args: unknown) => unknown> = {
@@ -95,6 +98,7 @@ const HANDLERS: Record<string, (args: unknown) => unknown> = {
     const { startDate, endDate } = args as { startDate: string; endDate: string };
     return activitiesByRange(startDate, endDate);
   },
+  list_saved_routes: () => savedRoutes,
   get_calendar_year_days: () => {
     return YEAR_DAYS_2026;
   },
@@ -167,6 +171,7 @@ beforeEach(() => {
   activitiesByRange = (startDate, endDate) =>
     DEC_ACTIVITIES.filter((row) => row.localDate >= startDate && row.localDate <= endDate);
   ipcCalls = [];
+  savedRoutes = [];
 
   mockIPC((cmd, args) => {
     ipcCalls.push([cmd, args]);
@@ -198,7 +203,11 @@ async function clickEl(el: HTMLElement): Promise<void> {
 
 // Holds the calendar position the way the profile frame does, and can hide the page (as
 // opening an activity does) and show it again.
-function CalendarHarness(props: { onOpenActivity: () => void; onOpenWorkouts: () => void }) {
+function CalendarHarness(props: {
+  onOpenActivity: () => void;
+  onOpenWorkouts: () => void;
+  onOpenRoute: (routeId: string) => void;
+}) {
   const [position, setPosition] = useState<CalendarPosition | null>(null);
   const [isShown, setIsShown] = useState(true);
   return (
@@ -219,18 +228,27 @@ function CalendarHarness(props: { onOpenActivity: () => void; onOpenWorkouts: ()
           onPositionChange={setPosition}
           onOpenActivity={props.onOpenActivity}
           onOpenWorkouts={props.onOpenWorkouts}
+          onOpenRoute={props.onOpenRoute}
         />
       )}
     </>
   );
 }
 
-async function openCalendar(onOpenActivity = vi.fn(), onOpenWorkouts = vi.fn()) {
+async function openCalendar(
+  onOpenActivity = vi.fn(),
+  onOpenWorkouts = vi.fn(),
+  onOpenRoute = vi.fn(),
+) {
   const rendered = await render(
-    <CalendarHarness onOpenActivity={onOpenActivity} onOpenWorkouts={onOpenWorkouts} />,
+    <CalendarHarness
+      onOpenActivity={onOpenActivity}
+      onOpenWorkouts={onOpenWorkouts}
+      onOpenRoute={onOpenRoute}
+    />,
   );
   await settle();
-  return { ...rendered, onOpenActivity, onOpenWorkouts };
+  return { ...rendered, onOpenActivity, onOpenWorkouts, onOpenRoute };
 }
 
 describe('Month view grid, chips, totals, and filters', () => {
@@ -394,7 +412,7 @@ describe('Local scheduling, rescheduling, and deletion', () => {
     }
     expect(ipcCalls).toContainEqual([
       'set_calendar_entry',
-      { input: { templateId: 'tpl-1', date: '2026-12-10' } },
+      { input: { templateId: 'tpl-1', date: '2026-12-10', routeId: null, clearRoute: false } },
     ]);
     expect(container.textContent).toContain('2026-12-10');
 
@@ -449,6 +467,43 @@ describe('Local scheduling, rescheduling, and deletion', () => {
     expect(ipcCalls).toContainEqual(['delete_calendar_entry', { entryId: 'ent-1' }]);
   });
 
+  test('shows the linked route name on the day card and the upcoming list and opens it on click', async () => {
+    savedRoutes = [
+      {
+        id: 'route-park',
+        name: 'Park Loop 4k',
+        sport: 'walking',
+        notes: '',
+        source: 'manual',
+        distanceM: 4000,
+        ascentM: null,
+        descentM: null,
+        pointCount: 10,
+        updatedAt: 1_797_000_000,
+      },
+    ];
+    store = {
+      version: 2,
+      templates: [TEMPLATE],
+      entries: [
+        { id: 'ent-1', templateId: 'tpl-1', date: '2026-12-10', routeId: 'route-park' },
+        { id: 'ent-2', templateId: 'tpl-1', date: '2026-12-11', routeId: 'route-gone' },
+      ],
+    };
+    const { container, onOpenRoute } = await openCalendar();
+
+    const chips = [...container.querySelectorAll('button')].filter(
+      (b) => b.textContent === 'Route: Park Loop 4k',
+    );
+    expect(chips.length).toBeGreaterThanOrEqual(2);
+    expect(container.textContent).not.toContain('route-gone');
+
+    const chip = chips[0];
+    if (chip === undefined) throw new Error('route chip missing');
+    await clickEl(chip);
+    expect(onOpenRoute).toHaveBeenCalledWith('route-park');
+  });
+
   test('creates a new workout inline from Schedule modal, clicks Next, and schedules it', async () => {
     const { container } = await openCalendar();
 
@@ -474,7 +529,7 @@ describe('Local scheduling, rescheduling, and deletion', () => {
 
     expect(ipcCalls).toContainEqual([
       'set_calendar_entry',
-      { input: { templateId: 'tpl-2', date: '2026-12-11' } },
+      { input: { templateId: 'tpl-2', date: '2026-12-11', routeId: null, clearRoute: false } },
     ]);
   });
 });

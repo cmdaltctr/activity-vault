@@ -1,6 +1,6 @@
 //! End-to-end test of `--mcp` mode (task 10.3, task 4.2): starts the real binary with a
-//! temporary `HOME`, completes the MCP handshake over stdio, lists all 21 tools, checks read
-//! queries, verifies opt-in workout writes take effect without a restart, and confirms
+//! temporary `HOME`, completes the MCP handshake over stdio, lists all 27 tools, checks read
+//! queries, verifies opt-in workout and route writes take effect without a restart, and confirms
 //! privacy-safe audit logs. Every line the server writes to stdout must be a JSON-RPC message.
 
 // Helpers sit in a cfg(test) module so clippy's allow-unwrap-in-tests covers them.
@@ -175,6 +175,7 @@ mod stdio {
         assert_eq!(
             names,
             [
+                "delete_route",
                 "delete_workout",
                 "get_activity",
                 "get_activity_series",
@@ -184,6 +185,7 @@ mod stdio {
                 "get_hydration_summary",
                 "get_monthly_distance",
                 "get_personal_records",
+                "get_route",
                 "get_sleep_summary",
                 "get_steps_summary",
                 "get_totals",
@@ -192,9 +194,13 @@ mod stdio {
                 "list_abnormal_hr_events",
                 "list_activities",
                 "list_profiles",
+                "list_routes",
+                "plan_route",
                 "run_sql",
+                "save_route",
                 "save_workout",
                 "schedule_workout",
+                "search_places",
                 "unschedule_workout",
             ]
         );
@@ -206,7 +212,13 @@ mod stdio {
         let profiles: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(
             profiles,
-            json!([{ "id": shared, "name": "Shared", "access": "stats", "canWriteWorkouts": false }])
+            json!([{
+                "id": shared,
+                "name": "Shared",
+                "access": "stats",
+                "canWriteWorkouts": false,
+                "canWriteRoutes": false
+            }])
         );
 
         let (is_error, text) = server.call(
@@ -369,6 +381,94 @@ mod stdio {
         let deleted: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(deleted["deletedTemplateId"], template_id);
         assert_eq!(deleted["removedEntryCount"], 1);
+    }
+
+    fn two_points() -> Value {
+        json!([{ "lat": 51.5, "lon": -0.16 }, { "lat": 51.501, "lon": -0.16 }])
+    }
+
+    #[test]
+    fn route_writes_take_effect_without_restarting_the_server() {
+        let home = TempHome::new();
+        let (shared_id, shared, _) = seed(&home);
+        let store = ProfileStore::new(VaultPaths::new(&home.0));
+        store
+            .set_agent_access(shared_id, AgentAccess::StatsRoutes)
+            .unwrap();
+        let mut server = Server::start(&home);
+        server.handshake();
+
+        let new_route = json!({
+            "profile_id": shared, "name": "Lake Loop", "sport": "walking",
+            "notes": "Near the lake", "points": two_points()
+        });
+        let (is_error, text) = server.call(2, "save_route", new_route.clone());
+        assert!(is_error);
+        assert!(
+            text.contains("Route planning and writes are turned off"),
+            "{text}"
+        );
+
+        // Turn route writes on disk while the same --mcp process keeps running.
+        store.set_agent_write_routes(shared_id, true).unwrap();
+        let (is_error, text) = server.call(3, "save_route", new_route);
+        assert!(!is_error, "{text}");
+        let saved: Value = serde_json::from_str(&text).unwrap();
+        let route_id = saved["id"].as_str().unwrap().to_owned();
+
+        let (is_error, text) = server.call(4, "list_routes", json!({ "profile_id": shared }));
+        assert!(!is_error, "{text}");
+        let listed: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(listed.as_array().unwrap().len(), 1);
+        assert_eq!(listed[0]["id"], route_id);
+        assert_eq!(listed[0]["name"], "Lake Loop");
+
+        let (is_error, text) = server.call(
+            5,
+            "get_route",
+            json!({ "profile_id": shared, "route_id": route_id }),
+        );
+        assert!(!is_error, "{text}");
+        let route: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(route["id"], route_id);
+        assert_eq!(route["name"], "Lake Loop");
+
+        // A workout's default route is a workout write; new entries copy it (ADR-025).
+        store.set_agent_write_workouts(shared_id, true).unwrap();
+        let mut workout = sample_workout(&shared);
+        workout["route_id"] = json!(route_id);
+        let (is_error, text) = server.call(20, "save_workout", workout);
+        assert!(!is_error, "{text}");
+        let template: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(template["routeId"], route_id);
+        let (is_error, text) = server.call(
+            21,
+            "schedule_workout",
+            json!({ "profile_id": shared, "template_id": template["id"], "date": "2026-07-01" }),
+        );
+        assert!(!is_error, "{text}");
+        let scheduled: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(scheduled[0]["routeId"], route_id);
+
+        let (is_error, text) = server.call(
+            6,
+            "delete_route",
+            json!({ "profile_id": shared, "route_id": route_id }),
+        );
+        assert!(!is_error, "{text}");
+        let deleted: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(deleted["unlinkedEntryCount"], 1);
+        let (is_error, text) = server.call(7, "list_routes", json!({ "profile_id": shared }));
+        assert!(!is_error, "{text}");
+        let listed: Value = serde_json::from_str(&text).unwrap();
+        assert!(listed.as_array().unwrap().is_empty(), "{text}");
+        let (is_error, text) =
+            server.call(22, "get_training_calendar", json!({ "profile_id": shared }));
+        assert!(!is_error, "{text}");
+        assert!(!text.contains("routeId"), "{text}");
+
+        let status = server.close();
+        assert!(status.success(), "{status}");
     }
 
     fn assert_mcp_audit_logs(server: &mut Server, shared: &str) {

@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import type { AgentAccess } from '../../../ipc/bindings/AgentAccess';
 import type { Profile } from '../../../ipc/bindings/Profile';
-import { setAgentAccess, setAgentWriteWorkouts } from '../../../ipc/profiles';
+import { setAgentAccess, setAgentWriteRoutes, setAgentWriteWorkouts } from '../../../ipc/profiles';
 import { PROFILES_KEY } from '../../profiles/hooks/use-profiles';
 import { isAgentAccess } from '../lib/mcp-setup';
 
@@ -22,6 +22,44 @@ export interface AgentAccessControl {
   setWriteWorkouts: (enabled: boolean) => void;
   /** Why the last workout-write save failed, or `null`. */
   writeProblem: string | null;
+  /** Whether AI route planning, place search and route writes are enabled for this profile. */
+  canWriteRoutes: boolean;
+  /** Enables or disables AI route planning and route writes. */
+  setWriteRoutes: (enabled: boolean) => void;
+  /** Why the last route-write save failed, or `null`. */
+  routeWriteProblem: string | null;
+}
+
+interface PermissionSwitch {
+  enabled: boolean;
+  set: (enabled: boolean) => void;
+  problem: string | null;
+}
+
+/** One on/off permission of the profile, saved through `save` and read back with `read`. */
+function usePermissionSwitch(
+  profile: Profile,
+  onChanged: (profile: Profile) => void,
+  save: (id: string, enabled: boolean) => Promise<Profile>,
+  read: (profile: Profile) => boolean,
+): PermissionSwitch {
+  const queryClient = useQueryClient();
+  const saving = useMutation({
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => save(id, enabled),
+    onSuccess: async (saved) => {
+      onChanged(saved);
+      await queryClient.invalidateQueries({ queryKey: PROFILES_KEY });
+    },
+  });
+  const sameProfile = saving.variables?.id === profile.id;
+  const stored = saving.data?.id === profile.id ? read(saving.data) : read(profile);
+  return {
+    enabled: saving.isPending && sameProfile ? saving.variables.enabled : stored,
+    set: (enabled) => {
+      saving.mutate({ id: profile.id, enabled });
+    },
+    problem: sameProfile ? (saving.error?.message ?? null) : null,
+  };
 }
 
 export function useAgentAccess(
@@ -36,33 +74,32 @@ export function useAgentAccess(
       await queryClient.invalidateQueries({ queryKey: PROFILES_KEY });
     },
   });
-  const savingWrite = useMutation({
-    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
-      setAgentWriteWorkouts(id, enabled),
-    onSuccess: async (saved) => {
-      onChanged(saved);
-      await queryClient.invalidateQueries({ queryKey: PROFILES_KEY });
-    },
-  });
+  const workouts = usePermissionSwitch(
+    profile,
+    onChanged,
+    setAgentWriteWorkouts,
+    (p) => p.agentWriteWorkouts,
+  );
+  const routes = usePermissionSwitch(
+    profile,
+    onChanged,
+    setAgentWriteRoutes,
+    (p) => p.agentWriteRoutes,
+  );
   const sameAccessProfile = saving.variables?.id === profile.id;
-  const sameWriteProfile = savingWrite.variables?.id === profile.id;
   const savedAccess =
     saving.data?.id === profile.id ? saving.data.agentAccess : profile.agentAccess;
-  const savedWrite =
-    savingWrite.data?.id === profile.id
-      ? savingWrite.data.agentWriteWorkouts
-      : profile.agentWriteWorkouts;
   return {
     level: saving.isPending && sameAccessProfile ? saving.variables.level : savedAccess,
     choose: (value) => {
       if (isAgentAccess(value)) saving.mutate({ id: profile.id, level: value });
     },
     problem: sameAccessProfile ? (saving.error?.message ?? null) : null,
-    canWriteWorkouts:
-      savingWrite.isPending && sameWriteProfile ? savingWrite.variables.enabled : savedWrite,
-    setWriteWorkouts: (enabled) => {
-      savingWrite.mutate({ id: profile.id, enabled });
-    },
-    writeProblem: sameWriteProfile ? (savingWrite.error?.message ?? null) : null,
+    canWriteWorkouts: workouts.enabled,
+    setWriteWorkouts: workouts.set,
+    writeProblem: workouts.problem,
+    canWriteRoutes: routes.enabled,
+    setWriteRoutes: routes.set,
+    routeWriteProblem: routes.problem,
   };
 }

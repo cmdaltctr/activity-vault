@@ -12,8 +12,8 @@ use serde::Serialize;
 use super::AgentVault;
 use crate::calendar::{
     CalendarEntry, SaveWorkoutTemplateInput, SavedWorkoutTemplate, SetCalendarEntryInput,
-    add_calendar_entries, delete_calendar_entries, delete_workout_template_counting, load_calendar,
-    save_workout_template, set_calendar_entry,
+    add_calendar_entries_with_route, delete_calendar_entries, delete_workout_template_counting,
+    load_calendar, save_workout_template, set_calendar_entry,
 };
 use crate::logging::{LogLevel, append_log};
 use crate::queries::period::parse_local_days;
@@ -64,6 +64,10 @@ pub enum ScheduleWorkoutAction {
         template_id: String,
         /// Local calendar dates (`YYYY-MM-DD`).
         dates: Vec<String>,
+        /// Saved route ID to link on every new entry; it must exist in `routes.json`.
+        route_id: Option<String>,
+        /// Link no route, instead of copying the template's default route (ADR-025).
+        clear_route: bool,
     },
 }
 
@@ -188,7 +192,8 @@ impl AgentVault {
     /// # Errors
     /// [`Error::ProfileNotAvailable`] when the profile is off or unknown;
     /// [`Error::WritesNotAllowed`] when workout writes are turned off; then as
-    /// [`set_calendar_entry`] or [`add_calendar_entries`].
+    /// [`set_calendar_entry`] or [`add_calendar_entries_with_route`] (an unknown `route_id`
+    /// is refused with [`Error::NotFound`] before anything is written).
     pub fn schedule_workout(
         &self,
         profile: &str,
@@ -200,8 +205,20 @@ impl AgentVault {
                 let entry = set_calendar_entry(&self.paths, id, input)?;
                 (vec![entry], "Scheduled 1 calendar entry".to_owned())
             }
-            ScheduleWorkoutAction::Batch { template_id, dates } => {
-                let entries = add_calendar_entries(&self.paths, id, &template_id, &dates)?;
+            ScheduleWorkoutAction::Batch {
+                template_id,
+                dates,
+                route_id,
+                clear_route,
+            } => {
+                let entries = add_calendar_entries_with_route(
+                    &self.paths,
+                    id,
+                    &template_id,
+                    &dates,
+                    route_id.as_deref(),
+                    clear_route,
+                )?;
                 let message = format!("Scheduled {} calendar entries", entries.len());
                 (entries, message)
             }
@@ -242,7 +259,7 @@ impl AgentVault {
     }
 }
 
-fn now_unix_secs() -> i64 {
+pub(super) fn now_unix_secs() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))

@@ -21,6 +21,8 @@ pub mod maps;
 pub mod paths;
 pub mod profiles;
 pub mod queries;
+pub mod routes;
+pub(crate) mod storage;
 pub mod watch;
 
 pub use error::{Error, ErrorPayload, Result};

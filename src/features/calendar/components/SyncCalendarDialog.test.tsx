@@ -26,6 +26,7 @@ const PROFILE: Profile = {
   timeZone: 'Europe/London',
   agentAccess: 'off',
   agentWriteWorkouts: false,
+  agentWriteRoutes: false,
   sex: null,
   birthYear: null,
   watches: [{ unitId: 3_900_000_001, model: 'fenix 3 HR', autoBackup: false }],

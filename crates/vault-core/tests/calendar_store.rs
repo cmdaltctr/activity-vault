@@ -66,6 +66,19 @@ fn single_run_input(id: Option<String>, name: &str, sport: &str) -> SaveWorkoutT
         sport: sport.into(),
         notes: "Steady effort".into(),
         blocks: sample_blocks(),
+        route_id: None,
+        clear_route: false,
+    }
+}
+
+/// An unlinked calendar entry input.
+fn entry_input(id: Option<&str>, template_id: &str, date: &str) -> SetCalendarEntryInput {
+    SetCalendarEntryInput {
+        id: id.map(str::to_owned),
+        template_id: template_id.to_owned(),
+        date: date.to_owned(),
+        route_id: None,
+        clear_route: false,
     }
 }
 
@@ -145,45 +158,17 @@ fn template_and_entry_crud_and_cascade_delete() {
     assert_ne!(t1.id, t2.id);
     assert_ne!(t1.serial_number, t2.serial_number);
 
-    let e1 = set_calendar_entry(
-        &paths,
-        profile_id,
-        SetCalendarEntryInput {
-            id: None,
-            template_id: t1.id.clone(),
-            date: "2026-12-08".into(),
-        },
-    )
-    .unwrap();
-    let e2 = set_calendar_entry(
-        &paths,
-        profile_id,
-        SetCalendarEntryInput {
-            id: None,
-            template_id: t1.id.clone(),
-            date: "2026-12-10".into(),
-        },
-    )
-    .unwrap();
-    let e3 = set_calendar_entry(
-        &paths,
-        profile_id,
-        SetCalendarEntryInput {
-            id: None,
-            template_id: t2.id.clone(),
-            date: "2026-12-12".into(),
-        },
-    )
-    .unwrap();
+    let e1 =
+        set_calendar_entry(&paths, profile_id, entry_input(None, &t1.id, "2026-12-08")).unwrap();
+    let e2 =
+        set_calendar_entry(&paths, profile_id, entry_input(None, &t1.id, "2026-12-10")).unwrap();
+    let e3 =
+        set_calendar_entry(&paths, profile_id, entry_input(None, &t2.id, "2026-12-12")).unwrap();
 
     let moved = set_calendar_entry(
         &paths,
         profile_id,
-        SetCalendarEntryInput {
-            id: Some(e1.id.clone()),
-            template_id: t1.id.clone(),
-            date: "2026-12-09".into(),
-        },
+        entry_input(Some(&e1.id), &t1.id, "2026-12-09"),
     )
     .unwrap();
     assert_eq!(moved.id, e1.id);
@@ -352,6 +337,8 @@ fn version_1_calendar_upgrades_on_load_and_is_written_as_version_2_on_next_save(
             id: None,
             template_id: "tpl-1".into(),
             date: "2026-12-14".into(),
+            route_id: None,
+            clear_route: false,
         },
     )
     .unwrap();
@@ -413,6 +400,8 @@ fn missing_ids_and_invalid_dates_are_refused() {
                 id: None,
                 template_id: "missing".into(),
                 date: "2026-12-08".into(),
+                route_id: None,
+                clear_route: false,
             },
         ),
         Err(Error::NotFound(_))
@@ -434,6 +423,8 @@ fn missing_ids_and_invalid_dates_are_refused() {
             id: None,
             template_id: t.id.clone(),
             date: bad_date.into(),
+            route_id: None,
+            clear_route: false,
         };
         assert!(
             matches!(
@@ -448,6 +439,8 @@ fn missing_ids_and_invalid_dates_are_refused() {
         id: Some("no-such-entry".into()),
         template_id: t.id,
         date: "2026-12-08".into(),
+        route_id: None,
+        clear_route: false,
     };
     assert!(matches!(
         set_calendar_entry(&paths, profile_id, missing_entry),
@@ -519,6 +512,8 @@ fn profiles_are_isolated_and_calendar_survives_database_rebuild() {
             id: None,
             template_id: tpl_a.id.clone(),
             date: "2026-12-15".into(),
+            route_id: None,
+            clear_route: false,
         },
     )
     .unwrap();

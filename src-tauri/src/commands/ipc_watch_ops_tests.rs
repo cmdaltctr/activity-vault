@@ -149,8 +149,41 @@ fn course_workout_and_experimental_activity_restore_check_guard_and_write() {
     );
     assert_eq!(workout_res["written"].as_array().unwrap().len(), 1);
 
+    // A workout and its route's course go to NEWFILES in one batch (ADR-025).
+    let both = h.ok(
+        "send_workout_with_course_to_watch",
+        json!({
+            "unitId": UNIT,
+            "workout": { "name": "Z2 Walk.FIT", "bytes": [9, 9] },
+            "course": { "name": "Park Loop.FIT", "bytes": [7, 7, 7] }
+        }),
+    );
+    let written = both["written"].as_array().unwrap();
+    assert_eq!(written.len(), 2);
+    assert_eq!(written[0]["originalName"], "Z2 Walk.FIT");
+    assert_eq!(written[1]["originalName"], "Park Loop.FIT");
+    assert_eq!(written[1]["bytes"], 3);
+    let bad_name = h.err(
+        "send_workout_with_course_to_watch",
+        json!({
+            "unitId": UNIT,
+            "workout": { "name": "ok.FIT", "bytes": [1] },
+            "course": { "name": "../escape.FIT", "bytes": [1] }
+        }),
+    );
+    assert_eq!(bad_name["kind"], "invalid_input");
+
     // Update guard blocks watch writes and snapshots once an update is queued.
     h.state.guard.queue_update();
+    let blocked_both = h.err(
+        "send_workout_with_course_to_watch",
+        json!({
+            "unitId": UNIT,
+            "workout": { "name": "a.FIT", "bytes": [1] },
+            "course": { "name": "b.FIT", "bytes": [1] }
+        }),
+    );
+    assert_eq!(blocked_both["kind"], "update_pending");
     let blocked_write = h.err(
         "send_course_to_watch",
         json!({ "unitId": UNIT, "name": "Blocked", "bytes": [1, 2] }),

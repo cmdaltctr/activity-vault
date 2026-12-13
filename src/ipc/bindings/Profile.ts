@@ -33,6 +33,12 @@ agentAccess: AgentAccess,
  */
 agentWriteWorkouts: boolean, 
 /**
+ * Whether an AI agent may search public places, plan routes through the online router,
+ * and save or delete its own routes in `routes.json`. Read on every MCP route write
+ * call; defaults to `false` and is reset to `false` by iCloud sync.
+ */
+agentWriteRoutes: boolean, 
+/**
  * The person's sex. Used only to rate VO2 Max against Garmin's age and sex table; stays
  * on this Mac and in the profile's iCloud backup; never sent to MCP agents. Unset by default.
  */

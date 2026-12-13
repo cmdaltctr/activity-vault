@@ -10,6 +10,7 @@ import {
   restoreWatchSnapshot,
   sendCourseToWatch,
   sendWorkoutToWatch,
+  sendWorkoutWithCourseToWatch,
   setWatchAutoBackup,
   takeWatchSnapshot,
   verifyWatchSnapshot,
@@ -80,6 +81,21 @@ const cases: WrapperCase[] = [
     () => sendWorkoutToWatch(UNIT, '4x400', SAMPLE_BYTES),
     'send_workout_to_watch',
     { unitId: UNIT, name: '4x400', bytes: [14, 16, 46, 70, 73, 84] },
+  ],
+  [
+    'sendWorkoutWithCourseToWatch',
+    () =>
+      sendWorkoutWithCourseToWatch(
+        UNIT,
+        { name: 'Z2 Walk', bytes: SAMPLE_BYTES },
+        { name: 'Park Loop', bytes: new Uint8Array([1, 2]) },
+      ),
+    'send_workout_with_course_to_watch',
+    {
+      unitId: UNIT,
+      workout: { name: 'Z2 Walk', bytes: [14, 16, 46, 70, 73, 84] },
+      course: { name: 'Park Loop', bytes: [1, 2] },
+    },
   ],
 ];
 

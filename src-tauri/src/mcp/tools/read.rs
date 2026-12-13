@@ -47,8 +47,10 @@ routes. Binary columns cannot be returned.";
 impl VaultServer {
     #[tool(
         description = "List the profiles the owner shared with agents: id, name, \
-        access (stats, or stats_routes when positions are shared) and canWriteWorkouts \
-        (true when workout and calendar write tools are allowed for that profile)."
+        access (stats, or stats_routes when positions are shared), canWriteWorkouts \
+        (true when workout and calendar write tools are allowed for that profile) and \
+        canWriteRoutes (true when search_places, plan_route, save_route and delete_route are \
+        allowed)."
     )]
     async fn list_profiles(&self) -> ToolResult {
         self.call("list_profiles", |v| plain(v.list_profiles()))

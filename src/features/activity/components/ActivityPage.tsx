@@ -31,6 +31,7 @@ import { ActivityCharts } from './ActivityCharts';
 import { ActivityDetailsTabs } from './ActivityDetailsTabs';
 import { DownloadAreaDialog } from './DownloadAreaDialog';
 import { RouteMap } from './RouteMap';
+import { SaveAsRouteDialog } from './SaveAsRouteDialog';
 import { SummaryPanel } from './SummaryPanel';
 
 /** Height of the map card in stacked mode, in CSS pixels (leaves room for charts below). */
@@ -46,6 +47,8 @@ interface ActivityPageProps {
   profile?: Profile;
   mountedWatches?: WatchStatus[];
   onBack: () => void;
+  /** Opens a saved route in the Routes view (the "Open route" button after "Save as route"). */
+  onOpenRoute?: (routeId: string) => void;
 }
 
 function asMapStyle(value: string): MapStylePreference {
@@ -56,7 +59,103 @@ function asActivityLayout(value: string): ActivityLayout {
   return value === 'side-by-side' ? 'side-by-side' : 'stacked';
 }
 
+function RouteToolbar({
+  hasPositions,
+  showDownloadArea,
+  onDownloadArea,
+  onSaveRoute,
+  onSendCourse,
+}: {
+  hasPositions: boolean;
+  showDownloadArea: boolean;
+  onDownloadArea: () => void;
+  onSaveRoute: () => void;
+  onSendCourse: () => void;
+}) {
+  const [mapStyle, setMapStyle] = useMapStyle();
+  return (
+    <HStack hAlign="between" vAlign="center" gap={3} wrap="wrap">
+      <Heading level={2}>Route</Heading>
+      <HStack gap={2} vAlign="center" wrap="wrap">
+        <SegmentedControl
+          label="Map style"
+          size="sm"
+          value={mapStyle}
+          onChange={(value) => {
+            setMapStyle(asMapStyle(value));
+          }}
+        >
+          <SegmentedControlItem value="auto" label="Auto" />
+          <SegmentedControlItem value="light" label="Light" />
+          <SegmentedControlItem value="dark" label="Dark" />
+        </SegmentedControl>
+        {showDownloadArea && (
+          <Button
+            label="Download map for this area"
+            size="sm"
+            variant="secondary"
+            onClick={onDownloadArea}
+          />
+        )}
+        {hasPositions && <Button label="Save as route" size="sm" onClick={onSaveRoute} />}
+        <Button label="Send course to watch" size="sm" onClick={onSendCourse} />
+      </HStack>
+    </HStack>
+  );
+}
+
+type RouteDialogName = 'download-area' | 'save-route' | 'send-course';
+
+function RouteDialogs({
+  dialog,
+  profileId,
+  profile,
+  mountedWatches,
+  detail,
+  series,
+  coords,
+  onOpenRoute,
+  onClose,
+}: {
+  dialog: RouteDialogName | null;
+  profileId: string;
+  profile: Profile | undefined;
+  mountedWatches: WatchStatus[];
+  detail: ActivityDetail;
+  series: Series;
+  coords: LngLat[];
+  onOpenRoute: ((routeId: string) => void) | undefined;
+  onClose: () => void;
+}) {
+  if (dialog === 'download-area') {
+    return <DownloadAreaDialog detail={detail} coords={coords} onClose={onClose} />;
+  }
+  if (dialog === 'save-route') {
+    return (
+      <SaveAsRouteDialog
+        profileId={profileId}
+        detail={detail}
+        {...(onOpenRoute === undefined ? {} : { onOpenRoute })}
+        onClose={onClose}
+      />
+    );
+  }
+  if (dialog === 'send-course' && profile !== undefined) {
+    return (
+      <SendCourseDialog
+        profile={profile}
+        mountedWatches={mountedWatches}
+        detail={detail}
+        series={series}
+        onClose={onClose}
+      />
+    );
+  }
+  return null;
+}
+
 function RouteSection({
+  profileId,
   profile,
   mountedWatches,
   detail,
@@ -64,7 +163,9 @@ function RouteSection({
   coords,
   cursor,
   mapHeight,
+  onOpenRoute,
 }: {
+  profileId: string;
   profile: Profile | undefined;
   mountedWatches: WatchStatus[];
   detail: ActivityDetail;
@@ -72,10 +173,9 @@ function RouteSection({
   coords: LngLat[];
   cursor: CursorChannel;
   mapHeight: number;
+  onOpenRoute: ((routeId: string) => void) | undefined;
 }) {
-  const [mapStyle, setMapStyle] = useMapStyle();
-  const [courseOpen, setCourseOpen] = useState(false);
-  const [downloadAreaOpen, setDownloadAreaOpen] = useState(false);
+  const [dialog, setDialog] = useState<RouteDialogName | null>(null);
   const packsQuery = useMapPacks();
   const packs = useMemo(() => packsQuery.data ?? [], [packsQuery.data]);
   const packsKey = useMemo(() => packs.map((p) => p.id).join(','), [packs]);
@@ -91,40 +191,19 @@ function RouteSection({
 
   return (
     <VStack gap={3}>
-      <HStack hAlign="between" vAlign="center" gap={3} wrap="wrap">
-        <Heading level={2}>Route</Heading>
-        <HStack gap={2} vAlign="center" wrap="wrap">
-          <SegmentedControl
-            label="Map style"
-            size="sm"
-            value={mapStyle}
-            onChange={(value) => {
-              setMapStyle(asMapStyle(value));
-            }}
-          >
-            <SegmentedControlItem value="auto" label="Auto" />
-            <SegmentedControlItem value="light" label="Light" />
-            <SegmentedControlItem value="dark" label="Dark" />
-          </SegmentedControl>
-          {showDownloadArea && (
-            <Button
-              label="Download map for this area"
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                setDownloadAreaOpen(true);
-              }}
-            />
-          )}
-          <Button
-            label="Send course to watch"
-            size="sm"
-            onClick={() => {
-              setCourseOpen(true);
-            }}
-          />
-        </HStack>
-      </HStack>
+      <RouteToolbar
+        hasPositions={detail.hasPositions}
+        showDownloadArea={showDownloadArea}
+        onDownloadArea={() => {
+          setDialog('download-area');
+        }}
+        onSaveRoute={() => {
+          setDialog('save-route');
+        }}
+        onSendCourse={() => {
+          setDialog('send-course');
+        }}
+      />
       <Card padding={0} elevation="low" height={mapHeight}>
         <RouteMap
           coords={coords}
@@ -134,42 +213,39 @@ function RouteSection({
           packsKey={packsKey}
         />
       </Card>
-      {downloadAreaOpen && (
-        <DownloadAreaDialog
-          detail={detail}
-          coords={coords}
-          onClose={() => {
-            setDownloadAreaOpen(false);
-          }}
-        />
-      )}
-      {courseOpen && profile !== undefined && (
-        <SendCourseDialog
-          profile={profile}
-          mountedWatches={mountedWatches}
-          detail={detail}
-          series={series}
-          onClose={() => {
-            setCourseOpen(false);
-          }}
-        />
-      )}
+      <RouteDialogs
+        dialog={dialog}
+        profileId={profileId}
+        profile={profile}
+        mountedWatches={mountedWatches}
+        detail={detail}
+        series={series}
+        coords={coords}
+        onOpenRoute={onOpenRoute}
+        onClose={() => {
+          setDialog(null);
+        }}
+      />
     </VStack>
   );
 }
 
 function MapAndChartsSection({
+  profileId,
   profile,
   mountedWatches,
   detail,
   series,
   isSideBySide,
+  onOpenRoute,
 }: {
+  profileId: string;
   profile: Profile | undefined;
   mountedWatches: WatchStatus[];
   detail: ActivityDetail;
   series: Series;
   isSideBySide: boolean;
+  onOpenRoute: ((routeId: string) => void) | undefined;
 }) {
   // One channel per page: the charts publish the cursor index, the map marker listens.
   const [cursor] = useState(createCursorChannel);
@@ -178,6 +254,7 @@ function MapAndChartsSection({
 
   const routeBlock = (
     <RouteSection
+      profileId={profileId}
       profile={profile}
       mountedWatches={mountedWatches}
       detail={detail}
@@ -185,6 +262,7 @@ function MapAndChartsSection({
       coords={coords}
       cursor={cursor}
       mapHeight={mapHeight}
+      onOpenRoute={onOpenRoute}
     />
   );
 
@@ -227,19 +305,23 @@ function MapAndChartsSection({
 }
 
 function Body({
+  profileId,
   detail,
   series,
   error,
   profile,
   mountedWatches,
   isSideBySide,
+  onOpenRoute,
 }: {
+  profileId: string;
   detail: ActivityDetail | undefined;
   series: Series | undefined;
   error: Error | null;
   profile: Profile | undefined;
   mountedWatches: WatchStatus[];
   isSideBySide: boolean;
+  onOpenRoute: ((routeId: string) => void) | undefined;
 }) {
   if (error !== null) return <Banner status="error" title={error.message} />;
   if (detail === undefined || series === undefined) {
@@ -250,11 +332,13 @@ function Body({
       <SummaryPanel detail={detail} />
       <ActivityDetailsTabs detail={detail} />
       <MapAndChartsSection
+        profileId={profileId}
         profile={profile}
         mountedWatches={mountedWatches}
         detail={detail}
         series={series}
         isSideBySide={isSideBySide}
+        onOpenRoute={onOpenRoute}
       />
     </VStack>
   );
@@ -283,6 +367,7 @@ export function ActivityPage({
   profile,
   mountedWatches = [],
   onBack,
+  onOpenRoute,
 }: ActivityPageProps) {
   const { detail, series } = useActivity(profileId, activityId);
   const [layout, setLayout] = useActivityLayout();
@@ -330,12 +415,14 @@ export function ActivityPage({
       content={
         <LayoutContent padding={6}>
           <Body
+            profileId={profileId}
             detail={detail.data}
             series={series.data}
             error={error}
             profile={profile}
             mountedWatches={mountedWatches}
             isSideBySide={isSideBySide}
+            onOpenRoute={onOpenRoute}
           />
         </LayoutContent>
       }

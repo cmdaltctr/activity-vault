@@ -10,7 +10,6 @@ use std::ffi::OsString;
 
 use rmcp::ServiceExt;
 use vault_core::paths::VaultPaths;
-use vault_core::queries::agent::AgentVault;
 
 use tools::VaultServer;
 
@@ -29,11 +28,11 @@ pub fn run() -> Result<(), String> {
         .enable_all()
         .build()
         .map_err(|e| format!("The MCP runtime could not start: {e}"))?;
-    runtime.block_on(serve(AgentVault::new(paths)))
+    runtime.block_on(serve(paths))
 }
 
-async fn serve(vault: AgentVault) -> Result<(), String> {
-    let service = VaultServer::new(vault)
+async fn serve(paths: VaultPaths) -> Result<(), String> {
+    let service = VaultServer::new(paths)
         .serve(rmcp::transport::stdio())
         .await
         .map_err(|e| format!("The MCP handshake failed: {e}"))?;

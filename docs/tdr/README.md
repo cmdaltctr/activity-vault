@@ -35,6 +35,7 @@ For decisions about direction (stack, storage, data model, privacy, distribution
 | [016](./016-garmin-connect-json-real-export-check.md)             | Garmin Connect JSON parsers checked against a real export                           | Accepted                                                                   | 2026-12-11 |
 | [017](./017-fit-workout-step-encoding.md)                         | FIT workout step encoding for Garmin Connect style steps                            | Accepted                                                                   | 2026-12-11 |
 | [018](./018-npm-only-installs.md)                                 | Installs run through npm only                                                       | Accepted                                                                   | 2026-12-11 |
+| [019](./019-valhalla-routing-and-planned-course-watch-check.md)   | FOSSGIS Valhalla routing limits and planned-course watch check                      | Proposed                                                                   | 2026-12-12 |
 
 ## How to add a TDR
 

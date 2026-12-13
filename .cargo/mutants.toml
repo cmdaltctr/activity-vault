@@ -1,0 +1,6 @@
+# cargo-mutants settings (AGENTS.md section 8).
+# `next_value` mutants in routes/valhalla.rs stop `decode_polyline6` advancing, so it
+# allocates without limit and ran a test process out of memory; `--timeout` does not cap
+# memory. They are covered by hand: the polyline6 decode tests fail if `next_value`
+# returns a constant.
+exclude_re = ["next_value"]

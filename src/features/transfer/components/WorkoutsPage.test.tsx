@@ -22,6 +22,7 @@ const PROFILE: Profile = {
   timeZone: 'Europe/London',
   agentAccess: 'off',
   agentWriteWorkouts: false,
+  agentWriteRoutes: false,
   sex: null,
   birthYear: null,
   watches: [{ unitId: 3_900_000_001, model: 'fenix 3 HR', autoBackup: false }],
@@ -390,7 +391,15 @@ test('saves a workout template, schedules it on the chosen date, invalidates cal
     notes: 'Flat route',
   });
   expect(savedInputs[0]?.blocks).toHaveLength(3);
-  expect(entryInputs).toEqual([{ id: null, templateId: 'tpl-scheduled-1', date: '2026-12-15' }]);
+  expect(entryInputs).toEqual([
+    {
+      id: null,
+      templateId: 'tpl-scheduled-1',
+      date: '2026-12-15',
+      routeId: null,
+      clearRoute: false,
+    },
+  ]);
   expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['profile', PROFILE.id, 'calendar'] });
   expect(container.textContent).toContain('2026-12-15');
 
@@ -403,6 +412,7 @@ test('saves a workout template without scheduling when Save template is clicked'
   mockIPC((cmd, args) => {
     if (cmd === 'list_imported_workouts') return [];
     if (cmd === 'get_training_calendar') return { version: 2, templates: [], entries: [] };
+    if (cmd === 'list_saved_routes') return [];
     calls.push(cmd);
     if (cmd === 'save_workout_template') {
       const { input } = args as { input: SaveWorkoutTemplateInput };
@@ -425,6 +435,7 @@ test('disables save actions on an invalid name or date without calling IPC', asy
   mockIPC((cmd) => {
     if (cmd === 'list_imported_workouts') return [];
     if (cmd === 'get_training_calendar') return { version: 2, templates: [], entries: [] };
+    if (cmd === 'list_saved_routes') return [];
     calls.push(cmd);
     return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
   });
@@ -454,6 +465,7 @@ test('shows an error banner when saving a template or scheduling fails via IPC',
   mockIPC((cmd, args) => {
     if (cmd === 'list_imported_workouts') return [];
     if (cmd === 'get_training_calendar') return { version: 2, templates: [], entries: [] };
+    if (cmd === 'list_saved_routes') return [];
     calls.push(cmd);
     if (cmd === 'save_workout_template') {
       if (failOn === 'save') {

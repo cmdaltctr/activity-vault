@@ -30,6 +30,9 @@ For findings, workarounds and quirks, see the [TDR index](../tdr/README.md).
 | [020](./020-profile-sex-and-birth-year-for-vo2-ratings.md)       | Profile sex and birth year for VO2 Max ratings                                      | 2026-12-11 | Accepted              |
 | [021](./021-hide-deleted-imported-workouts.md)                   | Deleted imported workouts are hidden by key, not removed from the archive           | 2026-12-12 | Accepted              |
 | [022](./022-opt-in-mcp-workout-writes-and-full-query-surface.md) | Opt-in MCP workout writes, 21-tool query surface and cross-process calendar locking | 2026-12-12 | Accepted              |
+| [023](./023-saved-routes-valhalla-routing-and-mcp-boundary.md)   | Saved routes, FOSSGIS Valhalla routing and the MCP route boundary                   | 2026-12-12 | Accepted              |
+| [024](./024-opt-in-follow-roads-auto-snap.md)                    | Opt-in "Follow roads" automatic snapping in the route builder                       | 2026-12-12 | Accepted              |
+| [025](./025-workout-default-routes.md)                           | Workout default routes, schedule-time copy and one-batch "Send workout and route"   | 2026-12-13 | Accepted              |
 
 ## How to add an ADR
 

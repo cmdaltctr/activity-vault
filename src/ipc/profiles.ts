@@ -32,6 +32,11 @@ export function setAgentWriteWorkouts(id: string, enabled: boolean): Promise<Pro
   return invokeTyped('set_agent_write_workouts', { id, enabled });
 }
 
+/** Enables or disables AI route planning, place search and route writes for a profile. */
+export function setAgentWriteRoutes(id: string, enabled: boolean): Promise<Profile> {
+  return invokeTyped('set_agent_write_routes', { id, enabled });
+}
+
 /**
  * Sets or clears a profile's sex and birth year (`null` clears one). They only rate VO2 Max.
  * Rejects with `invalid_input` for a birth year outside 1900 to this year.

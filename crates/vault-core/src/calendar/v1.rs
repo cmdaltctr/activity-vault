@@ -79,6 +79,7 @@ fn upgrade_template(old: TemplateV1) -> SavedWorkoutTemplate {
         serial_number: old.serial_number,
         time_created: old.time_created,
         updated_at: old.updated_at,
+        route_id: None,
     }
 }
 

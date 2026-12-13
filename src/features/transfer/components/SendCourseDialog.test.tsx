@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import type { ActivityDetail } from '../../../ipc/bindings/ActivityDetail';
 import type { Profile } from '../../../ipc/bindings/Profile';
+import type { SavedRoute } from '../../../ipc/bindings/SavedRoute';
 import type { Series } from '../../../ipc/bindings/Series';
 import type { WatchStatus } from '../../../ipc/bindings/WatchStatus';
 import { throwValue } from '../../../ipc/test-helpers';
@@ -18,6 +19,7 @@ const PROFILE: Profile = {
   timeZone: 'Europe/London',
   agentAccess: 'off',
   agentWriteWorkouts: false,
+  agentWriteRoutes: false,
   sex: null,
   birthYear: null,
   watches: [{ unitId: 3_900_000_001, model: 'fenix 3 HR', autoBackup: false }],
@@ -182,4 +184,103 @@ test('validates long or non-ASCII course names before encoding and sends valid c
   const decoder = new Decoder(Stream.fromByteArray(bytes));
   expect(decoder.checkIntegrity()).toBe(true);
   expect(document.body.textContent).toContain('Eject the watch cleanly from Finder');
+});
+
+function makeRoute(pointCount: number): SavedRoute {
+  return {
+    id: 'route-park',
+    name: 'Park Loop 4k',
+    sport: 'running',
+    notes: '',
+    source: 'manual',
+    distanceM: pointCount - 1,
+    ascentM: null,
+    descentM: null,
+    bounds: { minLat: 55.94, maxLat: 55.95, minLon: -3.17, maxLon: -3.16 },
+    waypoints: [],
+    points: Array.from({ length: pointCount }, (_, i) => ({
+      lat: 55.94 + i * 0.00001,
+      lon: -3.16 - i * 0.00001,
+      distanceM: i,
+      altitudeM: null,
+    })),
+    updatedAt: 1_797_000_000,
+  };
+}
+
+test('sends a saved route as a course named after the route, thinned to 1,000 points', async () => {
+  const sent: Array<{ unitId: number; name: string; bytes: number[] }> = [];
+  mockIPC((cmd, args) => {
+    if (cmd === 'send_course_to_watch') {
+      sent.push(args as { unitId: number; name: string; bytes: number[] });
+      return { written: [{ originalName: 'Park Loop 4k', watchName: 'PARKLOOP.FIT', bytes: 900 }] };
+    }
+    return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+  });
+
+  await render(
+    <SendCourseDialog
+      profile={PROFILE}
+      mountedWatches={[MOUNTED]}
+      route={makeRoute(1500)}
+      onClose={vi.fn()}
+    />,
+  );
+  await settle();
+
+  const input = document.body.querySelector('dialog input') as HTMLInputElement;
+  expect(input.value).toBe('Park Loop 4k');
+  expect(document.body.textContent).toContain('1500 GPS points will be thinned evenly to 1000');
+
+  const sendBtn = [...document.body.querySelectorAll<HTMLButtonElement>('dialog button')].find(
+    (b) => b.textContent === 'Send course',
+  );
+  act(() => {
+    sendBtn?.click();
+  });
+  await settle();
+
+  expect(sent).toHaveLength(1);
+  expect(sent[0]?.unitId).toBe(MOUNTED.unitId);
+  expect(sent[0]?.name).toBe('Park Loop 4k');
+  const decoder = new Decoder(Stream.fromByteArray(Uint8Array.from(sent[0]?.bytes ?? [])));
+  expect(decoder.checkIntegrity()).toBe(true);
+  const { messages, errors } = decoder.read() as {
+    messages: {
+      courseMesgs?: Array<{ name?: string; sport?: string }>;
+      recordMesgs?: unknown[];
+    };
+    errors: unknown[];
+  };
+  expect(errors).toEqual([]);
+  expect(messages.courseMesgs?.[0]).toMatchObject({ name: 'Park Loop 4k', sport: 'running' });
+  expect(messages.recordMesgs).toHaveLength(1000);
+  expect(document.body.textContent).toContain('Eject the watch cleanly from Finder');
+});
+
+test('a saved route still needs a watch-safe name before it can be sent', async () => {
+  mockIPC(() => throwValue({ kind: 'internal', message: 'no command expected' }));
+  await render(
+    <SendCourseDialog
+      profile={PROFILE}
+      mountedWatches={[MOUNTED]}
+      route={makeRoute(20)}
+      onClose={vi.fn()}
+    />,
+  );
+  await settle();
+
+  const input = document.body.querySelector('dialog input') as HTMLInputElement;
+  const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  act(() => {
+    descriptor?.set?.call(input, 'Café run');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await settle();
+
+  expect(document.body.textContent).toContain('printable ASCII');
+  const sendBtn = [...document.body.querySelectorAll<HTMLButtonElement>('dialog button')].find(
+    (b) => b.textContent === 'Send course',
+  );
+  expect(sendBtn?.getAttribute('aria-disabled')).toBe('true');
 });

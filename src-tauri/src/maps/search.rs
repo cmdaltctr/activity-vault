@@ -1,75 +1,66 @@
-//! Photon geocoder client with >= 1 req/s throttling and strict query-only privacy
-//! (task 3.1, design D2, ADR-013).
-
-use std::sync::{Mutex, PoisonError};
-use std::time::{Duration, Instant};
+//! Photon geocoder client with a cross-process >= 1 req/s throttle and strict query-only
+//! privacy (task 3.1, design D2, ADR-013; saved-routes design D7).
 
 use reqwest::{Client, StatusCode};
 use vault_core::Error;
-use vault_core::maps::photon::{PlaceResult, parse_photon_response};
+use vault_core::maps::photon::{
+    PlaceMatch, PlaceResult, parse_photon_places, parse_photon_response,
+};
 
-/// Minimum interval between outbound Photon search calls (1 request per second).
-pub const MIN_PHOTON_INTERVAL: Duration = Duration::from_secs(1);
+use crate::net_throttle::FileThrottle;
 
-/// Rate limiter that reserves slots without holding a mutex across `.await`.
-pub struct PhotonThrottle {
-    min_gap: Duration,
-    last_call: Mutex<Option<Instant>>,
-}
-
-impl PhotonThrottle {
-    /// Creates a throttle with `min_gap` between requests.
-    pub fn new(min_gap: Duration) -> Self {
-        Self {
-            min_gap,
-            last_call: Mutex::new(None),
-        }
-    }
-
-    /// Waits until the next Photon request slot is available.
-    pub async fn wait_turn(&self) {
-        let wait = {
-            let mut guard = self
-                .last_call
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            let now = Instant::now();
-            let next_allowed = guard.map_or(now, |prev| prev + self.min_gap);
-            let target = next_allowed.max(now);
-            *guard = Some(target);
-            target.saturating_duration_since(now)
-        };
-        if !wait.is_zero() {
-            tokio::time::sleep(wait).await;
-        }
-    }
-}
-
-impl Default for PhotonThrottle {
-    fn default() -> Self {
-        Self::new(MIN_PHOTON_INTERVAL)
-    }
-}
-
-/// Queries Photon for places matching `query`. Sends only `q` and `limit=6`; never sends
-/// GPS coordinates, profile names or watch serials.
+/// Queries Photon for places matching `query`, with an offline-pack size estimate for
+/// each (Offline maps page). Sends only `q` and `limit=6`; never sends GPS coordinates,
+/// profile names or watch serials.
 ///
 /// # Errors
-/// [`Error::Network`] when offline, rate-limited (`429`), or upstream fails.
+/// [`Error::Network`] when offline, rate-limited (`429`), or upstream fails;
+/// [`Error::Io`] when the throttle file cannot be used.
 pub async fn search_places(
     client: &Client,
-    throttle: &PhotonThrottle,
+    throttle: &FileThrottle,
     base_url: &str,
     query: &str,
 ) -> Result<Vec<PlaceResult>, Error> {
+    match fetch(client, throttle, base_url, query).await? {
+        Some(body) => parse_photon_response(&body),
+        None => Ok(Vec::new()),
+    }
+}
+
+/// Queries Photon for public places matching `query` (MCP `search_places`): each match
+/// has its point and, only when Photon sends one, its real extent. Same privacy and
+/// throttle as [`search_places`].
+///
+/// # Errors
+/// As [`search_places`].
+pub async fn search_place_matches(
+    client: &Client,
+    throttle: &FileThrottle,
+    base_url: &str,
+    query: &str,
+) -> Result<Vec<PlaceMatch>, Error> {
+    match fetch(client, throttle, base_url, query).await? {
+        Some(body) => parse_photon_places(&body),
+        None => Ok(Vec::new()),
+    }
+}
+
+/// The Photon response body for a trimmed, non-empty `query`; `None` for a blank query
+/// (no request is sent).
+async fn fetch(
+    client: &Client,
+    throttle: &FileThrottle,
+    base_url: &str,
+    query: &str,
+) -> Result<Option<String>, Error> {
     let trimmed = query.trim();
     if trimmed.is_empty() {
-        return Ok(Vec::new());
+        return Ok(None);
     }
-    throttle.wait_turn().await;
-
     let url = reqwest::Url::parse_with_params(base_url, &[("q", trimmed), ("limit", "6")])
         .map_err(|_| Error::InvalidInput("Invalid place search endpoint URL.".into()))?;
+    throttle.wait_turn().await?;
 
     let response = client
         .get(url)
@@ -83,12 +74,9 @@ pub async fn search_places(
         })?;
 
     match response.status() {
-        StatusCode::OK => {
-            let body = response.text().await.map_err(|_| {
-                Error::Network("Place search response could not be read. Try again later.".into())
-            })?;
-            parse_photon_response(&body)
-        }
+        StatusCode::OK => response.text().await.map(Some).map_err(|_| {
+            Error::Network("Place search response could not be read. Try again later.".into())
+        }),
         StatusCode::TOO_MANY_REQUESTS => Err(Error::Network(
             "Place search is temporarily rate-limited. Wait a few seconds and try again.".into(),
         )),
@@ -104,9 +92,11 @@ mod tests {
     use std::net::TcpListener;
     use std::sync::{Arc, Mutex};
     use std::thread;
+    use std::time::Duration;
 
     use super::*;
     use crate::maps::{USER_AGENT, build_http_client};
+    use crate::net_throttle::test_support::ThrottleDir;
 
     fn spawn_one_shot_http(status: &str, body: &str) -> (String, Arc<Mutex<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -147,7 +137,8 @@ mod tests {
         }"#;
         let (url, captured) = spawn_one_shot_http("200 OK", body);
         let client = build_http_client().unwrap();
-        let throttle = PhotonThrottle::new(Duration::from_millis(1));
+        let dir = ThrottleDir::new();
+        let throttle = dir.throttle("photon.throttle", Duration::from_millis(1));
         let results = search_places(&client, &throttle, &url, "  Edinburgh  ")
             .await
             .unwrap();
@@ -168,7 +159,8 @@ mod tests {
     #[tokio::test]
     async fn search_handles_rate_limit_and_empty_query() {
         let client = build_http_client().unwrap();
-        let throttle = PhotonThrottle::new(Duration::from_millis(1));
+        let dir = ThrottleDir::new();
+        let throttle = dir.throttle("photon.throttle", Duration::from_millis(1));
         assert!(
             search_places(&client, &throttle, "http://127.0.0.1:1/api/", "   ")
                 .await
@@ -185,11 +177,47 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn throttle_spaces_consecutive_requests() {
-        let throttle = PhotonThrottle::new(Duration::from_millis(80));
-        let start = Instant::now();
-        throttle.wait_turn().await;
-        throttle.wait_turn().await;
-        assert!(start.elapsed() >= Duration::from_millis(70));
+    async fn place_matches_carry_the_point_and_only_a_real_extent() {
+        let body = r#"{
+            "type": "FeatureCollection",
+            "features": [{
+                "type": "Feature",
+                "geometry": { "type": "Point", "coordinates": [-0.1657, 51.5073] },
+                "properties": { "name": "Hyde Park", "city": "London", "country": "United Kingdom" }
+            }]
+        }"#;
+        let (url, captured) = spawn_one_shot_http("200 OK", body);
+        let client = build_http_client().unwrap();
+        let dir = ThrottleDir::new();
+        let throttle = dir.throttle("photon.throttle", Duration::from_millis(1));
+        let places = search_place_matches(&client, &throttle, &url, "Hyde Park London")
+            .await
+            .unwrap();
+        assert_eq!(places.len(), 1);
+        assert_eq!(places[0].name, "Hyde Park");
+        assert!((places[0].lat - 51.5073).abs() < 1e-9);
+        assert!((places[0].lon + 0.1657).abs() < 1e-9);
+        assert!(places[0].bounds.is_none());
+        let req = captured.lock().unwrap().clone();
+        assert!(
+            req.starts_with("GET /api/?q=Hyde+Park+London&limit=6 HTTP/"),
+            "{req}"
+        );
+    }
+
+    #[tokio::test]
+    async fn searches_share_the_file_throttle() {
+        let dir = ThrottleDir::new();
+        let gap = Duration::from_millis(80);
+        let client = build_http_client().unwrap();
+        let start = std::time::Instant::now();
+        for _ in 0..2 {
+            let (url, _) = spawn_one_shot_http("200 OK", r#"{"features":[]}"#);
+            let throttle = dir.throttle("photon.throttle", gap);
+            search_places(&client, &throttle, &url, "London")
+                .await
+                .unwrap();
+        }
+        assert!(start.elapsed() + Duration::from_millis(5) >= gap);
     }
 }

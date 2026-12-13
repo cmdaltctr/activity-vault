@@ -21,7 +21,7 @@ Status (2026-12-05): planning done. Changes `add-mvp-activity-vault` (build firs
 
 1. **Original files are the source of truth.** Archive and verify the original `.FIT` before storing any parsed data. Never change it. Every database can be rebuilt from the archive.
 2. **Idempotent import.** The same file or activity imported twice adds nothing.
-3. **Local first.** Network calls: map tiles (OpenFreeMap), opt-in offline map place searches (Photon) and region pack downloads (OpenFreeMap weekly PMTiles, ADR-013), and update checks (GitHub Releases). Data leaves the Mac only through opt-in MCP agent access per profile (section 7) or automatic-by-default iCloud Drive backup sync of profiles, archives and watch snapshots, with per-Mac toggles to disable auto-sync or disable iCloud sync completely (ADR-016).
+3. **Local first.** Network calls: map tiles (OpenFreeMap), opt-in place searches (Photon), opt-in route snapping (FOSSGIS Valhalla, ADR-023, ADR-024) and offline map region pack downloads (OpenFreeMap weekly PMTiles, ADR-013), and update checks (GitHub Releases). Data leaves the Mac only through opt-in MCP agent access per profile (section 7) or automatic-by-default iCloud Drive backup sync of profiles, archives and watch snapshots, with per-Mac toggles to disable auto-sync or disable iCloud sync completely (ADR-016).
 4. **Watch is read-only by default.** The app writes to a watch only through explicit user actions, and only via `vault-core`'s single `write_to_newfiles` function into flat `GARMIN/NEWFILES` (ADR-011).
 5. **Free.** No paid key, API or account.
 6. **Simple.** Boring tools, few dependencies, small files.
@@ -70,7 +70,7 @@ Agent ──(stdio, --mcp)──────> MCP server ─────┘   sh
 Cargo.toml                    # workspace, shared lints
 crates/vault-core/            # no tauri, no rmcp  (do not name it `core`: clashes with Rust's core)
   src/{lib,error,paths}.rs  src/domain/  src/db/{open,schema}.rs  src/db/schema.sql
-  src/archive/  src/queries/  src/import/  src/profiles/  src/watch/
+  src/archive/  src/queries/  src/import/  src/profiles/  src/watch/  src/routes/  src/storage.rs
   tests/                      # cross-module tests (save + rebuild end to end, totals)
 src-tauri/
   src/main.rs                 # --mcp -> mcp::run(), else app::run()
@@ -79,7 +79,7 @@ src-tauri/
 src/
   main.tsx  app/              # App, providers, view state, navigation
   ipc/                        # the ONLY place that imports @tauri-apps/*; bindings/ is generated
-  features/<feature>/         # profiles, import, activities, activity, totals, settings, updates, watch, transfer
+  features/<feature>/         # profiles, import, activities, activity, totals, settings, updates, watch, transfer, routes
     components/  hooks/  lib/   # tests sit next to the file: *.test.ts(x)
   shared/{ui,lib}/            # lib/fit (decode + normalise), units, dates, sports, tokens
   test/setup.ts               # mockIPC
@@ -135,8 +135,8 @@ Every boundary is listed in one place. Change the doc in the same PR as the code
 ## 7. Privacy
 
 - Activity data shows where people live and move. Treat it as private.
-- Positions are stored only in `streams`, including the route bounds. `activities` and `laps` never hold coordinates or place names.
-- MCP access per profile: `off` (default) · `stats` (no positions) · `stats_routes`. Check the level on every tool call.
+- In SQLite, positions are stored only in `streams`, including the route bounds. `activities` and `laps` never hold coordinates or place names. Saved routes (with their points, names and notes) live in `profiles/<uuid>/routes.json` outside SQLite (ADR-023).
+- MCP access per profile: `off` (default) · `stats` (no positions, no route names or notes) · `stats_routes`. Check the level on every tool call. Route planning and route writes need the separate `agentWriteRoutes` permission; agents never change owner-imported `gpx` or `activity` routes.
 - The SQL tool uses an allowlist authorizer:
   - It allows only `SELECT` and reads of `activities`, `laps` and `devices`. It allows `streams` only at `stats_routes`.
   - It denies `ATTACH`, `PRAGMA` and writes.

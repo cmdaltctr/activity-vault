@@ -58,6 +58,15 @@ export const WorkoutsIcon = makeStrokeIcon({
   paths: ['M4 7v6M16 7v6M7 5v10M13 5v10M7 10h6'],
 });
 
+/** A winding path between a start and a finish point, for saved routes. */
+export const RoutesIcon = makeStrokeIcon({
+  circles: [
+    { cx: '4.5', cy: '15.5', r: '1.5' },
+    { cx: '15.5', cy: '4.5', r: '1.5' },
+  ],
+  paths: ['M6 15.5h5a2.5 2.5 0 0 0 0-5H9a2.5 2.5 0 0 1 0-5h5'],
+});
+
 export const RecordsIcon = makeStrokeIcon({
   paths: [
     'M6 4h8v4a4 4 0 0 1-8 0V4ZM6 6H4a1.5 1.5 0 0 0 0 3h2M14 6h2a1.5 1.5 0 0 1 0 3h-2M10 12v4M7 16h6',
@@ -140,6 +149,11 @@ export const ImportIcon = makeStrokeIcon({
   paths: [
     'M10 3.5v8.5M6.5 8.5 10 12l3.5-3.5M4 13.5v1.5a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5v-1.5',
   ],
+});
+
+export const SearchIcon = makeStrokeIcon({
+  circles: [{ cx: '8.75', cy: '8.75', r: '5.25' }],
+  paths: ['M12.6 12.6 16.5 16.5'],
 });
 
 export const MoonIcon = makeStrokeIcon({

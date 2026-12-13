@@ -191,6 +191,7 @@ fn merge_profiles(
             let mut copy = lp.clone();
             copy.agent_access = AgentAccess::Off;
             copy.agent_write_workouts = false;
+            copy.agent_write_routes = false;
             remote_out.push(copy);
             pushed += 1;
         }
@@ -200,6 +201,7 @@ fn merge_profiles(
             let mut copy = rp.clone();
             copy.agent_access = AgentAccess::Off;
             copy.agent_write_workouts = false;
+            copy.agent_write_routes = false;
             local_out.push(copy);
             pulled += 1;
         }

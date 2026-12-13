@@ -13,12 +13,15 @@ import type { SavedWorkoutTemplate } from '../../../ipc/bindings/SavedWorkoutTem
 import { saveWorkoutTemplate, setCalendarEntry } from '../../../ipc/calendar';
 import { IpcError } from '../../../ipc/invoke';
 import { parseIsoDate, todayLocalDate } from '../../calendar/lib/dates';
+import type { RouteLinkFields } from '../../calendar/lib/route-link';
 import type { WorkoutInput } from '../lib/workout';
 
 interface SaveAndScheduleCardProps {
   profileId: string;
   /** The workout to save, or `null` while its name or steps are invalid. */
   workout: WorkoutInput | null;
+  /** The builder's default-route choice (ADR-025); none and no clear when absent. */
+  routeFields?: RouteLinkFields;
   /** When set, saving updates this existing template in place instead of creating a new one. */
   editingTemplate?: { id: string; name: string } | null;
   onSavedTemplate?: (saved: SavedWorkoutTemplate) => void;
@@ -54,8 +57,11 @@ function resolveScheduleDate(
   return fallback;
 }
 
+const NO_ROUTE_CHANGE: RouteLinkFields = { routeId: null, clearRoute: false };
+
 async function saveAndPinWorkout(
   workout: WorkoutInput,
+  routeFields: RouteLinkFields,
   date: ISODateString,
   templateId: string | null,
 ): Promise<{
@@ -65,7 +71,7 @@ async function saveAndPinWorkout(
 }> {
   let saved: SavedWorkoutTemplate;
   try {
-    saved = await saveWorkoutTemplate({ id: templateId, ...workout });
+    saved = await saveWorkoutTemplate({ id: templateId, ...workout, ...routeFields });
   } catch (err: unknown) {
     return {
       saved: null,
@@ -74,7 +80,14 @@ async function saveAndPinWorkout(
     };
   }
   try {
-    const entry = await setCalendarEntry({ id: null, templateId: saved.id, date });
+    // No route choice: the new entry copies the workout's default route (ADR-025).
+    const entry = await setCalendarEntry({
+      id: null,
+      templateId: saved.id,
+      date,
+      routeId: null,
+      clearRoute: false,
+    });
     return {
       saved,
       outcome: {
@@ -125,6 +138,7 @@ function SavedOutcomeBanner({
 
 async function saveOnlyWorkout(
   workout: WorkoutInput,
+  routeFields: RouteLinkFields,
   templateId: string | null,
 ): Promise<{
   saved: SavedWorkoutTemplate | null;
@@ -132,7 +146,7 @@ async function saveOnlyWorkout(
   problem: string | null;
 }> {
   try {
-    const saved = await saveWorkoutTemplate({ id: templateId, ...workout });
+    const saved = await saveWorkoutTemplate({ id: templateId, ...workout, ...routeFields });
     return {
       saved,
       outcome: {
@@ -155,7 +169,13 @@ function useSaveAndSchedule(
   props: Omit<SaveAndScheduleCardProps, 'onOpenCalendar'>,
   readRawDate: () => string | undefined,
 ) {
-  const { profileId, workout, editingTemplate = null, onSavedTemplate } = props;
+  const {
+    profileId,
+    workout,
+    routeFields = NO_ROUTE_CHANGE,
+    editingTemplate = null,
+    onSavedTemplate,
+  } = props;
   const queryClient = useQueryClient();
   const [scheduleDate, setScheduleDate] = useState<ISODateString | undefined>(
     () => toIsoDate(todayLocalDate()) ?? undefined,
@@ -193,7 +213,9 @@ function useSaveAndSchedule(
 
   async function onSaveTemplate() {
     if (workout === null || isBusy) return;
-    await runSave('template', () => saveOnlyWorkout(workout, editingTemplate?.id ?? null));
+    await runSave('template', () =>
+      saveOnlyWorkout(workout, routeFields, editingTemplate?.id ?? null),
+    );
   }
 
   async function onSaveAndSchedule() {
@@ -204,7 +226,7 @@ function useSaveAndSchedule(
       return;
     }
     await runSave('schedule', () =>
-      saveAndPinWorkout(workout, resolvedDate, editingTemplate?.id ?? null),
+      saveAndPinWorkout(workout, routeFields, resolvedDate, editingTemplate?.id ?? null),
     );
   }
 

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import type { ActivityDetail } from '../../../ipc/bindings/ActivityDetail';
 import type { MapPack } from '../../../ipc/bindings/MapPack';
+import type { SavedRoute } from '../../../ipc/bindings/SavedRoute';
 import type { Series } from '../../../ipc/bindings/Series';
 import { throwValue } from '../../../ipc/test-helpers';
 import { render, settle } from '../../../test/render';
@@ -107,6 +108,21 @@ const series: Series = {
   lon: [0.01, 0.02, 0.03],
 };
 
+const SAVED_ROUTE: SavedRoute = {
+  id: 'route-1',
+  name: 'Walking route',
+  sport: 'walking',
+  notes: '',
+  source: 'activity',
+  distanceM: 3000,
+  ascentM: null,
+  descentM: null,
+  bounds: { minLat: 0.001, maxLat: 0.003, minLon: 0.01, maxLon: 0.03 },
+  waypoints: [],
+  points: [],
+  updatedAt: 1_797_000_000,
+};
+
 function serve(reply: {
   detail?: ActivityDetail;
   series?: Series;
@@ -121,6 +137,9 @@ function serve(reply: {
     if (cmd === 'get_activity') return reply.detail ?? detail;
     if (cmd === 'get_activity_series') return reply.series ?? series;
     if (cmd === 'list_map_packs') return packs;
+    if (cmd === 'save_activity_as_route') {
+      return { ...SAVED_ROUTE, name: (payload as { name: string }).name };
+    }
     if (cmd === 'download_map_pack') {
       const arg = payload as { name: string; bbox: MapPack['bbox'] };
       const saved: MapPack = {
@@ -144,9 +163,14 @@ function serve(reply: {
   return sent;
 }
 
-async function open(onBack: () => void = () => undefined) {
+async function open(onBack: () => void = () => undefined, onOpenRoute?: (routeId: string) => void) {
   const { container } = await render(
-    <ActivityPage profileId="p1" activityId={7} onBack={onBack} />,
+    <ActivityPage
+      profileId="p1"
+      activityId={7}
+      onBack={onBack}
+      {...(onOpenRoute === undefined ? {} : { onOpenRoute })}
+    />,
   );
   await settle();
   await settle();
@@ -392,5 +416,77 @@ test('offers "Download map for this area" only when uncovered and never calls re
   const coveredPage = await open();
   expect([...coveredPage.querySelectorAll('button')].map((b) => b.textContent)).not.toContain(
     'Download map for this area',
+  );
+});
+
+test('offers "Save as route" only with GPS, saves under a watch-safe name and opens the route', async () => {
+  const sent = serve({});
+  const onOpenRoute = vi.fn();
+  const page = await open(undefined, onOpenRoute);
+  const trigger = [...page.querySelectorAll('button')].find(
+    (b) => b.textContent === 'Save as route',
+  );
+  expect(trigger).toBeDefined();
+
+  act(() => {
+    trigger?.click();
+  });
+  await settle();
+  const input = document.body.querySelector<HTMLInputElement>('dialog input');
+  expect(input?.value).toBe('Walking route');
+
+  const save = [...document.body.querySelectorAll<HTMLButtonElement>('dialog button')].find(
+    (b) => b.textContent === 'Save route',
+  );
+  act(() => {
+    save?.click();
+  });
+  await settle();
+
+  expect(sent).toContainEqual(['save_activity_as_route', { activityId: 7, name: 'Walking route' }]);
+  expect(document.body.textContent).toContain('Route saved as "Walking route"');
+
+  const openRoute = [...document.body.querySelectorAll<HTMLButtonElement>('dialog button')].find(
+    (b) => b.textContent === 'Open route',
+  );
+  act(() => {
+    openRoute?.click();
+  });
+  expect(onOpenRoute).toHaveBeenCalledWith('route-1');
+});
+
+test('"Save as route" rejects a name that is not watch-safe and hides without GPS', async () => {
+  const sent = serve({});
+  const page = await open();
+  const trigger = [...page.querySelectorAll('button')].find(
+    (b) => b.textContent === 'Save as route',
+  );
+  act(() => {
+    trigger?.click();
+  });
+  await settle();
+
+  const input = document.body.querySelector<HTMLInputElement>('dialog input');
+  const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  act(() => {
+    if (input !== null) {
+      descriptor?.set?.call(input, 'Parc de la Citadelle, très long nom');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
+  await settle();
+  const save = [...document.body.querySelectorAll<HTMLButtonElement>('dialog button')].find(
+    (b) => b.textContent === 'Save route',
+  );
+  expect(save?.getAttribute('aria-disabled')).toBe('true');
+  expect(sent.some(([cmd]) => cmd === 'save_activity_as_route')).toBe(false);
+
+  const withoutPositions: Series = { ...series };
+  delete withoutPositions.lat;
+  delete withoutPositions.lon;
+  serve({ detail: { ...detail, hasPositions: false }, series: withoutPositions });
+  const withoutGps = await open();
+  expect([...withoutGps.querySelectorAll('button')].map((b) => b.textContent)).not.toContain(
+    'Save as route',
   );
 });

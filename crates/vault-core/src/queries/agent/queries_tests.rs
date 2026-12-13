@@ -307,6 +307,8 @@ fn training_calendar_reads_without_db_filters_dates_and_validates_inputs() {
                     "2026-05-10".into(),
                     "2026-05-20".into(),
                 ],
+                route_id: None,
+                clear_route: false,
             },
         )
         .unwrap();
@@ -392,6 +394,8 @@ fn training_calendar_includes_completed_activities_without_gps() {
                 id: None,
                 template_id: tpl.id,
                 date: "2019-06-02".into(),
+                route_id: None,
+                clear_route: false,
             }),
         )
         .unwrap();

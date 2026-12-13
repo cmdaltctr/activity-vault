@@ -61,6 +61,20 @@ pub async fn set_agent_write_workouts(
     .await
 }
 
+/// Enables or disables AI place search, route planning and route writes for a profile.
+#[tauri::command]
+pub async fn set_agent_write_routes(
+    state: State<'_, SharedState>,
+    id: String,
+    enabled: bool,
+) -> Result<Profile, CommandError> {
+    let id = parse_id(&id)?;
+    blocking(&state, move |s| {
+        Ok(s.store.set_agent_write_routes(id, enabled)?)
+    })
+    .await
+}
+
 /// Sets or clears a profile's sex and birth year, which only rate VO2 Max.
 #[tauri::command]
 pub async fn set_fitness_details(

@@ -137,5 +137,7 @@ pub(crate) fn sample_workout(name: &str, sport: &str, notes: &str) -> SaveWorkou
                 SavedWorkoutTarget::Open,
             )),
         ],
+        route_id: None,
+        clear_route: false,
     }
 }

@@ -25,6 +25,8 @@ const TEMPLATE_INPUT: SaveWorkoutTemplateInput = {
   name: '4x400',
   sport: 'running',
   notes: 'Track session',
+  routeId: 'route-1',
+  clearRoute: false,
   blocks: [
     {
       kind: 'step',
@@ -57,6 +59,7 @@ const TEMPLATE_INPUT: SaveWorkoutTemplateInput = {
 const ENTRY_INPUT: SetCalendarEntryInput = {
   templateId: TEMPLATE_ID,
   date: '2026-04-01',
+  clearRoute: false,
 };
 
 const cases: WrapperCase[] = [

@@ -1,4 +1,5 @@
-// Course FIT encoder and 1,000-point route thinner (task 5.1, design D3).
+// Course FIT encoder and 1,000-point route thinner (task 5.1, design D3), plus the saved-route
+// adapter with synthetic timestamps (add-saved-routes-and-routing, design D4).
 import { Encoder, Profile } from '@garmin/fitsdk';
 
 import { validateWatchName } from './name';
@@ -60,6 +61,70 @@ export function thinCoursePoints(
     if (pt !== undefined) out.push(pt);
   }
   return out;
+}
+
+/** Default speeds in m/s used to give a planned route timestamps (design D4). */
+export const ROUTE_SPEED_MPS = {
+  walking: 1.35,
+  hiking: 1.1,
+  running: 2.8,
+  cycling: 5.55,
+  generic: 1.5,
+} as const;
+
+function routeSpeed(sportKey: string): number {
+  return Object.hasOwn(ROUTE_SPEED_MPS, sportKey)
+    ? ROUTE_SPEED_MPS[sportKey as keyof typeof ROUTE_SPEED_MPS]
+    : ROUTE_SPEED_MPS.generic;
+}
+
+/**
+ * The saved-route fields the course encoder needs. Structural, so the generated `SavedRoute`
+ * binding is assignable to it.
+ */
+export interface SavedRouteForCourse {
+  name: string;
+  /** One of the route sports; an unknown key uses the generic speed. */
+  sport: string;
+  points: ReadonlyArray<{
+    lat: number;
+    lon: number;
+    altitudeM: number | null;
+    distanceM: number;
+  }>;
+  distanceM: number;
+}
+
+/**
+ * Builds the encoder input for a saved route (design D4). Points are thinned first to at most
+ * `MAX_COURSE_POINTS`, keeping the first and last. Then each point gets a strictly rising whole
+ * second: `t[0] = 0`, `t[i] = max(t[i-1] + 1, round(distance / speed))`, so dense or fast tracks
+ * never repeat a timestamp.
+ */
+export function courseInputFromSavedRoute(
+  route: SavedRouteForCourse,
+  name: string = route.name,
+  nowUnixS: number = Math.floor(Date.now() / 1000),
+): CourseInput {
+  const speed = routeSpeed(route.sport);
+  const thinned = thinCoursePoints(
+    route.points.map((pt) => ({ ...pt, timeS: 0 })),
+    MAX_COURSE_POINTS,
+  );
+  let previous = 0;
+  const points = thinned.map((pt, index) => {
+    const timeS = index === 0 ? 0 : Math.max(previous + 1, Math.round((pt.distanceM ?? 0) / speed));
+    previous = timeS;
+    return { ...pt, timeS };
+  });
+  return {
+    name,
+    sport: route.sport,
+    startTimeUtc: nowUnixS,
+    totalDistanceM: route.distanceM,
+    totalTimeS: previous,
+    points,
+  };
 }
 
 function writeMesg(encoder: Encoder, mesgNum: number, fields: Record<string, unknown>): void {

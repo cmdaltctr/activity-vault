@@ -34,8 +34,9 @@ use vault_core::{Error, Uuid};
 
 use crate::error::CommandError;
 use crate::guard::{UpdateGuard, Work};
-use crate::maps::search::PhotonThrottle;
 use crate::maps::{MapEndpoints, build_http_client};
+use crate::net_throttle::FileThrottle;
+use crate::routes::RoutingEndpoints;
 use crate::watch_queue::{WatchLease, WatchQueue};
 
 #[path = "state_calendar.rs"]
@@ -46,6 +47,8 @@ mod import;
 mod imported_workouts;
 #[path = "state_rebuild.rs"]
 mod rebuild;
+#[path = "state_routes.rs"]
+mod routes;
 #[path = "state_watch.rs"]
 mod watch;
 #[path = "state_watch_ops.rs"]
@@ -61,9 +64,11 @@ pub enum PickKind {
     Folder,
     /// A `.zip` file.
     Zip,
+    /// A `.gpx` file (saved routes).
+    Gpx,
 }
 
-/// Shows the folder or zip dialog and returns the chosen path, or `None` when the user
+/// Shows the folder, zip or GPX dialog and returns the chosen path, or `None` when the user
 /// cancels. The app passes one that calls `tauri-plugin-dialog`; tests pass a fake.
 pub type Picker = Box<dyn Fn(PickKind) -> Option<PathBuf> + Send + Sync>;
 
@@ -123,8 +128,12 @@ pub struct AppState {
     pub watch_mount_delay: Duration,
     /// Upstream URLs for Photon place search and OpenFreeMap downloads (overridden in tests).
     pub map_endpoints: MapEndpoints,
-    /// >= 1 req/s rate limiter for outbound Photon place searches.
-    pub photon_throttle: Arc<PhotonThrottle>,
+    /// Cross-process >= 1 req/s limit for Photon place searches (`<data>/net/`).
+    pub photon_throttle: FileThrottle,
+    /// Upstream Valhalla URL for "Snap to paths" (overridden in tests).
+    pub routing_endpoints: RoutingEndpoints,
+    /// Cross-process >= 1.1 s limit for Valhalla routing requests (`<data>/net/`).
+    pub valhalla_throttle: FileThrottle,
     /// Shared HTTP client reused across map searches and downloads.
     map_http: Mutex<Option<reqwest::Client>>,
     /// Cached `packs.json` list for fast `av-map://` tile lookups; cleared on write/delete.
@@ -147,6 +156,8 @@ impl AppState {
 
     /// State with a given store. Tests pass a store with a fixed time zone.
     pub fn with_store(paths: VaultPaths, store: ProfileStore) -> Self {
+        let (photon_throttle, valhalla_throttle) =
+            (FileThrottle::photon(&paths), FileThrottle::valhalla(&paths));
         Self {
             paths,
             store,
@@ -158,7 +169,9 @@ impl AppState {
             watch_queue: Arc::default(),
             watch_mount_delay: DEFAULT_MOUNT_DELAY,
             map_endpoints: MapEndpoints::default(),
-            photon_throttle: Arc::new(PhotonThrottle::default()),
+            photon_throttle,
+            routing_endpoints: RoutingEndpoints::default(),
+            valhalla_throttle,
             map_http: Mutex::default(),
             map_packs: Mutex::default(),
             map_download: Arc::default(),

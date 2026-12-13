@@ -1,150 +1,108 @@
 // Workouts page (design D4, D5): saved workouts, imported Garmin Connect workouts,
-// Garmin Connect style step editor, Save and schedule, and Send to watch.
+// Garmin Connect style step editor with an optional default route (ADR-025), Save and schedule,
+// and Send to watch (the workout, or the workout and its route's course).
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
-import { HStack, Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout';
+import { Grid, GridSpan } from '@astryxdesign/core/Grid';
+import { useMediaQuery } from '@astryxdesign/core/hooks';
+import { Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
 
 import type { Profile } from '../../../ipc/bindings/Profile';
 import type { SavedWorkoutTemplate } from '../../../ipc/bindings/SavedWorkoutTemplate';
 import type { WatchStatus } from '../../../ipc/bindings/WatchStatus';
-import type { WriteOutcome } from '../../../ipc/bindings/WriteOutcome';
 import { getTrainingCalendar } from '../../../ipc/calendar';
-import { sendWorkoutToWatch } from '../../../ipc/watch-ops';
-import { WatchTargetSelect } from '../../watch/components/WatchTargetSelect';
-import type { WatchTargetState } from '../../watch/hooks/use-watch-target';
-import { useWatchTransfer } from '../hooks/use-watch-transfer';
-import { useWorkoutEditor } from '../hooks/use-workout-editor';
-import { encodeWorkout, toWorkoutSport, type WorkoutInput } from '../lib/workout';
+import { RouteSelector } from '../../calendar/components/RouteSelector';
+import { useHasSavedWorkouts } from '../hooks/use-saved-workouts';
+import type { WorkoutEditorState } from '../hooks/use-workout-editor';
+import type { WorkoutRoute } from '../hooks/use-workout-route';
+import { useWorkoutsPage } from '../hooks/use-workouts-page';
+import type { WorkoutHandoff, WorkoutResume } from '../lib/handoff';
 import { ImportedWorkoutsSection } from './ImportedWorkoutsSection';
 import { SaveAndScheduleCard } from './SaveAndScheduleCard';
 import { SavedWorkoutsSection } from './SavedWorkoutsSection';
 import { WorkoutEditorFields } from './WorkoutEditorFields';
+import { WorkoutSendCard } from './WorkoutSendCard';
 
 interface WorkoutsPageProps {
   profile: Profile;
   mountedWatches: WatchStatus[];
   /** Saved template ID to load immediately into the editor (for example from Calendar). */
   initialTemplateId?: string | undefined;
+  /** The unsaved workout restored on return from the Routes builder. */
+  resume?: WorkoutResume | undefined;
   onOpenCalendar?: () => void;
+  /** Opens the Routes builder for a new route, carrying the unsaved workout (ADR-025). */
+  onNewRoute?: ((handoff: WorkoutHandoff) => void) | undefined;
 }
 
-function WorkoutSendCard({
-  target,
-  canSend,
-  sending,
-  problem,
-  outcome,
-  onSend,
+function WorkoutBuilderCard({
+  state,
+  route,
+  editingName,
+  onNewWorkout,
+  onNewRoute,
 }: {
-  target: WatchTargetState;
-  canSend: boolean;
-  sending: boolean;
-  problem: string | null;
-  outcome: WriteOutcome | null;
-  onSend: () => Promise<void>;
+  state: WorkoutEditorState;
+  route: WorkoutRoute;
+  editingName: string | null;
+  onNewWorkout: () => void;
+  onNewRoute: (() => void) | undefined;
 }) {
   return (
     <Card elevation="low" padding={5}>
-      <VStack gap={3}>
-        <WatchTargetSelect target={target} />
-        <HStack gap={3} vAlign="center" wrap="wrap">
-          <Button
-            label={sending ? 'Sending...' : 'Send to watch'}
-            variant="primary"
-            isDisabled={!canSend}
-            {...(target.isMounted ? {} : { tooltip: 'Plug in your watch' })}
-            clickAction={onSend}
-          />
-          {!target.isMounted && (
-            <Text type="supporting" color="secondary">
-              {target.hasWatch
-                ? 'Plug in your watch'
-                : 'Link a Garmin watch during import first, then plug it in.'}
-            </Text>
-          )}
-        </HStack>
-        {problem !== null && <Banner status="error" collapsible={false} title={problem} />}
-        {outcome !== null && (
+      <VStack gap={4}>
+        {editingName !== null && (
           <Banner
-            status="success"
+            status="info"
             collapsible={false}
-            title={`Workout written to GARMIN/NEWFILES (${outcome.written[0]?.watchName ?? ''})`}
-            description="Eject the watch cleanly from Finder so the watch imports the workout."
+            title={`Editing "${editingName}"`}
+            description="Saving updates this template in place and keeps its calendar dates."
+            endContent={<Button label="New workout" size="sm" onClick={onNewWorkout} />}
           />
         )}
+        <WorkoutEditorFields state={state} />
+        <RouteSelector
+          routes={route.routes}
+          value={route.value}
+          onChange={route.onChange}
+          label="Route (optional)"
+          description="New calendar dates of this workout use this route unless you pick another."
+          onNewRoute={onNewRoute}
+        />
       </VStack>
     </Card>
   );
 }
 
-function templateToInput(template: SavedWorkoutTemplate): WorkoutInput {
-  return {
-    name: template.name,
-    sport: toWorkoutSport(template.sport),
-    notes: template.notes,
-    blocks: template.blocks,
-  };
-}
+/** Page width when the saved list sits beside the builder (matches the Activity side-by-side width). */
+const SIDE_BY_SIDE_CONTENT_WIDTH = 1440;
+const SINGLE_COLUMN_CONTENT_WIDTH = 760;
+/** Viewport width from which saved workouts sit beside the builder (as on the Routes page). */
+const WIDE_QUERY = '(min-width: 1100px)';
+/** The saved list scrolls inside this height, so a long list does not push the builder down. */
+const SAVED_LIST_HEIGHT = '75vh';
 
 function WorkoutsPageBody({
-  profile,
-  mountedWatches,
-  initialTemplate,
   onOpenCalendar,
+  ...init
 }: Omit<WorkoutsPageProps, 'initialTemplateId'> & {
   initialTemplate?: SavedWorkoutTemplate | undefined;
 }) {
-  const state = useWorkoutEditor(
-    initialTemplate === undefined ? undefined : templateToInput(initialTemplate),
-  );
-  const transfer = useWatchTransfer(profile.watches, mountedWatches);
-  const [editingTemplate, setEditingTemplate] = useState<{ id: string; name: string } | null>(() =>
-    initialTemplate === undefined ? null : { id: initialTemplate.id, name: initialTemplate.name },
-  );
+  const page = useWorkoutsPage(init);
+  const { state, route, editingTemplate } = page;
+  const hasSaved = useHasSavedWorkouts(init.profile.id);
+  // Side by side (1 : 2) on a wide window; on a narrower one each section takes the full width.
+  const isWide = useMediaQuery(WIDE_QUERY);
+  const isSideBySide = hasSaved && isWide;
   const workout = state.validInput;
-  const canSend = transfer.target.isMounted && workout !== null && !transfer.sending;
-
-  function handleLoadSaved(template: SavedWorkoutTemplate) {
-    state.actions.load(templateToInput(template));
-    setEditingTemplate({ id: template.id, name: template.name });
-  }
-
-  function handleLoadImported(input: WorkoutInput) {
-    setEditingTemplate(null);
-    state.actions.load(input);
-  }
-
-  function handleNewWorkout() {
-    setEditingTemplate(null);
-    state.actions.reset();
-  }
-
-  function handleDeletedSaved(templateId: string) {
-    setEditingTemplate((curr) => (curr?.id === templateId ? null : curr));
-  }
-
-  function handleSavedTemplate(saved: SavedWorkoutTemplate) {
-    setEditingTemplate((curr) =>
-      curr?.id === saved.id ? { id: saved.id, name: saved.name } : curr,
-    );
-  }
-
-  async function handleSend() {
-    if (!transfer.target.isMounted || workout === null || transfer.sending) return;
-    await transfer.runSend(
-      (unitId) => sendWorkoutToWatch(unitId, workout.name, encodeWorkout(workout)),
-      'Could not send workout to watch.',
-    );
-  }
 
   return (
     <Layout
       height="fill"
-      contentWidth={760}
+      contentWidth={hasSaved ? SIDE_BY_SIDE_CONTENT_WIDTH : SINGLE_COLUMN_CONTENT_WIDTH}
       header={
         <LayoutHeader hasDivider padding={5}>
           <VStack gap={1}>
@@ -157,44 +115,44 @@ function WorkoutsPageBody({
       }
       content={
         <LayoutContent padding={6}>
-          <VStack gap={5}>
-            <SavedWorkoutsSection
-              profileId={profile.id}
-              activeId={editingTemplate?.id ?? null}
-              onLoad={handleLoadSaved}
-              onDeleted={handleDeletedSaved}
-            />
-            <ImportedWorkoutsSection profileId={profile.id} onLoad={handleLoadImported} />
-            <Card elevation="low" padding={5}>
-              <VStack gap={4}>
-                {editingTemplate !== null && (
-                  <Banner
-                    status="info"
-                    collapsible={false}
-                    title={`Editing "${editingTemplate.name}"`}
-                    description="Saving updates this template in place and keeps its calendar dates."
-                    endContent={<Button label="New workout" size="sm" onClick={handleNewWorkout} />}
-                  />
-                )}
-                <WorkoutEditorFields state={state} />
+          <Grid columns={isSideBySide ? 3 : 1} gap={5} align="start">
+            {hasSaved && (
+              <VStack
+                isScrollable
+                height={SAVED_LIST_HEIGHT}
+                padding={1}
+                className={isSideBySide ? 'av-sticky-route' : undefined}
+              >
+                <SavedWorkoutsSection
+                  profileId={init.profile.id}
+                  activeId={editingTemplate?.id ?? null}
+                  onLoad={page.loadSaved}
+                  onDeleted={page.deletedSaved}
+                />
               </VStack>
-            </Card>
-            <SaveAndScheduleCard
-              profileId={profile.id}
-              workout={workout}
-              editingTemplate={editingTemplate}
-              onSavedTemplate={handleSavedTemplate}
-              onOpenCalendar={onOpenCalendar}
-            />
-            <WorkoutSendCard
-              target={transfer.target}
-              canSend={canSend}
-              sending={transfer.sending}
-              problem={transfer.problem}
-              outcome={transfer.outcome}
-              onSend={handleSend}
-            />
-          </VStack>
+            )}
+            <GridSpan columns={isSideBySide ? 2 : 'full'}>
+              <VStack gap={5}>
+                <ImportedWorkoutsSection profileId={init.profile.id} onLoad={page.loadImported} />
+                <WorkoutBuilderCard
+                  state={state}
+                  route={route}
+                  editingName={editingTemplate?.name ?? null}
+                  onNewWorkout={page.newWorkout}
+                  onNewRoute={page.newRoute}
+                />
+                <SaveAndScheduleCard
+                  profileId={init.profile.id}
+                  workout={workout}
+                  routeFields={route.fields}
+                  editingTemplate={editingTemplate}
+                  onSavedTemplate={page.savedTemplate}
+                  onOpenCalendar={onOpenCalendar}
+                />
+                <WorkoutSendCard send={page.send} workout={workout} route={route.selected} />
+              </VStack>
+            </GridSpan>
+          </Grid>
         </LayoutContent>
       }
     />

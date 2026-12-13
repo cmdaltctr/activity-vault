@@ -93,6 +93,21 @@ export interface WorkoutInput {
   blocks: WorkoutBlock[];
 }
 
+/** A saved template as builder input. Structural, so the `SavedWorkoutTemplate` binding fits. */
+export function templateToInput(template: {
+  name: string;
+  sport: string;
+  notes: string;
+  blocks: WorkoutBlock[];
+}): WorkoutInput {
+  return {
+    name: template.name,
+    sport: toWorkoutSport(template.sport),
+    notes: template.notes,
+    blocks: template.blocks,
+  };
+}
+
 export const MAX_STEP_NOTES_CHARS = 200;
 export const MAX_WORKOUT_NOTES_CHARS = 512;
 export const MAX_REPEAT_COUNT = 99;

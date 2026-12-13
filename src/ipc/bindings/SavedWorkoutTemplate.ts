@@ -36,4 +36,10 @@ timeCreated: number,
 /**
  * Last modification time in Unix seconds (UTC).
  */
-updatedAt: number, };
+updatedAt: number, 
+/**
+ * Default saved route ID in `routes.json`, if any (ADR-025). New calendar entries of
+ * this workout copy it when they are scheduled without a route choice. Deleting the
+ * route clears it; readers treat an unknown ID (after a crash) as no route.
+ */
+routeId?: string | null, };

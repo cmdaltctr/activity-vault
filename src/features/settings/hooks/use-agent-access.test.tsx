@@ -15,6 +15,7 @@ const PROFILE: Profile = {
   timeZone: 'Europe/London',
   agentAccess: 'off',
   agentWriteWorkouts: false,
+  agentWriteRoutes: false,
   sex: null,
   birthYear: null,
   watches: [],
@@ -125,6 +126,41 @@ test('a failed workout-write save says why and keeps the stored setting', async 
   await settle();
   expect(access().writeProblem).toBe('The write setting could not be saved.');
   expect(access().canWriteWorkouts).toBe(false);
+  expect(onChanged).not.toHaveBeenCalled();
+});
+
+test('toggling route writes saves it for this profile and a failure keeps the stored setting', async () => {
+  const sent: [string, unknown][] = [];
+  mockIPC((cmd, args) => {
+    sent.push([cmd, args]);
+    const { enabled } = args as { enabled: boolean };
+    return { ...PROFILE, agentWriteRoutes: enabled };
+  });
+  const { access, onChanged, client } = await renderHook();
+  const invalidate = vi.spyOn(client, 'invalidateQueries');
+  expect(access().canWriteRoutes).toBe(false);
+
+  act(() => {
+    access().setWriteRoutes(true);
+  });
+  await settle();
+  expect(access().canWriteRoutes).toBe(true);
+  expect(sent).toEqual([['set_agent_write_routes', { id: PROFILE.id, enabled: true }]]);
+  expect(onChanged).toHaveBeenCalledWith({ ...PROFILE, agentWriteRoutes: true });
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: PROFILES_KEY });
+  expect(access().routeWriteProblem).toBeNull();
+  expect(access().canWriteWorkouts).toBe(false);
+});
+
+test('a failed route-write save says why and keeps the stored setting', async () => {
+  mockIPC(() => throwValue({ kind: 'io', message: 'The route setting could not be saved.' }));
+  const { access, onChanged } = await renderHook();
+  act(() => {
+    access().setWriteRoutes(true);
+  });
+  await settle();
+  expect(access().routeWriteProblem).toBe('The route setting could not be saved.');
+  expect(access().canWriteRoutes).toBe(false);
   expect(onChanged).not.toHaveBeenCalled();
 });
 
