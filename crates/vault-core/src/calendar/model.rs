@@ -35,6 +35,9 @@ pub const VALID_WORKOUT_SPORTS: [&str; 6] = [
     "running", "cycling", "walking", "hiking", "swimming", "generic",
 ];
 
+/// Maximum serial numbers of deleted templates one calendar remembers (ADR-027).
+pub const MAX_DELETED_SERIAL_NUMBERS: usize = 200;
+
 /// The whole `training-calendar.json` file for one profile.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -46,6 +49,11 @@ pub struct TrainingCalendar {
     pub templates: Vec<SavedWorkoutTemplate>,
     /// Calendar dates pinned to saved workout templates.
     pub entries: Vec<CalendarEntry>,
+    /// FIT serial numbers of deleted templates, oldest first, at most
+    /// [`MAX_DELETED_SERIAL_NUMBERS`] (ADR-027). Calendar sync removes the watch schedule
+    /// entries this app wrote for them. Absent in files written before this field existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deleted_serial_numbers: Vec<u32>,
 }
 
 impl Default for TrainingCalendar {
@@ -54,7 +62,23 @@ impl Default for TrainingCalendar {
             version: FORMAT_VERSION,
             templates: Vec::new(),
             entries: Vec::new(),
+            deleted_serial_numbers: Vec::new(),
         }
+    }
+}
+
+impl TrainingCalendar {
+    /// Remembers the serial number of a deleted template once, dropping the oldest serials
+    /// beyond [`MAX_DELETED_SERIAL_NUMBERS`].
+    pub(crate) fn remember_deleted_serial(&mut self, serial_number: u32) {
+        if !self.deleted_serial_numbers.contains(&serial_number) {
+            self.deleted_serial_numbers.push(serial_number);
+        }
+        let excess = self
+            .deleted_serial_numbers
+            .len()
+            .saturating_sub(MAX_DELETED_SERIAL_NUMBERS);
+        self.deleted_serial_numbers.drain(..excess);
     }
 }
 

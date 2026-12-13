@@ -1,18 +1,22 @@
-//! Saves one parsed activity after its original file is archived (task 5.4, design D2).
+//! Saves the parsed activities of one file after it is archived (task 5.4, design D2;
+//! multisport legs: ADR-028, design D5).
 //!
-//! The UI decodes each new file and sends the [`ParsedActivity`]; Rust then:
+//! The UI decodes each new file and sends its legs, one [`ParsedActivity`] per session
+//! (one for most files); Rust then:
 //!
 //! 1. skips a file whose hash the profile has seen with any status ("duplicate file");
-//! 2. refuses source bytes that no longer hash to the hash found at scan time, and
-//!    streams whose columns differ in length;
+//! 2. refuses source bytes that no longer hash to the hash found at scan time, and legs
+//!    that do not belong together ([`check_legs`]);
 //! 3. records a file whose `(device_serial, time_created)` is already stored as
-//!    `duplicate_activity`, with no archive copy;
+//!    `duplicate_activity`, with no archive copy. The check is per file: a skipped file
+//!    adds none of its legs;
 //! 4. writes and verifies the archive copy;
-//! 5. stores the `files`, `devices`, `activities`, `laps` and `streams` rows in one
-//!    transaction, only after the archive copy is confirmed.
+//! 5. stores the `files` row and every leg's `devices`, `activities`, `laps` and `streams`
+//!    rows in one transaction, only after the archive copy is confirmed.
 //!
-//! If step 5 fails, the archived file stays. It is valid, and a later import or a rebuild
-//! picks it up. Files that cannot be decoded go to [`record_skipped`] instead.
+//! If step 5 fails, no leg is stored and the archived file stays. It is valid, and a later
+//! import or a rebuild picks it up. Files that cannot be decoded go to [`record_skipped`]
+//! instead.
 
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -23,7 +27,7 @@ use ts_rs::TS;
 
 pub use super::save_monitoring::save_monitoring;
 use crate::archive::{check_sha256, seen_status, sha256_hex, write_archive};
-use crate::domain::{FileStatus, ParsedActivity, Streams};
+use crate::domain::{FileStatus, MultisportKind, ParsedActivity, Streams};
 use crate::{Error, Result, db};
 
 /// One source file as the import runner has it, read again just before saving.
@@ -52,19 +56,20 @@ pub enum SaveOutcome {
     DuplicateActivity,
 }
 
-/// Archives a new file and stores its activity (design D2). See the module docs for the steps.
+/// Archives a new file and stores its legs (design D2, D5). See the module docs for the
+/// steps.
 ///
 /// # Errors
 /// - [`Error::InvalidInput`] when the hash is not valid, the source bytes changed since
-///   the scan, or the streams are inconsistent.
+///   the scan, or the legs fail [`check_legs`]. Nothing is written.
 /// - [`Error::Io`] when the archive copy cannot be written or verified. Nothing is stored.
-/// - [`Error::Sqlite`] when the database refuses a row. The transaction is rolled back and
-///   the verified archive copy stays.
+/// - [`Error::Sqlite`] when the database refuses a row. The transaction is rolled back, no
+///   leg is stored, and the verified archive copy stays.
 pub fn save_activity(
     conn: &mut Connection,
     archive_dir: &Path,
     source: &SourceFile<'_>,
-    parsed: &ParsedActivity,
+    legs: &[ParsedActivity],
 ) -> Result<SaveOutcome> {
     let sha = source.sha256;
     if seen_status(conn, sha)?.is_some() {
@@ -79,9 +84,9 @@ pub fn save_activity(
     }
     // Refuse bad parsed data before anything is written, so no archive copy is left
     // without its `files` row.
-    parsed.streams.check_lengths()?;
+    let first = check_legs(legs)?;
     let size = to_size(source.bytes.len())?;
-    if activity_exists(conn, parsed.device_serial, parsed.time_created)? {
+    if activity_exists(conn, first.device_serial, first.time_created)? {
         insert_file(
             conn,
             INSERT_SKIPPED_FILE,
@@ -102,9 +107,61 @@ pub fn save_activity(
         size,
         FileStatus::Imported,
     )?;
-    insert_activity(&tx, sha, parsed)?;
+    insert_legs(&tx, sha, legs)?;
     tx.commit()?;
     Ok(SaveOutcome::Imported)
+}
+
+/// Checks that a file's legs can be stored together (design D5) and returns the first.
+///
+/// - There is at least one leg, and leg `k` has `session_index` `k`.
+/// - No leg starts before the leg before it (equal starts are allowed, design D1).
+/// - Every leg has the first leg's `device_serial`, `device_product`, `time_created` and
+///   `multisport`, and `multisport` is set exactly when there are two or more legs.
+/// - Every leg's streams have columns of one length.
+///
+/// # Errors
+/// [`Error::InvalidInput`] when any check fails.
+pub(crate) fn check_legs(legs: &[ParsedActivity]) -> Result<&ParsedActivity> {
+    let Some(first) = legs.first() else {
+        return Err(Error::InvalidInput(
+            "The file holds no activity to store.".into(),
+        ));
+    };
+    if first.multisport.is_some() != (legs.len() >= 2) {
+        return Err(legs_do_not_match());
+    }
+    if legs
+        .windows(2)
+        .any(|pair| pair[1].start_time_utc < pair[0].start_time_utc)
+    {
+        return Err(legs_do_not_match());
+    }
+    for (index, leg) in legs.iter().enumerate() {
+        let in_order = usize::try_from(leg.session_index).is_ok_and(|i| i == index);
+        let same_file = leg.device_serial == first.device_serial
+            && leg.device_product == first.device_product
+            && leg.time_created == first.time_created
+            && leg.multisport == first.multisport;
+        if !(in_order && same_file) {
+            return Err(legs_do_not_match());
+        }
+        leg.streams.check_lengths()?;
+    }
+    Ok(first)
+}
+
+fn legs_do_not_match() -> Error {
+    Error::InvalidInput(
+        "The activities read from this file do not belong together, so it was not stored.".into(),
+    )
+}
+
+/// Inserts every leg of the file `sha`, in leg order. Run it inside the caller's
+/// transaction, after [`check_legs`].
+pub(crate) fn insert_legs(conn: &Connection, sha: &str, legs: &[ParsedActivity]) -> Result<()> {
+    legs.iter()
+        .try_for_each(|leg| insert_activity(conn, sha, leg))
 }
 
 /// Records a file that is not imported (`not_activity`, `damaged` or `duplicate_activity`)
@@ -171,8 +228,8 @@ pub(crate) fn activity_exists(
 }
 
 /// Inserts the `devices` (when new), `activities`, `laps`, `activity_efforts` and `streams`
-/// rows for one activity whose `files` row is `sha`. Run it inside the caller's transaction.
-pub(crate) fn insert_activity(conn: &Connection, sha: &str, parsed: &ParsedActivity) -> Result<()> {
+/// rows for one leg whose `files` row is `sha`.
+fn insert_activity(conn: &Connection, sha: &str, parsed: &ParsedActivity) -> Result<()> {
     conn.execute(
         "INSERT INTO devices (serial, product) VALUES (?1, ?2) ON CONFLICT (serial) DO NOTHING",
         params![parsed.device_serial, parsed.device_product],
@@ -180,16 +237,18 @@ pub(crate) fn insert_activity(conn: &Connection, sha: &str, parsed: &ParsedActiv
     let p = parsed;
     let hr_zones_json = p.hr_zones.as_ref().map(serde_json::to_string).transpose()?;
     conn.execute(
-        "INSERT INTO activities (file_sha256, device_serial, time_created, sport, sub_sport, \
-         start_time_utc, utc_offset_s, offset_estimated, distance, elapsed_time, moving_time, \
-         timer_time, ascent, descent, min_altitude, max_altitude, avg_heart_rate, max_heart_rate, \
-         calories, avg_speed, max_speed, avg_cadence, max_cadence, steps, avg_power, max_power, \
-         aerobic_training_effect, anaerobic_training_effect, hr_zones_json, pool_length, \
-         num_lengths) \
+        "INSERT INTO activities (file_sha256, session_index, multisport, device_serial, \
+         time_created, sport, sub_sport, start_time_utc, utc_offset_s, offset_estimated, \
+         distance, elapsed_time, moving_time, timer_time, ascent, descent, min_altitude, \
+         max_altitude, avg_heart_rate, max_heart_rate, calories, avg_speed, max_speed, \
+         avg_cadence, max_cadence, steps, avg_power, max_power, aerobic_training_effect, \
+         anaerobic_training_effect, hr_zones_json, pool_length, num_lengths) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, \
-         ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31)",
+         ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33)",
         params![
             sha,
+            p.session_index,
+            p.multisport.map(MultisportKind::as_str),
             p.device_serial,
             p.time_created,
             p.sport,
@@ -333,3 +392,7 @@ fn now_unix() -> i64 {
 #[cfg(test)]
 #[path = "save_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "save_legs_tests.rs"]
+mod legs_tests;

@@ -43,7 +43,9 @@ pub enum WriteKind {
 /// One file in a watch write batch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WriteFile {
-    /// Plain filename only (no folders, no separators). Kept on system restore.
+    /// For system restore, the on-watch file name: a plain filename (no folders, no
+    /// separators). For every other kind, a label only, recorded as
+    /// `WrittenFile::original_name`; the file is written under a generated name.
     pub name: String,
     /// Complete `.fit` file bytes.
     pub bytes: Vec<u8>,
@@ -114,7 +116,7 @@ fn write_to_newfiles_inner<P: FnMut(WatchProgress)>(
     if batch.files.is_empty() {
         return Err(Error::InvalidInput("Nothing to write to the watch.".into()));
     }
-    validate_file_names(&batch.files)?;
+    validate_file_names(batch.kind, &batch.files)?;
     check_free_space(&batch.files, available_free_bytes)?;
 
     let garmin = resolve_garmin_dir(volume)?;
@@ -163,16 +165,20 @@ fn free_bytes_for(volume: &Path) -> Result<u64> {
     Ok(stat.f_bavail.saturating_mul(block_size))
 }
 
-fn validate_file_names(files: &[WriteFile]) -> Result<()> {
+/// Only system restore keeps `file.name` as the on-watch file name, so only it needs the
+/// single-filename check. Every other kind gets a generated `[A-Z0-9]{8}.FIT` name and keeps
+/// `file.name` only as a label (`WrittenFile::original_name`), which may hold `/` or `\`
+/// (for example a workout called `5x1km @ 4:30/km`).
+fn validate_file_names(kind: WriteKind, files: &[WriteFile]) -> Result<()> {
     for file in files {
         let name = &file.name;
-        let bad = name.is_empty()
-            || name == "."
-            || name == ".."
-            || name.contains('/')
-            || name.contains('\\')
-            || name.contains('\0');
-        if bad {
+        if name.is_empty() || name.contains('\0') {
+            return Err(Error::InvalidInput(
+                "Each file sent to the watch needs a valid name.".into(),
+            ));
+        }
+        let path_shaped = name == "." || name == ".." || name.contains('/') || name.contains('\\');
+        if kind == WriteKind::SystemRestore && path_shaped {
             return Err(Error::InvalidInput(
                 "Watch file names must be a single filename without folders.".into(),
             ));

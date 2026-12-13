@@ -24,7 +24,9 @@ mod file_status;
 mod monitoring;
 mod streams;
 
-pub use activity::{ActivityEffort, HrZone, HrZoneSource, HrZones, Lap, ParsedActivity};
+pub use activity::{
+    ActivityEffort, HrZone, HrZoneSource, HrZones, Lap, MultisportKind, ParsedActivity,
+};
 pub use agent_access::AgentAccess;
 pub use app::{AppInfo, UpdateInfo, UpdateProgress};
 pub use file_status::FileStatus;

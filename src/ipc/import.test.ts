@@ -18,8 +18,8 @@ import { expectIpcError, expectSends, type WrapperCase } from './test-helpers';
 
 const SESSION = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const noProgress = (): void => undefined;
-// Only its identity matters: the wrapper passes it on unchanged.
-const parsed = { sport: 'running' } as ParsedActivity;
+// Only their identity matters: the wrapper passes the legs on unchanged.
+const legs = [{ sport: 'running' }, { sport: 'cycling' }] as ParsedActivity[];
 const parsedMonitoring = {
   deviceSerial: 1,
   days: [],
@@ -50,9 +50,9 @@ const cases: WrapperCase[] = [
   ],
   [
     'saveImportFile',
-    () => saveImportFile(SESSION, 2, parsed),
+    () => saveImportFile(SESSION, 2, legs),
     'save_import_file',
-    { sessionId: SESSION, index: 2, parsed },
+    { sessionId: SESSION, index: 2, activities: legs },
   ],
   [
     'importJsonFile',

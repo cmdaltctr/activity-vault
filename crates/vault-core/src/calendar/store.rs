@@ -159,6 +159,7 @@ mod tests {
                 route_id: None,
             }],
             entries: vec![entry()],
+            deleted_serial_numbers: vec![7, 9],
         }
     }
 
@@ -258,6 +259,7 @@ mod tests {
                 route_id: None,
             }],
             entries: vec![entry()],
+            deleted_serial_numbers: Vec::new(),
         }
     }
 
@@ -315,6 +317,21 @@ mod tests {
             r#"{"version":2,"templates":[{"id":"t","name":"Run","sport":"running","blocks":[],"serialNumber":1,"timeCreated":1,"updatedAt":1}],"entries":[]}"#,
         );
         assert_eq!(load(&path).unwrap().templates[0].notes, "");
+    }
+
+    #[test]
+    fn deleted_serials_default_to_empty_and_an_empty_list_is_not_written() {
+        let (_dir, path) = temp_file();
+        write(&path, r#"{"version":2,"templates":[],"entries":[]}"#);
+        let loaded = load(&path).unwrap();
+        assert!(loaded.deleted_serial_numbers.is_empty());
+        save(&path, &loaded).unwrap();
+        let on_disk: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert!(on_disk.get("deletedSerialNumbers").is_none());
+
+        save(&path, &sample()).unwrap();
+        let on_disk: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(on_disk["deletedSerialNumbers"], json!([7, 9]));
     }
 
     #[test]

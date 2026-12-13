@@ -4,6 +4,7 @@ use rusqlite::{Connection, named_params};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use super::multisport::{MultisportRef, multisport_columns, multisport_ref};
 use super::period::LocalRange;
 use crate::Result;
 
@@ -64,16 +65,20 @@ pub struct ActivityRow {
     pub avg_heart_rate: Option<u8>,
     /// Ascent in metres.
     pub ascent: Option<f64>,
+    /// The multisport activity this row is a leg of; `None` for a single-session file.
+    pub multisport: Option<MultisportRef>,
 }
 
-const LIST_SQL: &str = "\
-    SELECT id, start_time_utc, utc_offset_s, sport, sub_sport, distance, moving_time, \
-           elapsed_time, avg_heart_rate, ascent \
-    FROM activities \
-    WHERE (:sport IS NULL OR sport = :sport) \
-      AND start_time_utc + utc_offset_s >= :start \
-      AND start_time_utc + utc_offset_s < :end \
-    ORDER BY start_time_utc DESC, id DESC";
+const LIST_SQL: &str = concat!(
+    "SELECT a.id, a.start_time_utc, a.utc_offset_s, a.sport, a.sub_sport, a.distance, \
+            a.moving_time, a.elapsed_time, a.avg_heart_rate, a.ascent, ",
+    multisport_columns!(),
+    " FROM activities a \
+     WHERE (:sport IS NULL OR a.sport = :sport) \
+       AND a.start_time_utc + a.utc_offset_s >= :start \
+       AND a.start_time_utc + a.utc_offset_s < :end \
+     ORDER BY a.start_time_utc DESC, a.id DESC"
+);
 
 /// Lists the activities that match `filter`, newest first (by start instant).
 ///
@@ -101,18 +106,22 @@ pub fn list_activities(conn: &Connection, filter: &ActivityFilter) -> Result<Vec
                 elapsed_time: row.get(7)?,
                 avg_heart_rate: row.get(8)?,
                 ascent: row.get(9)?,
+                multisport: multisport_ref(row, 10)?,
             })
         },
     )?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// The sport keys that have at least one activity, in alphabetical order.
+/// The sport keys that have at least one activity, in alphabetical order. Never
+/// `transition`: a transition is a leg of a multisport activity, not a sport (design D2).
 ///
 /// # Errors
 /// [`crate::Error::Sqlite`] when the query fails.
 pub fn list_sports(conn: &Connection) -> Result<Vec<String>> {
-    let mut stmt = conn.prepare_cached("SELECT DISTINCT sport FROM activities ORDER BY sport")?;
+    let mut stmt = conn.prepare_cached(
+        "SELECT DISTINCT sport FROM activities WHERE sport <> 'transition' ORDER BY sport",
+    )?;
     let rows = stmt.query_map([], |row| row.get(0))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }

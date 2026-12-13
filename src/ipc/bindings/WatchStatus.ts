@@ -17,6 +17,12 @@ model: string,
  */
 ownerId: string | null, 
 /**
- * Activity files the open profile has not seen with any status. 0 means "Up to date".
+ * Files in the activity and monitoring folders that the open profile has not seen with
+ * any status. 0 means "Up to date".
  */
-newFiles: number, };
+newFiles: number, 
+/**
+ * How many of `new_files` are in the monitoring folder (daily steps and heart rate),
+ * so the banner does not call them activities.
+ */
+newMonitoringFiles: number, };

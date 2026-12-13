@@ -106,6 +106,10 @@ function useCalendarMutations(profileId: string): CalendarMutations {
 
 interface CalendarDataState extends CalendarMutations {
   calendar: TrainingCalendar;
+  /**
+   * Rows dated in the loaded range, plus every other leg of a multisport file with a leg in it,
+   * which may be dated outside the range (D9). The grid builders read only the dates on screen.
+   */
   activities: CalendarActivityRow[];
   /** Saved routes a schedule entry can link to; empty while loading or when they fail to load. */
   routes: SavedRouteSummary[];

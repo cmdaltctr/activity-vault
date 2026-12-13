@@ -112,6 +112,7 @@ impl AppState {
                 "Database rebuild complete",
                 Some(serde_json::json!({
                     "filesRead": counts.files_read,
+                    "activityFiles": counts.activity_files_stored,
                     "activities": counts.activities_stored,
                     "monitoring": counts.monitoring_stored,
                     "json": counts.json_stored,

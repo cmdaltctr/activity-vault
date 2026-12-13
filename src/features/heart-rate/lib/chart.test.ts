@@ -34,6 +34,13 @@ function summary(overrides: Partial<HeartRateSummary>): HeartRateSummary {
   };
 }
 
+const onCursor = (): void => undefined;
+
+function intradayPoint(minuteOfDay: number, value: number): HeartRatePoint {
+  const label = formatMinuteOfDay(minuteOfDay);
+  return { date: '2026-12-06', label, minuteOfDay, resting: null, high: null, value };
+}
+
 function dailyPoint(
   date: string,
   label: string,
@@ -105,18 +112,59 @@ describe('buildChartModel', () => {
       }),
       'day1',
     );
+    // The 6.5 hours between the two samples get a null point, so the line breaks there.
     expect(model).toEqual({
       kind: 'intraday',
-      minutes: [360, 750],
-      values: [62, 88],
-      labels: ['06:00', '12:30'],
+      minutes: [360, 361, 750],
+      values: [62, null, 88],
+      labels: ['06:00', '06:01', '12:30'],
       date: '2026-12-06',
     });
     if (model === null) throw new Error('expected intraday model');
     expect(chartData(model)).toEqual([
-      [360, 750],
-      [62, 88],
+      [360, 361, 750],
+      [62, null, 88],
     ]);
+  });
+
+  test('breaks the 1 Day line where samples are more than 30 minutes apart', () => {
+    const model = buildChartModel(
+      summary({
+        startDate: '2026-12-06',
+        endDate: '2026-12-06',
+        points: [
+          intradayPoint(360, 60),
+          intradayPoint(361, 62),
+          // 30 minutes after the last sample: still one line.
+          intradayPoint(391, 70),
+          // 31 minutes later: the watch was off, so a gap.
+          intradayPoint(422, 75),
+          intradayPoint(900, 80),
+        ],
+      }),
+      'day1',
+    );
+    if (model === null || model.kind !== 'intraday') throw new Error('expected intraday model');
+    expect(model.minutes).toEqual([360, 361, 391, 392, 422, 423, 900]);
+    expect(model.values).toEqual([60, 62, 70, null, 75, null, 80]);
+    expect(model.labels).toHaveLength(model.minutes.length);
+    const opts = chartOptions({ model, colours: COLOURS, size: { width: 1, height: 1 }, onCursor });
+    expect(opts.series[1]?.spanGaps).toBe(false);
+  });
+
+  test('gap points change neither the y scale, the sample dots nor the hover readout', () => {
+    // Twelve samples, each 2 hours apart: eleven gaps, but still only twelve samples.
+    const points = Array.from({ length: 12 }, (_, i) => intradayPoint(i * 120, 60 + i * 10));
+    const model = buildChartModel(summary({ endDate: '2026-12-06', points }), 'day1');
+    if (model === null || model.kind !== 'intraday') throw new Error('expected intraday model');
+    expect(model.values.filter((v) => v !== null)).toHaveLength(12);
+    const opts = chartOptions({ model, colours: COLOURS, size: { width: 1, height: 1 }, onCursor });
+    expect(opts.scales?.y?.range).toEqual([0, yAxisMax([60, 170])]);
+    expect(opts.series[1]?.points?.show).toBe(true);
+    // Index 1 is the gap after the first sample: no reading, like an idle cursor.
+    expect(model.values[1]).toBeNull();
+    expect(hoverReadout(model, 1)).toBeNull();
+    expect(hoverReadout(model, 2)).toMatchObject({ value: '70 bpm' });
   });
 
   test('builds Resting and High series for days7, weeks4 and year1', () => {

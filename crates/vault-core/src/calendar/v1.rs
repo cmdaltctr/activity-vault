@@ -66,6 +66,7 @@ pub(super) fn upgrade(bytes: &[u8]) -> Result<TrainingCalendar> {
         version: FORMAT_VERSION,
         templates: old.templates.into_iter().map(upgrade_template).collect(),
         entries: old.entries,
+        deleted_serial_numbers: Vec::new(),
     })
 }
 

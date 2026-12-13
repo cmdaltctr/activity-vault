@@ -2,7 +2,9 @@
 //!
 //! [`ProfileStore`] is the only writer of `profiles.json`. Each change loads the file,
 //! checks the rules, and saves it atomically. A lock inside the store runs changes one at
-//! a time, so two app commands cannot lose each other's change. The MCP server only reads
+//! a time, so two app commands, or a command and an iCloud sync merge, cannot lose each
+//! other's change. Deletes and watch owner changes are also recorded in the file, so iCloud
+//! sync carries them to the other Mac (ADR-026). The MCP server only reads
 //! (with [`ProfileStore::list`] or [`ProfileStore::get`]) on every tool call, so an access
 //! level change in the app applies at once (design D11).
 //!
@@ -13,6 +15,7 @@ mod fitness;
 mod model;
 pub(crate) mod store;
 mod time_zone;
+mod tracking;
 mod watches;
 
 use std::path::Path;
@@ -20,6 +23,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use uuid::Uuid;
 
+pub(crate) use model::{DeletedProfile, ProfilesFile, WatchOwner};
 pub use model::{FORMAT_VERSION, MAX_NAME_CHARS, PALETTE, Profile, Sex, Watch};
 pub use time_zone::mac_time_zone;
 
@@ -55,6 +59,11 @@ impl ProfileStore {
         }
     }
 
+    /// The folders this store reads and writes.
+    pub(crate) fn paths(&self) -> &VaultPaths {
+        &self.paths
+    }
+
     /// All profiles, in creation order. An empty list when `profiles.json` does not exist.
     ///
     /// # Errors
@@ -84,10 +93,10 @@ impl ProfileStore {
     pub fn create(&self, name: &str, colour: &str) -> Result<Profile> {
         let _guard = self.lock();
         let path = self.paths.profiles_file();
-        let mut profiles = store::load(&path)?;
+        let mut file = store::load_file(&path)?;
         let name = model::clean_name(name)?;
         model::check_colour(colour)?;
-        model::check_name_free(&profiles, &name, None)?;
+        model::check_name_free(&file.profiles, &name, None)?;
         let profile = Profile {
             id: Uuid::new_v4(),
             name,
@@ -101,8 +110,8 @@ impl ProfileStore {
             watches: Vec::new(),
         };
         std::fs::create_dir_all(self.paths.archive_dir(profile.id))?;
-        profiles.push(profile.clone());
-        if let Err(err) = store::save(&path, &profiles) {
+        file.profiles.push(profile.clone());
+        if let Err(err) = store::save_file(&path, &file) {
             // The folder is new and empty, so removing it loses nothing. If the removal
             // fails too, an empty folder that no profile names is harmless.
             let _ = std::fs::remove_dir_all(self.paths.profile_dir(profile.id));
@@ -201,7 +210,7 @@ impl ProfileStore {
     }
 
     /// Deletes a profile: `mover` moves its folder to the Bin, then the entry leaves
-    /// `profiles.json`. In the app `mover` is [`move_to_bin`]; tests pass a fake so they do
+    /// `profiles.json` and the delete is recorded there for iCloud sync. In the app `mover` is [`move_to_bin`]; tests pass a fake so they do
     /// not fill the real Bin.
     ///
     /// The caller must close the profile's open database connection first (the Tauri
@@ -211,25 +220,42 @@ impl ProfileStore {
     /// [`Error::NotFound`] for an unknown ID; any error from `mover`, in which case
     /// `profiles.json` is unchanged; [`Error::Io`] when the write fails.
     pub fn delete(&self, id: Uuid, mover: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
-        self.update(|profiles| {
-            let index = position(profiles, id)?;
+        self.update_file(|file| {
+            let index = position(&file.profiles, id)?;
             let folder = self.paths.profile_dir(id);
             if folder.exists() {
                 mover(&folder)?;
             }
-            profiles.remove(index);
+            file.profiles.remove(index);
+            tracking::record_delete(file, id);
             Ok(())
         })
     }
 
     /// Loads the profiles, applies `change` and saves them, all under the lock.
     /// Nothing is saved when `change` fails.
-    fn update<T>(&self, change: impl FnOnce(&mut Vec<Profile>) -> Result<T>) -> Result<T> {
+    pub(crate) fn update<T>(
+        &self,
+        change: impl FnOnce(&mut Vec<Profile>) -> Result<T>,
+    ) -> Result<T> {
+        self.update_file(|file| change(&mut file.profiles))
+    }
+
+    /// Loads the whole file with its history, applies `change` and saves it when it changed,
+    /// all under the lock. Nothing is saved when `change` fails. Every writer, iCloud sync
+    /// included, goes through here.
+    pub(crate) fn update_file<T>(
+        &self,
+        change: impl FnOnce(&mut ProfilesFile) -> Result<T>,
+    ) -> Result<T> {
         let _guard = self.lock();
         let path = self.paths.profiles_file();
-        let mut profiles = store::load(&path)?;
-        let result = change(&mut profiles)?;
-        store::save(&path, &profiles)?;
+        let before = store::load_file(&path)?;
+        let mut file = before.clone();
+        let result = change(&mut file)?;
+        if file != before {
+            store::save_file(&path, &file)?;
+        }
         Ok(result)
     }
 

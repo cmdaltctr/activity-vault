@@ -1,5 +1,5 @@
 use super::*;
-use crate::queries::test_support::{Seed, insert, new_db, utc};
+use crate::queries::test_support::{Seed, insert, insert_legs, new_db, triathlon_seeds, utc};
 
 const H: i32 = 3600;
 
@@ -210,4 +210,64 @@ fn period_json_is_tagged_by_kind() {
     );
     let decl = SportTotals::decl(&ts_rs::Config::default());
     assert!(decl.contains("movingTime: number | null"), "{decl}");
+}
+
+/// A triathlon on 14 June 2026 whose transitions have a distance, as some watches record.
+fn seed_triathlon(conn: &rusqlite::Connection) -> Vec<i64> {
+    let mut legs = triathlon_seeds("2026-06-14");
+    legs[1].distance = Some(150.0);
+    legs[3].distance = Some(120.0);
+    insert_legs(conn, "triathlon", &legs)
+}
+
+#[test]
+fn triathlon_legs_count_in_their_own_sport_and_transitions_not_at_all() {
+    let (_dir, conn) = new_db();
+    seed_triathlon(&conn);
+    let rows = totals(&conn, &month(2026, 6)).unwrap();
+    let summary: Vec<(&str, u32, Option<f64>, Option<f64>)> = rows
+        .iter()
+        .map(|r| (r.sport.as_str(), r.count, r.distance, r.moving_time))
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            ("cycling", 1, Some(40_000.0), Some(4_200.0)),
+            ("open_water", 1, Some(1_500.0), Some(1_800.0)),
+            ("running", 1, Some(10_000.0), Some(2_700.0)),
+        ]
+    );
+    for period in [
+        TotalsPeriod::Year { year: 2026 },
+        TotalsPeriod::Range {
+            from: "2026-06-14".into(),
+            to: "2026-06-14".into(),
+        },
+    ] {
+        let sports: Vec<String> = totals(&conn, &period)
+            .unwrap()
+            .into_iter()
+            .map(|r| r.sport)
+            .collect();
+        assert_eq!(sports, ["cycling", "open_water", "running"], "{period:?}");
+    }
+}
+
+#[test]
+fn the_monthly_chart_holds_no_transition() {
+    let (_dir, conn) = new_db();
+    seed_triathlon(&conn);
+    let chart = monthly_distance(&conn, 2026).unwrap();
+    let june: Vec<(&str, f64)> = chart
+        .iter()
+        .map(|s| (s.sport.as_str(), s.distance[5]))
+        .collect();
+    assert_eq!(
+        june,
+        [
+            ("cycling", 40_000.0),
+            ("open_water", 1_500.0),
+            ("running", 10_000.0)
+        ]
+    );
 }

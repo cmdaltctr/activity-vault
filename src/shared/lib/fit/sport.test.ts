@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { snakeCase, sportNames } from './sport';
+import { fitSportName, isFootSport, isRunSport, snakeCase, sportNames } from './sport';
 
 describe('snakeCase', () => {
   test.each([
@@ -48,5 +48,40 @@ describe('sportNames (spec activity-list, "Sport names")', () => {
   test('a missing or unknown (numeric) sport is generic, never empty', () => {
     expect(sportNames(undefined, undefined)).toEqual({ sport: 'generic', subSport: null });
     expect(sportNames(250, 200)).toEqual({ sport: 'generic', subSport: null });
+  });
+});
+
+describe('fitSportName keeps the parent FIT sport the key can hide', () => {
+  test('running/street keys as street but its FIT sport is running', () => {
+    expect(sportNames('running', 'street').sport).toBe('street');
+    expect(fitSportName('running')).toBe('running');
+  });
+
+  test('a two-word sport is snake_case; a missing or numeric one is generic', () => {
+    expect(fitSportName('fitnessEquipment')).toBe('fitness_equipment');
+    expect(fitSportName(undefined)).toBe('generic');
+    expect(fitSportName(250)).toBe('generic');
+  });
+});
+
+describe('isFootSport and isRunSport follow the FIT sport', () => {
+  test.each([
+    ['running', 'virtual_activity', true, true],
+    ['walking', 'casual_walking', true, false],
+    ['hiking', null, true, false],
+    ['mountaineering', null, true, false],
+    // A sport that does not say how the body moves: the sub-sport decides.
+    ['fitness_equipment', 'treadmill', true, true],
+    ['fitness_equipment', 'indoor_walking', true, false],
+    ['generic', 'track', true, true],
+    ['fitness_equipment', 'elliptical', false, false],
+    ['fitness_equipment', null, false, false],
+    // A named sport wins over a running sub-sport name.
+    ['cycling', 'track', false, false],
+    ['cycling', 'virtual_activity', false, false],
+    ['training', 'indoor_walking', false, false],
+  ] as const)('%s/%s: foot %s, run %s', (sport, subSport, foot, run) => {
+    expect(isFootSport(sport, subSport)).toBe(foot);
+    expect(isRunSport(sport, subSport)).toBe(run);
   });
 });

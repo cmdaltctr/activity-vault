@@ -19,6 +19,7 @@ const PROFILE = { id: '11111111-1111-4111-8111-111111111111', timeZone: 'Europe/
 const SESSION = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const COUNTS: RebuildCounts = {
   filesRead: 3,
+  activityFilesStored: 1,
   activitiesStored: 1,
   monitoringStored: 0,
   jsonStored: 0,
@@ -110,7 +111,7 @@ describe('runRebuild (design D13, spec activity-import "Rebuild" and "Rebuild fa
     expect(sent[2]?.[1]).toMatchObject({
       sessionId: SESSION,
       index: 0,
-      parsed: { sport: 'walking' },
+      activities: [{ sport: 'walking', sessionIndex: 0 }],
     });
     expect(sent[4]).toEqual([
       'skip_rebuilt_file',
@@ -137,7 +138,20 @@ describe('runRebuild (design D13, spec activity-import "Rebuild" and "Rebuild fa
       new AbortController().signal,
       () => undefined,
     );
-    expect(sent[2]?.[1]).toMatchObject({ parsed: { utcOffsetS: 9 * 3600 } });
+    expect(sent[2]?.[1]).toMatchObject({ activities: [{ utcOffsetS: 9 * 3600 }] });
+  });
+
+  test('a multisport file is inserted once with every leg in order', async () => {
+    const { sent, commands } = mockRebuild({ files: [bytes('triathlon.fit')] });
+    await run().result;
+    expect(commands()).toEqual([
+      'begin_rebuild',
+      'read_rebuild_file',
+      'insert_rebuilt_file',
+      'commit_rebuild',
+    ]);
+    const { activities } = sent[2]?.[1] as { activities: { sessionIndex: number }[] };
+    expect(activities.map((a) => a.sessionIndex)).toEqual([0, 1, 2, 3, 4]);
   });
 
   test('an archive with no files commits at once', async () => {
@@ -389,25 +403,48 @@ describe('runRebuild with Garmin Connect JSON files (ADR-017)', () => {
   });
 });
 
-describe('rebuildRows', () => {
+describe('rebuildRows (design D5)', () => {
   test('lists every count with its label, for the result rows', () => {
     expect(
       rebuildRows({
-        filesRead: 75,
-        activitiesStored: 72,
-        monitoringStored: 0,
+        filesRead: 347,
+        activityFilesStored: 40,
+        activitiesStored: 44,
+        monitoringStored: 300,
         jsonStored: 4,
         duplicatesSkipped: 1,
         damaged: 1,
         notActivity: 1,
       }),
     ).toEqual([
-      { label: 'Original files read', value: 75 },
-      { label: 'Activities stored', value: 72 },
+      { label: 'Original files read', value: 347 },
+      { label: 'Activity files stored', value: 40 },
+      { label: 'Monitoring files stored', value: 300 },
       { label: 'Garmin Connect files stored', value: 4 },
       { label: 'Duplicates skipped', value: 1 },
       { label: 'Damaged files', value: 1 },
       { label: 'Files with no activity', value: 1 },
+      { label: 'Activities stored', value: 44 },
     ]);
+  });
+
+  test('the file rows add up to "Original files read"; "Activities stored" comes after them', () => {
+    // Distinct values, so a missing or doubled row cannot add up by chance. A triathlon file
+    // is one activity file and five activities.
+    const rows = rebuildRows({
+      filesRead: 1 + 2 + 4 + 8 + 16 + 32,
+      activityFilesStored: 1,
+      activitiesStored: 5,
+      monitoringStored: 2,
+      jsonStored: 4,
+      duplicatesSkipped: 8,
+      damaged: 16,
+      notActivity: 32,
+    });
+    const [read, ...rest] = rows;
+    const activities = rest.pop();
+    expect(read?.label).toBe('Original files read');
+    expect(rest.reduce((sum, row) => sum + row.value, 0)).toBe(read?.value);
+    expect(activities).toEqual({ label: 'Activities stored', value: 5 });
   });
 });

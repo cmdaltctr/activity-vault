@@ -73,7 +73,8 @@ struct Shared {
 struct Entry {
     watch: String,
     sha256: String,
-    activity: ParsedActivity,
+    /// The file's activities, one per session (a multisport file has several).
+    activities: Vec<ParsedActivity>,
 }
 
 /// One original file from the backup: its name (stored as `files.source_name`) and bytes.
@@ -180,7 +181,7 @@ fn save_all(
                 source_name: &source.name,
                 bytes: &source.bytes,
             };
-            save_activity(conn, archive_dir, &file, &entry.activity)
+            save_activity(conn, archive_dir, &file, &entry.activities)
                 .unwrap_or_else(|err| panic!("{watch}: saving failed: {err}"))
         })
         .collect()

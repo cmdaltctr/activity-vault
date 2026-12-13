@@ -72,7 +72,7 @@ fn a_json_file_is_never_saved_as_fit_and_a_fit_file_never_as_json() {
     let fit_as_json = session.import_json(&mut p.conn, &p.archive_dir, 0);
     assert_eq!(fit_as_json.unwrap_err().kind(), "invalid_input");
     let parsed = outdoor_run(3_000_000_001, 1_700_000_000);
-    let json_as_fit = session.save(&mut p.conn, &p.archive_dir, 1, &parsed);
+    let json_as_fit = session.save(&mut p.conn, &p.archive_dir, 1, &[parsed]);
     assert_eq!(json_as_fit.unwrap_err().kind(), "invalid_input");
     assert!(dump(&p.conn, "files").is_empty());
     // Both files still wait for the right call.

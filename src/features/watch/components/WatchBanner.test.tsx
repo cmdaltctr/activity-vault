@@ -9,7 +9,13 @@ import type { WatchImport } from '../hooks/use-watch-import';
 import { bannerItems } from '../lib/watch-banner';
 import { WatchBanner } from './WatchBanner';
 
-const FENIX: WatchStatus = { unitId: 1, model: 'fenix 3 HR', ownerId: 'me', newFiles: 4 };
+const FENIX: WatchStatus = {
+  unitId: 1,
+  model: 'fenix 3 HR',
+  ownerId: 'me',
+  newFiles: 4,
+  newMonitoringFiles: 0,
+};
 
 function runner(phase: ImportPhase = { name: 'idle' }): ImportRunner {
   return {
@@ -57,7 +63,11 @@ test('new activities: the text and an Import button that imports this watch', as
 
 test('up to date: no Import button', async () => {
   const { container } = await render(
-    <WatchBanner runner={runner()} watch={watch([{ ...FENIX, newFiles: 0 }])} link={vi.fn()} />,
+    <WatchBanner
+      runner={runner()}
+      watch={watch([{ ...FENIX, newFiles: 0, newMonitoringFiles: 0 }])}
+      link={vi.fn()}
+    />,
   );
   expect(container.textContent).toContain('Up to date');
   expect(buttons(container)).not.toContain('Import');
@@ -117,7 +127,15 @@ test('a running import replaces the banner with its progress and Cancel', async 
 });
 
 test('the summary uses the spec wording; no files found says so', async () => {
-  const counts = { imported: 72, duplicates: 0, notActivity: 0, failed: [], skippedEntries: 0 };
+  const counts = {
+    imported: 72,
+    activityFiles: 72,
+    activities: 72,
+    duplicates: 0,
+    notActivity: 0,
+    failed: [],
+    skippedEntries: 0,
+  };
   const done = runner({ name: 'finished', total: 72, cancelled: false, counts });
   const { container } = await render(
     <WatchBanner runner={done} watch={watch([])} link={vi.fn()} />,
@@ -130,7 +148,11 @@ test('the summary uses the spec wording; no files found says so', async () => {
 
 test('dismissing Up to date hides the banner until the watch state changes or it mounts again', async () => {
   const { container, unmount } = await render(
-    <WatchBanner runner={runner()} watch={watch([{ ...FENIX, newFiles: 0 }])} link={vi.fn()} />,
+    <WatchBanner
+      runner={runner()}
+      watch={watch([{ ...FENIX, newFiles: 0, newMonitoringFiles: 0 }])}
+      link={vi.fn()}
+    />,
   );
   expect(container.textContent).toContain('Up to date');
   const closeButton = container.querySelector<HTMLButtonElement>(

@@ -45,17 +45,18 @@ pub async fn read_import_file(
     Ok(Response::new(bytes))
 }
 
-/// Archives file `index` and stores its parsed activity.
+/// Archives file `index` and stores its activities, one per session (leg), in one
+/// transaction (ADR-028).
 #[tauri::command]
 pub async fn save_import_file(
     state: State<'_, SharedState>,
     session_id: String,
     index: u32,
-    parsed: ParsedActivity,
+    activities: Vec<ParsedActivity>,
 ) -> Result<SaveOutcome, CommandError> {
     blocking(&state, move |s| {
         s.with_import(&session_id, |session, conn, archive_dir| {
-            session.save(conn, archive_dir, index, &parsed)
+            session.save(conn, archive_dir, index, &activities)
         })
     })
     .await

@@ -174,11 +174,21 @@ fn save_stores_the_activity_once_and_a_new_plan_sees_it() {
     let mut session = plan_of(&source, &profile.conn);
     let run = outdoor_run(SERIAL, 1_000_000_000);
 
-    let outcome = session.save(&mut profile.conn, &profile.archive_dir, 0, &run);
+    let outcome = session.save(
+        &mut profile.conn,
+        &profile.archive_dir,
+        0,
+        std::slice::from_ref(&run),
+    );
     assert_eq!(outcome.unwrap(), SaveOutcome::Imported);
     let archived = crate::archive::read_archived(&profile.archive_dir, &sha256_hex(b"run file"));
     assert_eq!(archived.unwrap(), b"run file");
-    not_waiting(session.save(&mut profile.conn, &profile.archive_dir, 0, &run));
+    not_waiting(session.save(
+        &mut profile.conn,
+        &profile.archive_dir,
+        0,
+        std::slice::from_ref(&run),
+    ));
     not_waiting(session.read_file(0));
     session.finish().unwrap();
 
@@ -195,11 +205,15 @@ fn save_reports_a_duplicate_activity_from_another_file() {
     let run = outdoor_run(SERIAL, 1_000_000_000);
     let archive = profile.archive_dir.clone();
     assert_eq!(
-        session.save(&mut profile.conn, &archive, 0, &run).unwrap(),
+        session
+            .save(&mut profile.conn, &archive, 0, std::slice::from_ref(&run))
+            .unwrap(),
         SaveOutcome::Imported
     );
     assert_eq!(
-        session.save(&mut profile.conn, &archive, 1, &run).unwrap(),
+        session
+            .save(&mut profile.conn, &archive, 1, std::slice::from_ref(&run))
+            .unwrap(),
         SaveOutcome::DuplicateActivity
     );
     assert_eq!(
@@ -216,11 +230,17 @@ fn a_failed_save_leaves_the_file_waiting() {
     let mut run = outdoor_run(SERIAL, 1_000_000_000);
     run.streams.time.pop(); // stream columns of unequal length are refused
     let archive = profile.archive_dir.clone();
-    assert!(session.save(&mut profile.conn, &archive, 0, &run).is_err());
+    assert!(
+        session
+            .save(&mut profile.conn, &archive, 0, std::slice::from_ref(&run))
+            .is_err()
+    );
 
     let run = outdoor_run(SERIAL, 1_000_000_000);
     assert_eq!(
-        session.save(&mut profile.conn, &archive, 0, &run).unwrap(),
+        session
+            .save(&mut profile.conn, &archive, 0, std::slice::from_ref(&run))
+            .unwrap(),
         SaveOutcome::Imported
     );
 }
@@ -432,7 +452,12 @@ fn a_watch_import_leaves_every_file_on_the_watch_unchanged() {
     for (index, time) in [(0, 1_000_000_000), (1, 1_000_000_600)] {
         session.read_file(index).unwrap();
         let run = outdoor_run(SERIAL, time);
-        let outcome = session.save(&mut profile.conn, &archive, index, &run);
+        let outcome = session.save(
+            &mut profile.conn,
+            &archive,
+            index,
+            std::slice::from_ref(&run),
+        );
         assert_eq!(outcome.unwrap(), SaveOutcome::Imported);
     }
     session

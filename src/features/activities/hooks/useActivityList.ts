@@ -15,7 +15,8 @@ import {
   type FilterOption,
   type ListFilters,
 } from '../lib/filters';
-import { toListRow, type ListRow } from '../lib/rows';
+import { groupRows } from '../lib/group-rows';
+import { toListRows, type ListRow } from '../lib/rows';
 import {
   clampPageSize,
   DEFAULT_PAGE_SIZE,
@@ -51,7 +52,10 @@ export interface ActivityList {
   end: number;
   totalCount: number;
   setPage: (page: number) => void;
-  /** Visible page rows; `undefined` until the first list arrives. */
+  /**
+   * Visible page rows; `undefined` until the first list arrives. A multisport group is one
+   * row with its legs as children, so it counts once and is never split across pages.
+   */
   rows: ListRow[] | undefined;
   /** The first failed read, with a message the user can act on. */
   error: Error | null;
@@ -127,12 +131,16 @@ export function useActivityList(profileId: string): ActivityList {
   const sports = useQuery({ queryKey: ['profile', profileId, 'sports'], queryFn: listSports });
   const years = useQuery({ queryKey: ['profile', profileId, 'years'], queryFn: listYears });
 
+  const entries = useMemo(
+    () => (activities.data === undefined ? undefined : groupRows(activities.data)),
+    [activities.data],
+  );
   const sliced = useMemo(() => {
-    if (activities.data === undefined) return undefined;
-    const sorted = sortActivities(activities.data, table.sort);
+    if (entries === undefined) return undefined;
+    const sorted = sortActivities(entries, table.sort);
     const paged = paginateRows(sorted, table.page, table.pageSize);
-    return { ...paged, rows: paged.items.map(toListRow) };
-  }, [activities.data, table.sort, table.page, table.pageSize]);
+    return { ...paged, rows: toListRows(paged.items) };
+  }, [entries, table.sort, table.page, table.pageSize]);
 
   return {
     filters,

@@ -129,7 +129,163 @@ function timerEvent(timestamp, eventType) {
 }
 
 /**
- * Encodes one activity file.
+ * Seconds spent in each heart-rate zone. Bucket k holds the time at or below
+ * boundaries[k] (and above the one before); the last bucket is above every boundary.
+ * Each interval between two samples counts towards the zone of its later sample.
+ */
+function zoneSeconds(samples, boundaries) {
+  const seconds = new Array(boundaries.length + 1).fill(0);
+  for (let i = 1; i < samples.length; i += 1) {
+    const { hr } = samples[i];
+    if (hr === undefined) continue;
+    const zone = boundaries.findIndex((high) => hr <= high);
+    seconds[zone === -1 ? boundaries.length : zone] += samples[i].t - samples[i - 1].t;
+  }
+  return seconds;
+}
+
+function timeInZoneMesg(referenceMesg, referenceIndex, summary, samples, zones) {
+  return {
+    timestamp: summary.timestamp,
+    referenceMesg,
+    referenceIndex,
+    timeInHrZone: zoneSeconds(samples, zones.boundaries),
+    hrZoneHighBoundary: zones.boundaries,
+    hrCalcType: 'percentMaxHr',
+    maxHeartRate: zones.maxHeartRate,
+  };
+}
+
+/** The single-session spec form as a one-entry session list. */
+function sessionList(spec) {
+  if (spec.sessions !== undefined) return spec.sessions;
+  const { sport, subSport, samples, lapEnds, lengths, lapExtras, sessionExtras } = spec;
+  return [{ sport, subSport, samples, lapEnds, lengths, lapExtras, sessionExtras }];
+}
+
+/**
+ * Builds the summary messages of one session: its laps (global message indices from
+ * firstLap), the session itself and, when zones are given, one time_in_zone per lap and
+ * one for the session. Sample times are shifted by the session offset first.
+ */
+function planSession(session, index, firstLap, options) {
+  const { start } = options;
+  const lapEnds = session.lapEnds;
+  const lapExtras = session.lapExtras ?? [];
+  const offset = session.offset ?? 0;
+  const samples = session.samples.map((s) => (offset === 0 ? s : { ...s, t: s.t + offset }));
+  const isLast = index === options.sessionCount - 1;
+  const laps = [];
+  let lapStart = 0;
+  lapEnds.forEach((end, k) => {
+    const lapSamples = samples.slice(lapStart, end + 1);
+    const mesg = {
+      ...summarise(lapSamples, start),
+      messageIndex: firstLap + k,
+      event: 'lap',
+      eventType: 'stop',
+      lapTrigger: k === lapEnds.length - 1 ? 'sessionEnd' : 'distance',
+      sport: session.sport,
+      subSport: session.subSport,
+      ...lapExtras[k],
+    };
+    const zones =
+      options.zones && timeInZoneMesg('lap', firstLap + k, mesg, lapSamples, options.zones);
+    laps.push({ end, mesg, zones });
+    lapStart = end;
+  });
+
+  const summary = summarise(samples, start);
+  // The last session's timestamp is the time the file was saved, after the leg ended.
+  const saved = isLast ? addSeconds(summary.timestamp, options.savedAfter) : summary.timestamp;
+  const mesg = {
+    ...summary,
+    timestamp: saved,
+    messageIndex: index,
+    event: 'session',
+    eventType: 'stop',
+    trigger: isLast ? 'activityEnd' : 'autoMultiSport',
+    sport: session.sport,
+    subSport: session.subSport,
+    firstLapIndex: options.lapIndices && lapEnds.length > 0 ? firstLap : undefined,
+    numLaps: options.lapIndices ? lapEnds.length : undefined,
+    ...session.sessionExtras,
+  };
+  const zones = options.zones && timeInZoneMesg('session', index, mesg, samples, options.zones);
+  const sport = { sport: session.sport, subSport: session.subSport };
+  return { samples, laps, mesg, zones, sport, end: summary.timestamp, lengths: session.lengths };
+}
+
+/**
+ * Every record in time order: each session's samples, then records outside any session.
+ * When two samples share a timestamp only the later one is written as a record, so a
+ * sample on a leg boundary belongs to the leg that starts there.
+ */
+function recordTimeline(plans, strays) {
+  const items = plans.flatMap((plan, si) =>
+    plan.samples.map((sample, k) => ({ sample, si, k, last: k === plan.samples.length - 1 })),
+  );
+  strays.forEach((sample) => items.push({ sample, si: -1, k: -1, last: false }));
+  items.sort((a, b) => a.sample.t - b.sample.t);
+  return items.map((item, i) => ({ ...item, write: items[i + 1]?.sample.t !== item.sample.t }));
+}
+
+/** Summary-last order: each lap and session right after the record that ends it. */
+function summaryLastMesgs(plans, timeline, options) {
+  const out = [[MesgNum.EVENT, timerEvent(options.start, 'start')]];
+  for (const { sample, si, k, last, write } of timeline) {
+    const plan = plans[si];
+    if (plan && k === 0 && options.sportMesgs) out.push([MesgNum.SPORT, plan.sport]);
+    if (write) out.push([MesgNum.RECORD, recordMesg(sample, options.start)]);
+    if (!plan) continue;
+    (plan.lengths ?? [])
+      .filter((length) => length.endIndex === k)
+      .forEach((length) => out.push([MesgNum.LENGTH, length.mesg]));
+    plan.laps
+      .filter((lap) => lap.end === k)
+      .forEach((lap) => {
+        out.push([MesgNum.LAP, lap.mesg]);
+        if (lap.zones) out.push([MesgNum.TIME_IN_ZONE, lap.zones]);
+      });
+    if (!last || si === plans.length - 1) continue;
+    out.push([MesgNum.SESSION, plan.mesg]);
+    if (plan.zones) out.push([MesgNum.TIME_IN_ZONE, plan.zones]);
+  }
+  const final = plans[plans.length - 1];
+  out.push([MesgNum.EVENT, timerEvent(final.end, 'stopAll')]);
+  out.push([MesgNum.SESSION, final.mesg]);
+  if (final.zones) out.push([MesgNum.TIME_IN_ZONE, final.zones]);
+  return out;
+}
+
+/** Summary-first order: every session, then every lap and length, then the records. */
+function summaryFirstMesgs(plans, timeline, options) {
+  const out = [];
+  plans.forEach((plan) => {
+    if (options.sportMesgs) out.push([MesgNum.SPORT, plan.sport]);
+    out.push([MesgNum.SESSION, plan.mesg]);
+    if (plan.zones) out.push([MesgNum.TIME_IN_ZONE, plan.zones]);
+  });
+  plans.forEach((plan) =>
+    plan.laps.forEach((lap) => {
+      out.push([MesgNum.LAP, lap.mesg]);
+      if (lap.zones) out.push([MesgNum.TIME_IN_ZONE, lap.zones]);
+    }),
+  );
+  plans.forEach((plan) =>
+    (plan.lengths ?? []).forEach((length) => out.push([MesgNum.LENGTH, length.mesg])),
+  );
+  out.push([MesgNum.EVENT, timerEvent(options.start, 'start')]);
+  timeline
+    .filter((item) => item.write)
+    .forEach(({ sample }) => out.push([MesgNum.RECORD, recordMesg(sample, options.start)]));
+  out.push([MesgNum.EVENT, timerEvent(plans[plans.length - 1].end, 'stopAll')]);
+  return out;
+}
+
+/**
+ * Encodes one activity file with one session (sport, subSport, samples, lapEnds, ...)
+ * or several (`sessions`).
  * @param {object} spec
  * @param {Date} spec.start          UTC start time (whole seconds).
  * @param {number | null} spec.serial  file_id.serial_number, or null to leave it out.
@@ -144,67 +300,64 @@ function timerEvent(timestamp, eventType) {
  * @param {object} [spec.sessionExtras]   Extra session fields (for example pool length).
  * @param {{ endIndex: number, mesg: object }[]} [spec.lengths]  Length messages, each
  *                                   written after the record at endIndex.
+ * @param {object[]} [spec.sessions] Several sessions in start order, each
+ *                                   { sport, subSport, offset, samples, lapEnds, lapExtras?,
+ *                                   sessionExtras?, lengths? }. `offset` is the leg start in
+ *                                   seconds after `start`; sample times are leg-relative.
+ *                                   Writes one sport message per session and an Activity
+ *                                   message of type autoMultiSport.
+ * @param {'summaryLast' | 'summaryFirst'} [spec.order]  Message order (default summaryLast).
+ * @param {boolean} [spec.lapIndices]     false leaves session first_lap_index and num_laps
+ *                                   out (default true).
+ * @param {{ boundaries: number[], maxHeartRate: number }} [spec.timeInZone]  When given,
+ *                                   writes one time_in_zone per lap and per session.
+ * @param {object[]} [spec.strayRecords]  Samples outside every session (t from `start`).
+ * @param {number} [spec.savedAfter]  Seconds between the last leg's end and the saved
+ *                                   timestamp of the last session and Activity (default 0).
  * @returns {Uint8Array}
  */
 export function encodeActivity(spec) {
-  const { start, samples, lapEnds, lengths = [], lapExtras = [], sessionExtras = {} } = spec;
+  const sessions = sessionList(spec);
+  const options = {
+    start: spec.start,
+    sessionCount: sessions.length,
+    savedAfter: spec.savedAfter ?? 0,
+    lapIndices: spec.lapIndices ?? true,
+    zones: spec.timeInZone ?? null,
+    sportMesgs: spec.sessions !== undefined,
+  };
+  let firstLap = 0;
+  const plans = sessions.map((session, index) => {
+    const plan = planSession(session, index, firstLap, options);
+    firstLap += session.lapEnds.length;
+    return plan;
+  });
+  const timeline = recordTimeline(plans, spec.strayRecords ?? []);
+  const body =
+    spec.order === 'summaryFirst'
+      ? summaryFirstMesgs(plans, timeline, options)
+      : summaryLastMesgs(plans, timeline, options);
+
   const encoder = new Encoder();
   encoder.onMesg(MesgNum.FILE_ID, {
     type: 'activity',
     manufacturer: 'development',
     product: 1,
     serialNumber: spec.serial ?? undefined,
-    timeCreated: start,
+    timeCreated: spec.start,
   });
-  encoder.onMesg(MesgNum.EVENT, timerEvent(start, 'start'));
-
-  let lapStart = 0;
-  let lapIndex = 0;
-  samples.forEach((sample, index) => {
-    encoder.onMesg(MesgNum.RECORD, recordMesg(sample, start));
-    lengths
-      .filter((length) => length.endIndex === index)
-      .forEach((length) => encoder.onMesg(MesgNum.LENGTH, length.mesg));
-    if (lapEnds[lapIndex] !== index) return;
-    encoder.onMesg(MesgNum.LAP, {
-      ...summarise(samples.slice(lapStart, index + 1), start),
-      messageIndex: lapIndex,
-      event: 'lap',
-      eventType: 'stop',
-      lapTrigger: lapIndex === lapEnds.length - 1 ? 'sessionEnd' : 'distance',
-      sport: spec.sport,
-      subSport: spec.subSport,
-      ...lapExtras[lapIndex],
-    });
-    lapStart = index;
-    lapIndex += 1;
-  });
-
-  const session = summarise(samples, start);
-  encoder.onMesg(MesgNum.EVENT, timerEvent(session.timestamp, 'stopAll'));
-  encoder.onMesg(MesgNum.SESSION, {
-    ...session,
-    messageIndex: 0,
-    event: 'session',
-    eventType: 'stop',
-    trigger: 'activityEnd',
-    sport: spec.sport,
-    subSport: spec.subSport,
-    firstLapIndex: lapEnds.length > 0 ? 0 : undefined,
-    numLaps: lapEnds.length,
-    ...sessionExtras,
-  });
+  body.forEach(([mesgNum, mesg]) => encoder.onMesg(mesgNum, mesg));
+  const saved = plans[plans.length - 1].mesg.timestamp;
   encoder.onMesg(MesgNum.ACTIVITY, {
-    timestamp: session.timestamp,
-    totalTimerTime: session.totalTimerTime,
-    numSessions: 1,
-    type: 'manual',
+    timestamp: saved,
+    totalTimerTime: plans.reduce((sum, plan) => sum + plan.mesg.totalTimerTime, 0),
+    numSessions: plans.length,
+    type: plans.length > 1 ? 'autoMultiSport' : 'manual',
     event: 'activity',
     eventType: 'stop',
     // local_date_time is not a date_time type in the SDK: the Encoder only accepts a
     // number of seconds since the FIT epoch here, not a Date.
-    localTimestamp:
-      spec.utcOffset === null ? undefined : fitSeconds(session.timestamp) + spec.utcOffset,
+    localTimestamp: spec.utcOffset === null ? undefined : fitSeconds(saved) + spec.utcOffset,
   });
   return encoder.close();
 }

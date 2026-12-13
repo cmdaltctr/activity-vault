@@ -7,7 +7,8 @@
 //! `routes.lock` and is written atomically (shared [`crate::storage`] helpers).
 //!
 //! Lock order: `routes.lock` is never held together with `training-calendar.lock`.
-//! [`delete_route`] releases the routes lock before it unlinks calendar entries.
+//! [`delete_route`] checks the route under the routes lock, unlinks calendar entries under
+//! the calendar lock, then removes the route under the routes lock again.
 
 mod gpx;
 mod math;
@@ -259,26 +260,32 @@ pub fn update_route_metadata(
     })
 }
 
-/// Deletes a route, then clears `routeId` on every calendar entry that linked it.
+/// Clears `routeId` on every calendar entry that links a route, then deletes the route.
 /// Returns how many calendar entries were unlinked; the entries stay scheduled.
 ///
 /// # Errors
 /// [`Error::NotFound`] for an unknown ID; [`Error::Json`] or [`Error::Io`] when reading
-/// or saving either file fails.
+/// or saving either file fails. When the calendar cannot be unlinked, nothing has
+/// changed, so the delete can simply be tried again.
 pub fn delete_route(paths: &VaultPaths, profile_id: Uuid, route_id: &str) -> Result<usize> {
     remove_route(paths, profile_id, route_id, |_| Ok(()))
 }
 
-/// [`delete_route`] with a `guard` run on the route under `routes.lock` before removal.
+/// [`delete_route`] with a `guard` run on the route under `routes.lock`, before the
+/// calendar is touched and again just before removal.
+///
+/// The calendar is unlinked first, so a failed unlink leaves the route and every link as
+/// they were. A crash after the unlink leaves the route with no links; a link made to it
+/// in between is left dangling once it is gone, which readers treat as no route. The two
+/// locks are taken one after the other, never together.
 pub(crate) fn remove_route(
     paths: &VaultPaths,
     profile_id: Uuid,
     route_id: &str,
-    guard: impl FnOnce(&SavedRoute) -> Result<()>,
+    guard: impl Fn(&SavedRoute) -> Result<()>,
 ) -> Result<usize> {
     let path = paths.routes_file(profile_id);
-    store::with_lock(&path, || {
-        let mut file = store::load(&path)?;
+    let guarded_index = |file: &RoutesFile| -> Result<usize> {
         let index = file
             .routes
             .iter()
@@ -287,11 +294,19 @@ pub(crate) fn remove_route(
         if let Some(route) = file.routes.get(index) {
             guard(route)?;
         }
+        Ok(index)
+    };
+    // An unknown or refused route never touches the calendar.
+    store::with_lock(&path, || guarded_index(&store::load(&path)?).map(drop))?;
+    let unlinked =
+        crate::calendar::unlink_route(&paths.training_calendar_file(profile_id), route_id)?;
+    store::with_lock(&path, || {
+        let mut file = store::load(&path)?;
+        let index = guarded_index(&file)?;
         file.routes.remove(index);
         store::save(&path, &file)
     })?;
-    // routes.lock is released: the calendar lock is never held at the same time.
-    crate::calendar::unlink_route(&paths.training_calendar_file(profile_id), route_id)
+    Ok(unlinked)
 }
 
 /// Imports a GPX file's track (or route) as a new `gpx` route named from the file.

@@ -13,11 +13,15 @@ use super::{ToolResult, VaultServer, plain};
 
 pub(super) const SQL_DESCRIPTION: &str = "Run exactly one read-only SQLite SELECT on a profile. \
 Stops after 2 seconds and returns at most 500 rows (truncated is true when rows were cut). \
-Readable tables: activities (id, device_serial, time_created, sport, sub_sport, \
-start_time_utc, utc_offset_s, offset_estimated, distance, elapsed_time, moving_time, timer_time, \
-ascent, descent, min_altitude, max_altitude, avg_heart_rate, max_heart_rate, calories, \
-avg_speed, max_speed, avg_cadence, max_cadence, steps, avg_power, max_power, \
-aerobic_training_effect, anaerobic_training_effect, hr_zones_json, pool_length, num_lengths), \
+Readable tables: activities (id, file_sha256, session_index, multisport, device_serial, \
+time_created, sport, sub_sport, start_time_utc, utc_offset_s, offset_estimated, distance, \
+elapsed_time, moving_time, timer_time, ascent, descent, min_altitude, max_altitude, \
+avg_heart_rate, max_heart_rate, calories, avg_speed, max_speed, avg_cadence, max_cadence, steps, \
+avg_power, max_power, aerobic_training_effect, anaerobic_training_effect, hr_zones_json, \
+pool_length, num_lengths). Each leg of a multisport file is its own activities row: the legs of \
+one file share file_sha256, session_index orders them from 0, and multisport is the kind \
+(triathlon, duathlon or multisport) on every leg, null for a single-session file. Transition \
+legs have sport 'transition'; the totals tools leave them out. Other tables: \
 laps (activity_id, lap_index, start_time_utc, elapsed_time, moving_time, timer_time, distance, \
 avg_speed, max_speed, avg_gap, avg_heart_rate, max_heart_rate, ascent, descent, calories, \
 avg_power, avg_cadence), activity_efforts (activity_id, sport_group, category, duration_s, \
@@ -59,7 +63,9 @@ impl VaultServer {
 
     #[tool(
         description = "List a profile's activities, newest first. Optional filters: \
-        sport, local year, local date range from and to (YYYY-MM-DD, both included)."
+        sport, local year, local date range from and to (YYYY-MM-DD, both included). Each leg \
+        of a multisport file is its own row; multisport gives its kind, the first leg's id, \
+        the leg count and the leg index, and is null for a single-session activity."
     )]
     async fn list_activities(
         &self,
@@ -72,8 +78,9 @@ impl VaultServer {
     }
 
     #[tool(
-        description = "Get one activity's summary, recording device and laps. Holds no \
-        positions."
+        description = "Get one activity's summary, recording device and laps, its multisport \
+        kind (null for a single-session activity) and the legs of its file (activity id, leg \
+        index and sport, in leg order). Holds no positions."
     )]
     async fn get_activity(&self, Parameters(input): Parameters<ActivityInput>) -> ToolResult {
         self.call("get_activity", move |v| {
@@ -100,7 +107,8 @@ impl VaultServer {
     #[tool(
         description = "Get totals per sport (count, distance, moving time, ascent) for a \
         local year, a year and month, or a date range from and to (YYYY-MM-DD). The same \
-        numbers as the app's totals page."
+        numbers as the app's totals page: each multisport leg counts in its own sport and \
+        transition legs are left out."
     )]
     async fn get_totals(&self, Parameters(input): Parameters<TotalsInput>) -> ToolResult {
         self.call("get_totals", move |v| {
@@ -112,8 +120,8 @@ impl VaultServer {
 
     #[tool(
         description = "Get monthly distance per sport (12 months, in metres) for a local \
-        calendar year. Sports with no distance in that year are omitted. Same numbers as \
-        the app's Totals chart."
+        calendar year. Sports with no distance in that year and transition legs are omitted. \
+        Same numbers as the app's Totals chart."
     )]
     async fn get_monthly_distance(
         &self,
@@ -189,8 +197,9 @@ impl VaultServer {
         description = "Get personal records for a sport group and time window ending on \
         reference_date (YYYY-MM-DD): canonical rows, achieved tab counts and dynamic \
         extraTabs. sport_group is steps, running, cycling, pool_swimming, strength, yoga \
-        or any recorded sport key (such as hiking or walking). period is weeks12, months6, \
-        year1 or all_time."
+        or any recorded sport key (such as hiking or walking). transition (the change between \
+        multisport legs) is not a sport: it has no tab and no record values. period is \
+        weeks12, months6, year1 or all_time."
     )]
     async fn get_personal_records(
         &self,

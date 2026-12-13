@@ -118,31 +118,47 @@ pub(super) fn flag(obj: &Obj, key: &str) -> bool {
     }
 }
 
-/// The first of `keys` that holds a time, as Unix seconds (UTC).
+/// Unix seconds of 0001-01-01T00:00:00Z and of 9999-12-31T23:59:59Z. A time outside them
+/// has no `YYYY-MM-DD` day the schema's 10-character date columns can hold (the years
+/// `queries::period` accepts), so the readers treat it as absent.
+const FIRST_SECOND: i64 = -62_135_596_800;
+const LAST_SECOND: i64 = 253_402_300_799;
+
+fn storable(seconds: i64) -> Option<i64> {
+    (FIRST_SECOND..=LAST_SECOND)
+        .contains(&seconds)
+        .then_some(seconds)
+}
+
+/// The first of `keys` that holds a time from year 1 to 9999, as Unix seconds (UTC).
 pub(super) fn utc_seconds(obj: &Obj, keys: &[&str]) -> Option<i64> {
     keys.iter().find_map(|key| match obj.get(*key)? {
-        Value::Number(n) => n.as_i64().map(from_epoch),
+        Value::Number(n) => n.as_i64().and_then(from_epoch),
         Value::String(s) => parse_utc(s),
         _ => None,
     })
 }
 
-fn from_epoch(value: i64) -> i64 {
-    if value.abs() >= MILLIS_THRESHOLD {
+/// Epoch seconds or milliseconds as seconds, or `None` outside years 1 to 9999.
+fn from_epoch(value: i64) -> Option<i64> {
+    // `unsigned_abs` cannot overflow, unlike `abs` on `i64::MIN`.
+    let seconds = if value.unsigned_abs() >= MILLIS_THRESHOLD.unsigned_abs() {
         value.div_euclid(1000)
     } else {
         value
-    }
+    };
+    storable(seconds)
 }
 
 /// `YYYY-MM-DD[T| ]HH:MM[:SS[.fff]][Z|±HH:MM]` as Unix seconds. A time with no offset is
-/// UTC: Garmin's `*GMT` fields carry none.
+/// UTC: Garmin's `*GMT` fields carry none. `None` when the offset moves it outside years 1
+/// to 9999.
 pub(super) fn parse_utc(text: &str) -> Option<i64> {
     let text = text.trim();
     let days = parse_local_days(text.get(..10)?).ok()?;
     let rest = text.get(10..)?;
     if rest.is_empty() {
-        return Some(days * SECONDS_PER_DAY);
+        return storable(days * SECONDS_PER_DAY);
     }
     let rest = rest.strip_prefix(['T', ' '])?;
     let (clock, offset) = split_offset(rest)?;
@@ -154,7 +170,7 @@ pub(super) fn parse_utc(text: &str) -> Option<i64> {
     if parts.next().is_some() || hours > 23 || minutes > 59 || seconds > 60 {
         return None;
     }
-    Some(days * SECONDS_PER_DAY + hours * 3600 + minutes * 60 + seconds - offset)
+    storable(days * SECONDS_PER_DAY + hours * 3600 + minutes * 60 + seconds - offset)
 }
 
 /// Splits a clock from its UTC offset in seconds (`Z` or none is 0).
@@ -185,23 +201,21 @@ fn digits(part: &str) -> Option<i64> {
 }
 
 /// A `YYYY-MM-DD` date: the first ten characters of a date or time text, or the UTC day of
-/// an epoch number.
+/// an epoch number. `None` outside years 1 to 9999.
 pub(super) fn date(obj: &Obj, key: &str) -> Option<String> {
     match obj.get(key)? {
         Value::String(s) => {
             let day = s.trim().get(..10)?;
             parse_local_days(day).ok().map(|_| day.to_owned())
         }
-        Value::Number(n) => n
-            .as_i64()
-            .map(|v| format_local_date(from_epoch(v).div_euclid(SECONDS_PER_DAY))),
+        Value::Number(n) => n.as_i64().and_then(from_epoch).and_then(utc_date),
         _ => None,
     }
 }
 
-/// The UTC day of Unix seconds, as `YYYY-MM-DD`.
-pub(super) fn utc_date(seconds: i64) -> String {
-    format_local_date(seconds.div_euclid(SECONDS_PER_DAY))
+/// The UTC day of Unix seconds, as `YYYY-MM-DD`. `None` outside years 1 to 9999.
+pub(super) fn utc_date(seconds: i64) -> Option<String> {
+    storable(seconds).map(|s| format_local_date(s.div_euclid(SECONDS_PER_DAY)))
 }
 
 /// A sport name in lower case (`RUNNING` and `running` are the same sport).

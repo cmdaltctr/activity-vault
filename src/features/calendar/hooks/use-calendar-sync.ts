@@ -46,7 +46,10 @@ export interface CalendarSyncState {
   checkingWatch: boolean;
   watchCheckError: string | null;
   existingSchedule: ExistingScheduleState;
+  /** Existing watch entries from other sources that the sync keeps. */
   preservedExternalCount: number;
+  /** Existing watch entries this app wrote for past, moved or deleted workouts that it drops. */
+  removedOwnedCount: number;
   plan: ScheduleSyncPlan;
   previewFileNames: string[];
   confirmOverwriteCorrupt: boolean;
@@ -118,7 +121,13 @@ function computePlan(
     workoutId: entry.templateId,
   }));
   const existingWatchEntries = existingSchedule.kind === 'ok' ? existingSchedule.entries : [];
-  return planScheduleSync({ templates, assignments, fromDate: today, existingWatchEntries });
+  return planScheduleSync({
+    templates,
+    assignments,
+    fromDate: today,
+    existingWatchEntries,
+    deletedSerialNumbers: calendar.deletedSerialNumbers ?? [],
+  });
 }
 
 function isSyncReady(checks: {
@@ -242,7 +251,8 @@ export function useCalendarSync({
     checkingWatch: watch.checkingWatch,
     watchCheckError: watch.watchCheckError,
     existingSchedule: watch.existingSchedule,
-    preservedExternalCount: Math.max(0, plan.mergedEntries.length - plan.localEntries.length),
+    preservedExternalCount: plan.preservedWatchEntries,
+    removedOwnedCount: plan.removedWatchEntries,
     plan,
     previewFileNames,
     confirmOverwriteCorrupt,

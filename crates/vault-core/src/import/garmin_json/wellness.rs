@@ -65,7 +65,7 @@ pub(super) fn parse_abnormal_hr(value: &Value) -> Vec<AbnormalHrEvent> {
             let event_utc = utc_seconds(r, &["abnormalHrEventGMT"])?;
             let hr_value = integer(r, "abnormalHrValue").filter(|hr| HR_RANGE.contains(hr))?;
             Some(AbnormalHrEvent {
-                calendar_date: date(r, "calendarDate").unwrap_or_else(|| utc_date(event_utc)),
+                calendar_date: date(r, "calendarDate").or_else(|| utc_date(event_utc))?,
                 event_utc,
                 hr_value,
                 threshold: integer(r, "abnormalHrThresholdValue")

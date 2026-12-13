@@ -129,13 +129,7 @@ fn hr_span(
         return hr_daily_range(conn, start_days, end_days, available_years);
     }
     if span <= WEEKLY_SPAN_MAX_DAYS {
-        return hr_weekly_range(
-            conn,
-            monday_of_week(start_days),
-            end_days,
-            end_date,
-            available_years,
-        );
+        return hr_weekly_range(conn, start_days, end_days, end_date, available_years);
     }
     hr_monthly_range(conn, start_date, end_date, available_years)
 }
@@ -290,15 +284,18 @@ fn hr_daily_range(
     })
 }
 
+/// Loads and averages from the exact `start_days`; only the week buckets start on its
+/// Monday, so a range that starts midweek never counts the days before it.
 fn hr_weekly_range(
     conn: &Connection,
-    start_monday: i64,
+    start_days: i64,
     end_days: i64,
     end_date: &str,
     available_years: Vec<i32>,
 ) -> Result<HeartRateSummary> {
+    let start_monday = monday_of_week(start_days);
     let end_monday = monday_of_week(end_days);
-    let start_date = format_local_date(start_monday);
+    let start_date = format_local_date(start_days);
     let (by_date, used_monitoring) = load_daily_hr(conn, &start_date, end_date)?;
 
     let mut week_buckets: HashMap<i64, (Vec<u8>, Vec<u8>)> = HashMap::new();

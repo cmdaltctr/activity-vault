@@ -26,11 +26,14 @@ interface ChartColours {
   grid: string;
 }
 
-/** Intraday samples across 00:00–23:59 for the `1 Day` range. */
+/**
+ * Intraday samples across 00:00–23:59 for the `1 Day` range. A `null` value is a gap point
+ * (see `MAX_JOINED_GAP_MINUTES`), so the line breaks where the watch was off.
+ */
 interface IntradayChartModel {
   kind: 'intraday';
   minutes: number[];
-  values: number[];
+  values: (number | null)[];
   labels: string[];
   date: string;
 }
@@ -56,6 +59,13 @@ type HoverReadout =
 const Y_STEP = 35;
 const Y_FLOOR = 140;
 const DAY_SPLITS = [0, 240, 480, 720, 960, 1200, 1440];
+/** Up to 12 samples on a day, each sample is drawn as a dot too. */
+const MAX_DOTTED_SAMPLES = 12;
+
+// Monitoring files hold a heart-rate sample every 1 to 2 minutes while the watch is worn,
+// and steady stretches leave up to about 16 minutes between samples; a longer gap than 30
+// minutes means the watch was off or not worn, so the 1 Day line breaks there.
+const MAX_JOINED_GAP_MINUTES = 30;
 
 /** Formats a minute offset (`0..1440`) as `HH:MM`. */
 export function formatMinuteOfDay(minute: number): string {
@@ -83,8 +93,19 @@ function buildIntradayModel(summary: HeartRateSummary): IntradayChartModel | nul
     byMinute.set(point.minuteOfDay, prev === undefined ? point.value : Math.max(prev, point.value));
   }
   if (byMinute.size === 0) return null;
-  const minutes = [...byMinute.keys()].sort((a, b) => a - b);
-  const values = minutes.map((minute) => byMinute.get(minute) ?? 0);
+  const minutes: number[] = [];
+  const values: (number | null)[] = [];
+  let previous: number | null = null;
+  for (const minute of [...byMinute.keys()].sort((a, b) => a - b)) {
+    if (previous !== null && minute - previous > MAX_JOINED_GAP_MINUTES) {
+      // A null point just after the last sample: uPlot (`spanGaps: false`) breaks the line.
+      minutes.push(previous + 1);
+      values.push(null);
+    }
+    minutes.push(minute);
+    values.push(byMinute.get(minute) ?? null);
+    previous = minute;
+  }
   const labels = minutes.map(formatMinuteOfDay);
   return { kind: 'intraday', minutes, values, labels, date: summary.endDate };
 }
@@ -252,7 +273,7 @@ function buildSeries(model: HeartRateChartModel, colours: ChartColours): uPlot.S
         width: 2,
         spanGaps: false,
         points: {
-          show: model.minutes.length <= 12,
+          show: model.values.filter((value) => value !== null).length <= MAX_DOTTED_SAMPLES,
           size: 7,
           fill: colours.high,
           stroke: colours.high,
@@ -297,7 +318,8 @@ export function hoverReadout(
   if (model.kind === 'intraday') {
     const label = model.labels[index];
     const value = model.values[index];
-    if (label === undefined || value === undefined) return null;
+    // A gap point is no reading: the readout stays idle.
+    if (label === undefined || value === undefined || value === null) return null;
     return {
       kind: 'intraday',
       period: `${formatCalendarDate(model.date)}, ${label}`,

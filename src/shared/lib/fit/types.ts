@@ -24,9 +24,13 @@ export interface DecodedMessages {
   readonly monitoringHrDataMesgs?: readonly FitMesg[];
 }
 
-/** What decoding one file gives: an activity or monitoring payload to save, a file to skip, or damage. */
+/**
+ * What decoding one file gives: an activity or monitoring payload to save, a file to skip, or
+ * damage. An activity file gives one `ParsedActivity` per session (leg), in start-time order:
+ * a single-session file gives a list of one (design D1).
+ */
 export type DecodeResult =
-  | { kind: 'activity'; activity: ParsedActivity }
+  | { kind: 'activity'; activities: ParsedActivity[] }
   | { kind: 'monitoring'; monitoring: ParsedMonitoring }
   | { kind: 'not_activity' }
   | { kind: 'damaged'; reason: string };

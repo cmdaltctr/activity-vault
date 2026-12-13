@@ -16,41 +16,54 @@ struct VersionOnly {
     version: u32,
 }
 
+/// The oldest `profiles.json` version this app still reads. Version 1 has no delete or watch
+/// owner history; it loads with empty history.
+const OLDEST_VERSION: u32 = 1;
+
 /// Reads the profiles. A missing file means no profiles yet.
+///
+/// # Errors
+/// As [`load_file`].
+pub(crate) fn load(path: &Path) -> Result<Vec<Profile>> {
+    Ok(load_file(path)?.profiles)
+}
+
+/// Reads the whole file: the profiles and the delete and watch owner history (ADR-026).
+/// A missing file is an empty one. The result always has version [`FORMAT_VERSION`].
 ///
 /// # Errors
 /// [`crate::Error::Json`] when the file is damaged (it is never replaced silently);
 /// [`crate::Error::InvalidInput`] when a newer app wrote it; [`crate::Error::Io`] when
 /// it cannot be read.
-pub(crate) fn load(path: &Path) -> Result<Vec<Profile>> {
+pub(crate) fn load_file(path: &Path) -> Result<ProfilesFile> {
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
-        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(ProfilesFile::empty()),
         Err(err) => return Err(err.into()),
     };
     let VersionOnly { version } = serde_json::from_slice(&bytes)?;
-    if version != FORMAT_VERSION {
+    if !(OLDEST_VERSION..=FORMAT_VERSION).contains(&version) {
         return Err(Error::InvalidInput(
             "The profile list was saved by a newer version of Activity Vault. \
              Update Activity Vault to open it."
                 .into(),
         ));
     }
-    let file: ProfilesFile = serde_json::from_slice(&bytes)?;
-    Ok(file.profiles)
+    let mut file: ProfilesFile = serde_json::from_slice(&bytes)?;
+    file.version = FORMAT_VERSION;
+    Ok(file)
 }
 
-/// Writes the profiles atomically: `profiles.json.tmp`, fsync, rename, fsync the folder.
-/// Creates the data folder when it is missing.
+/// Writes the whole file atomically as version [`FORMAT_VERSION`]: `profiles.json.tmp`,
+/// fsync, rename, fsync the folder. Creates the folder when it is missing.
 ///
 /// # Errors
 /// [`crate::Error::Io`] when a write, sync or rename fails. The old file is then unchanged.
-pub(crate) fn save(path: &Path, profiles: &[Profile]) -> Result<()> {
-    let file = ProfilesFile {
+pub(crate) fn save_file(path: &Path, file: &ProfilesFile) -> Result<()> {
+    let bytes = serde_json::to_vec_pretty(&ProfilesFile {
         version: FORMAT_VERSION,
-        profiles: profiles.to_vec(),
-    };
-    let bytes = serde_json::to_vec_pretty(&file)?;
+        ..file.clone()
+    })?;
     let folder = path
         .parent()
         .ok_or_else(|| Error::Io(std::io::Error::other("profiles.json has no folder.")))?;
@@ -66,6 +79,18 @@ pub(crate) fn save(path: &Path, profiles: &[Profile]) -> Result<()> {
     Ok(())
 }
 
+/// Saves a file with these profiles and no history. Tests use it to seed `profiles.json`.
+#[cfg(test)]
+pub(crate) fn save(path: &Path, profiles: &[Profile]) -> Result<()> {
+    save_file(
+        path,
+        &ProfilesFile {
+            profiles: profiles.to_vec(),
+            ..ProfilesFile::empty()
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -78,6 +103,7 @@ mod tests {
     use crate::Error;
     use crate::domain::AgentAccess;
     use crate::profiles::Watch;
+    use crate::profiles::model::{DeletedProfile, WatchOwner};
 
     /// A temporary folder and a `profiles.json` path in a data folder that does not exist yet.
     fn temp_file() -> (TempDir, PathBuf) {
@@ -118,9 +144,47 @@ mod tests {
         save(&path, &profiles).unwrap();
         let value: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
-        assert_eq!(value["version"], 1);
+        assert_eq!(value["version"], 2);
         assert_eq!(value["profiles"][0]["name"], "Alex");
+        // No history yet, so no history keys.
+        assert!(value.get("deletedProfiles").is_none());
+        assert!(value.get("watchOwners").is_none());
         assert_eq!(load(&path).unwrap(), profiles);
+    }
+
+    #[test]
+    fn version_1_file_loads_with_empty_history() {
+        let (_dir, path) = temp_file();
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, r#"{"version":1,"profiles":[]}"#).unwrap();
+        assert_eq!(load_file(&path).unwrap(), ProfilesFile::empty());
+    }
+
+    #[test]
+    fn history_round_trips_with_camel_case_keys() {
+        let (_dir, path) = temp_file();
+        let id = Uuid::new_v4();
+        let file = ProfilesFile {
+            profiles: sample(),
+            deleted_profiles: vec![DeletedProfile { id, deleted_at: 5 }],
+            watch_owners: vec![WatchOwner {
+                unit_id: 42,
+                owner: id,
+                changed_at: 7,
+            }],
+            ..ProfilesFile::empty()
+        };
+        save_file(&path, &file).unwrap();
+        let value: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(value["deletedProfiles"][0]["deletedAt"], 5);
+        assert_eq!(value["watchOwners"][0]["unitId"], 42);
+        assert_eq!(
+            value["watchOwners"][0]["owner"],
+            id.hyphenated().to_string()
+        );
+        assert_eq!(value["watchOwners"][0]["changedAt"], 7);
+        assert_eq!(load_file(&path).unwrap(), file);
     }
 
     #[test]
@@ -167,8 +231,13 @@ mod tests {
     fn file_from_a_newer_app_is_refused() {
         let (_dir, path) = temp_file();
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, r#"{"version":2,"profiles":"a new shape"}"#).unwrap();
-        assert!(matches!(load(&path), Err(Error::InvalidInput(m)) if m.contains("newer")));
+        for text in [
+            r#"{"version":3,"profiles":"a new shape"}"#,
+            r#"{"version":0,"profiles":[]}"#,
+        ] {
+            fs::write(&path, text).unwrap();
+            assert!(matches!(load(&path), Err(Error::InvalidInput(m)) if m.contains("newer")));
+        }
     }
 
     #[test]

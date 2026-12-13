@@ -5,6 +5,7 @@
 // Keys come from the normaliser (src/shared/lib/fit/sport.ts): lower snake_case, the
 // non-generic FIT sub-sport when there is one (`yoga`, `lap_swimming`, `road`), else the
 // FIT sport (`walking`, `cycling`, `generic`).
+import type { MultisportKind } from '../../ipc/bindings/MultisportKind';
 
 /**
  * How the activity page shows speed (spec activity-detail, "Summary"):
@@ -84,9 +85,14 @@ const FAMILIES: Record<Family, { colour: SportColour; speed: SpeedDisplay }> = {
 };
 
 // Known keys: the sports of both real watches and the common FIT sports and sub-sports
-// (FIT SDK 21.223 profile). `track` is left out on purpose: it can be running or cycling.
+// (FIT SDK 21.223 profile). Every running and walking sub-sport the normaliser treats as on
+// foot is here, so its cadence shows as steps/min. `track` is the FIT running sub-sport
+// (track cycling is `track_cycling`). `virtual_activity` is left out: the key alone cannot
+// tell a virtual run from a virtual ride.
 const KNOWN = new Map<string, readonly [name: string, family: Family]>([
   ['generic', ['Other', 'other']],
+  // A multisport file's transition legs (add-multisport-activities D2): not a sport, so neutral.
+  ['transition', ['Transition', 'other']],
   ['walking', ['Walking', 'walking']],
   ['indoor_walking', ['Indoor walking', 'walking']],
   ['casual_walking', ['Casual walking', 'walking']],
@@ -96,6 +102,9 @@ const KNOWN = new Map<string, readonly [name: string, family: Family]>([
   ['treadmill', ['Treadmill running', 'running']],
   ['street', ['Street running', 'running']],
   ['indoor_running', ['Indoor running', 'running']],
+  ['track', ['Track running', 'running']],
+  ['ultra', ['Ultra running', 'running']],
+  ['obstacle', ['Obstacle racing', 'running']],
   ['hiking', ['Hiking', 'hiking']],
   ['mountaineering', ['Mountaineering', 'hiking']],
   ['cycling', ['Cycling', 'cycling']],
@@ -143,6 +152,20 @@ export function sport(key: string): Sport {
   }
   const [name, family] = known;
   return { name, ...FAMILIES[family] };
+}
+
+const MULTISPORT_NAMES: Record<MultisportKind, string> = {
+  triathlon: 'Triathlon',
+  duathlon: 'Duathlon',
+  multisport: 'Multisport',
+};
+
+/**
+ * The display name of a multisport kind, for the group row, the calendar chip and the leg
+ * pills (add-multisport-activities D9). The FIT file holds no name, so it is derived.
+ */
+export function multisportName(kind: MultisportKind): string {
+  return MULTISPORT_NAMES[kind];
 }
 
 /** The display name of a sport key, the same in list, filters, activity page and totals. */

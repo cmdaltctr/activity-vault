@@ -8,6 +8,8 @@
 //!   last token is dropped, so the app installs and restarts only when nothing runs.
 //!
 //! A failed download or install calls [`UpdateGuard::cancel_update`], so imports work again.
+//! A plain "Restart" goes through [`UpdateGuard::claim_restart`], which is refused while
+//! an update is queued or work runs, and otherwise blocks new work the same way.
 //!
 //! The state is two plain values, so a poisoned lock is recovered, never a panic.
 
@@ -67,9 +69,29 @@ impl UpdateGuard {
         self.lock().update_queued = false;
     }
 
-    /// True when no import, rebuild or watch write holds a token.
-    pub fn is_idle(&self) -> bool {
-        self.lock().running == 0
+    /// Claims a plain restart ("Restart" outside the updater). Under one lock it checks
+    /// that no update is being downloaded or installed and that no work runs, then queues
+    /// the restart like an update, so no job can start between this check and the exit.
+    /// The app exits right after, so the claim is never cleared.
+    ///
+    /// # Errors
+    /// [`Error::UpdatePending`] while an update is queued (it restarts the app itself);
+    /// [`Error::InvalidInput`] while an import, rebuild or watch write runs. Neither
+    /// changes anything.
+    pub fn claim_restart(&self) -> Result<(), Error> {
+        let mut state = self.lock();
+        if state.update_queued {
+            return Err(Error::UpdatePending);
+        }
+        if state.running > 0 {
+            return Err(Error::InvalidInput(
+                "Wait for the running import, rebuild or watch backup to finish before \
+                 restarting."
+                    .into(),
+            ));
+        }
+        state.update_queued = true;
+        Ok(())
     }
 
     /// Blocks until no import or rebuild runs. Call it on a blocking thread.

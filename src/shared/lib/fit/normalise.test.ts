@@ -44,10 +44,20 @@ function messages(extra: Partial<DecodedMessages> = {}): DecodedMessages {
   };
 }
 
-function activity(input: DecodedMessages, zone = 'UTC'): ParsedActivity {
+/** Every leg of an activity file; fails the test for any other result. */
+function legs(input: DecodedMessages, zone = 'UTC'): ParsedActivity[] {
   const result = normalise(input, zone);
   if (result.kind !== 'activity') throw new Error(`expected an activity, got ${result.kind}`);
-  return result.activity;
+  return result.activities;
+}
+
+/** The one activity of a single-session file; fails the test unless there is exactly one. */
+function activity(input: DecodedMessages, zone = 'UTC'): ParsedActivity {
+  const all = legs(input, zone);
+  const [only] = all;
+  if (all.length !== 1 || only === undefined)
+    throw new Error(`expected one, got ${String(all.length)}`);
+  return only;
 }
 
 /** The reason of a damaged result; fails the test for any other result. */
@@ -362,6 +372,78 @@ describe('laps', () => {
   });
 });
 
+describe('foot sports are decided by the FIT sport, not the grouping key', () => {
+  /** A session of `sport/subSport` with FIT stride cadence 85/95 and 1500 cycles, one lap. */
+  function footInput(sport: string, subSport: string): DecodedMessages {
+    return messages({
+      sessionMesgs: [
+        session({ sport, subSport, avgCadence: 85, maxCadence: 95, totalCycles: 1500 }),
+      ],
+      lapMesgs: [{ startTime: START, totalTimerTime: 600, avgCadence: 84 }],
+    });
+  }
+
+  test.each([
+    ['running', 'indoorRunning', 'indoor_running'],
+    ['running', 'street', 'street'],
+    ['running', 'track', 'track'],
+    ['running', 'virtualActivity', 'virtual_activity'],
+    ['running', 'ultra', 'ultra'],
+    ['running', 'obstacle', 'obstacle'],
+    ['walking', 'indoorWalking', 'indoor_walking'],
+    ['walking', 'casualWalking', 'casual_walking'],
+    ['walking', 'speedWalking', 'speed_walking'],
+    ['hiking', 'generic', 'hiking'],
+    ['mountaineering', 'generic', 'mountaineering'],
+    ['fitnessEquipment', 'treadmill', 'treadmill'],
+  ])('%s/%s doubles cadence in session and laps and counts steps', (sport, subSport, key) => {
+    const a = activity(footInput(sport, subSport));
+    expect(a.sport).toBe(key);
+    expect([a.avgCadence, a.maxCadence, a.steps]).toEqual([170, 190, 3000]);
+    expect(a.laps[0]?.avgCadence).toBe(168);
+  });
+
+  test.each([
+    ['cycling', 'virtualActivity'],
+    ['cycling', 'indoorCycling'],
+    ['fitnessEquipment', 'elliptical'],
+  ])('%s/%s keeps raw rpm and has no steps', (sport, subSport) => {
+    const a = activity(footInput(sport, subSport));
+    expect([a.avgCadence, a.maxCadence, a.steps]).toEqual([85, 95, null]);
+    expect(a.laps[0]?.avgCadence).toBe(84);
+  });
+
+  /** 5.2 km at a steady 4 m/s, so every running distance up to 5k has a best effort. */
+  function effortsOf(sport: string, subSport: string): string[] {
+    const recordMesgs = [0, 1300].map((t) => ({ timestamp: at(t), distance: t * 4 }));
+    const sessionMesgs = [session({ sport, subSport, totalDistance: 5200 })];
+    return activity(messages({ sessionMesgs, recordMesgs })).bestEfforts.map(
+      (e) => `${e.sportGroup}/${e.category}`,
+    );
+  }
+
+  test.each([
+    ['running', 'indoorRunning'],
+    ['running', 'virtualActivity'],
+    ['running', 'street'],
+    ['fitnessEquipment', 'treadmill'],
+  ])('%s/%s gives running best efforts', (sport, subSport) => {
+    expect(effortsOf(sport, subSport)).toEqual(
+      expect.arrayContaining(['running/1k', 'running/5k', 'running/longest_run']),
+    );
+  });
+
+  test('cycling/virtualActivity gives cycling, not running, best efforts', () => {
+    const efforts = effortsOf('cycling', 'virtualActivity');
+    expect(efforts).toContain('cycling/longest_ride');
+    expect(efforts.some((e) => e.startsWith('running/'))).toBe(false);
+  });
+
+  test('walking/indoorWalking gives no running best efforts', () => {
+    expect(effortsOf('walking', 'indoorWalking')).toEqual([]);
+  });
+});
+
 describe('streams', () => {
   const SEMI = 2 ** 31 / 180;
 
@@ -426,5 +508,141 @@ describe('streams', () => {
   test('no records give empty columns', () => {
     const s = activity(messages({ recordMesgs: [] })).streams;
     expect(Object.values(s).every((column) => column.length === 0)).toBe(true);
+  });
+});
+
+describe('one session (design D1 step 1)', () => {
+  test('gives one leg, index 0, with no multisport kind', () => {
+    const all = legs(messages());
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ sessionIndex: 0, multisport: null });
+  });
+});
+
+describe('several sessions: one activity per leg (design D1, D8, D9)', () => {
+  // An open-water swim from 0 to 600 s, then a run from 600 to 1200 s, given run first.
+  const swim = session({
+    sport: 'swimming',
+    subSport: 'openWater',
+    totalDistance: 500,
+    avgCadence: 30,
+    totalCycles: 300,
+    messageIndex: 0,
+    firstLapIndex: 0,
+    numLaps: 1,
+  });
+  const run = session({
+    startTime: at(600),
+    timestamp: at(1219),
+    totalDistance: 1600,
+    avgRunningCadence: 80,
+    totalCycles: 800,
+    messageIndex: 1,
+    firstLapIndex: 1,
+    numLaps: 1,
+  });
+  const lapAt = (start: number): FitMesg => ({ startTime: at(start), totalElapsedTime: 600 });
+  const multi = (extra: Partial<DecodedMessages> = {}): DecodedMessages =>
+    messages({
+      sessionMesgs: [run, swim],
+      lapMesgs: [lapAt(0), lapAt(600)],
+      // Heart rates stay below zone 1, so no leg gets zones from its samples.
+      recordMesgs: [0, 5, 600, 605, 1205].map((t, i) => ({ timestamp: at(t), heartRate: 50 + i })),
+      ...extra,
+    });
+
+  test('gives one activity per session in start-time order, each with its own index', () => {
+    const all = legs(multi());
+    expect(all.map((a) => [a.sessionIndex, a.sport, a.startTimeUtc])).toEqual([
+      [0, 'open_water', START_S],
+      [1, 'running', START_S + 600],
+    ]);
+    expect(all.map((a) => a.distance)).toEqual([500, 1600]);
+    expect(all.map((a) => a.multisport)).toEqual(['multisport', 'multisport']);
+  });
+
+  test('every leg shares the serial, product, time created and local-time offset', () => {
+    const fileId = {
+      type: 'activity',
+      serialNumber: 42,
+      garminProduct: 'fenix3Hr',
+      timeCreated: at(-5),
+    };
+    for (const a of legs(multi({ fileIdMesgs: [fileId] }))) {
+      expect(a).toMatchObject({
+        deviceSerial: 42,
+        deviceProduct: 'fenix3_hr',
+        timeCreated: START_S - 5,
+        utcOffsetS: 3 * HOUR,
+        offsetEstimated: false,
+      });
+    }
+  });
+
+  test('a missing time_created falls back to the earliest session start on every leg', () => {
+    const all = legs(multi({ fileIdMesgs: [{ type: 'activity', serialNumber: 42 }] }));
+    expect(all.map((a) => a.timeCreated)).toEqual([START_S, START_S]);
+  });
+
+  test('without local time, each leg estimates its offset at its own start', () => {
+    // London moves to summer time at 01:00 UTC on 29 March 2020.
+    const early = session({ startTime: new Date('2020-03-29T00:30:00Z'), totalElapsedTime: 1800 });
+    const late = session({ startTime: new Date('2020-03-29T01:30:00Z'), totalElapsedTime: 1800 });
+    const all = legs(messages({ sessionMesgs: [early, late], activityMesgs: [] }), 'Europe/London');
+    expect(all.map((a) => [a.utcOffsetS, a.offsetEstimated])).toEqual([
+      [0, true],
+      [HOUR, true],
+    ]);
+  });
+
+  test('streams start at 0 on each leg and leave out records outside every leg', () => {
+    const all = legs(multi());
+    expect(all.map((a) => a.streams.time)).toEqual([
+      [0, 5],
+      [0, 5],
+    ]);
+    expect(all.map((a) => a.streams.heartRate)).toEqual([
+      [50, 51],
+      [52, 53],
+    ]);
+  });
+
+  test('laps and foot rules are each leg’s own', () => {
+    const all = legs(multi());
+    expect(all.map((a) => a.laps.length)).toEqual([1, 1]);
+    // Steps and doubled cadence for the run leg only, never the first leg's sport.
+    expect(all.map((a) => [a.avgCadence, a.steps])).toEqual([
+      [30, null],
+      [160, 1600],
+    ]);
+  });
+
+  test('each leg takes only its own session time_in_zone, never a lap’s or another leg’s', () => {
+    const tiz = (referenceMesg: string, referenceIndex: number, z1: number): FitMesg => ({
+      referenceMesg,
+      referenceIndex,
+      timeInHrZone: [0, z1, 0, 0, 0, 0],
+    });
+    const zoneSeconds = (input: DecodedMessages) =>
+      legs(input).map((a) => a.hrZones?.zones.map((z) => z.seconds) ?? null);
+    const own = multi({
+      timeInZoneMesgs: [tiz('lap', 1, 7), tiz('session', 1, 9), tiz('session', 0, 4)],
+    });
+    expect(zoneSeconds(own)).toEqual([
+      [4, 0, 0, 0, 0],
+      [9, 0, 0, 0, 0],
+    ]);
+    // The run leg has no message of its own and no session zones: it computes them from its
+    // own heart-rate samples (all below zone 1 here), never from the swim leg's message.
+    const swimOnly = legs(multi({ timeInZoneMesgs: [tiz('lap', 1, 7), tiz('session', 0, 4)] }));
+    expect(swimOnly.map((a) => a.hrZones?.source)).toEqual(['fit', 'computed']);
+    expect(swimOnly[1]?.hrZones?.zones.map((z) => z.seconds)).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  test('a leg with no start time makes the whole file damaged', () => {
+    const noStart = session({ startTime: undefined });
+    expect(reasonOf(normalise(multi({ sessionMesgs: [swim, noStart] }), 'UTC'))).toBe(
+      'The activity has no start time.',
+    );
   });
 });

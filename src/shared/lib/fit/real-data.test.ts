@@ -36,7 +36,8 @@ interface BackupFile {
 interface Entry {
   watch: string;
   sha256: string;
-  activity: ParsedActivity;
+  /** The file's activities, one per session (a multisport file has several). */
+  activities: ParsedActivity[];
 }
 
 const entries = (folder: string): string[] => readdirSync(folder).sort();
@@ -102,7 +103,7 @@ describe.skipIf(dataDir === undefined)('real watch backups (local only)', () => 
         continue;
       }
       counts[watch] = (counts[watch] ?? 0) + 1;
-      saved.push({ watch, sha256: await sha256Hex(bytes), activity: result.activity });
+      saved.push({ watch, sha256: await sha256Hex(bytes), activities: result.activities });
     }
     expect(notActivities).toBe(0);
     expect(counts).toEqual(EXPECTED_COUNTS);

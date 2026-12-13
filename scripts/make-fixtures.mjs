@@ -167,6 +167,80 @@ function runLocalMidnight() {
   });
 }
 
+// Heart-rate zone upper bounds for the multisport files (max HR 190).
+const ZONES = { boundaries: [114, 133, 152, 171, 190], maxHeartRate: 190 };
+
+/** One leg: `seconds` long with a sample every 5 s, from 0 to `seconds` inclusive. */
+function leg(sport, subSport, offset, seconds, lapEnds, sample) {
+  const samples = makeSamples({ count: seconds / 5 + 1, step: 5, ...sample });
+  return { sport, subSport, offset, samples, lapEnds };
+}
+
+// Open-water swim 0-600 s, T1 600-690 s, bike 690-1590 s, a 40 s gap with records at
+// 1595-1625 s, T2 1630-1690 s, run 1690-2890 s. The swim, T1 and T2 end on a record that
+// is the next leg's first record. Saved 19 s after the run ends, as the Fenix 3 HR does.
+function triathlon(order) {
+  const gps = (radius) => ({ centre: PARK, radius });
+  const sessions = [
+    leg('swimming', 'openWater', 0, 600, [120], { speed: 0.9, gps: gps(150), hr: 125 }),
+    leg('transition', 'generic', 600, 90, [18], { speed: 1.5, gps: gps(150), hr: 135 }),
+    leg('cycling', 'generic', 690, 900, [90, 180], {
+      speed: 8,
+      gps: gps(700),
+      hr: 140,
+      cadence: 85,
+      altitude: 50,
+    }),
+    leg('transition', 'generic', 1630, 60, [12], { speed: 1.4, gps: gps(150), hr: 145 }),
+    leg('running', 'generic', 1690, 1200, [120, 240], {
+      speed: 3,
+      gps: gps(400),
+      hr: 155,
+      cadence: 85,
+      altitude: 45,
+    }),
+  ];
+  // Standing still between the bike and T2: records that belong to no leg.
+  const strayRecords = [1595, 1600, 1605, 1610, 1615, 1620, 1625].map((t) => ({ t, hr: 130 }));
+  return encodeActivity({
+    start: new Date('2019-09-15T00:00:00Z'),
+    serial: SERIAL,
+    sessions,
+    strayRecords,
+    timeInZone: ZONES,
+    savedAfter: 19,
+    order,
+    utcOffset: 8 * HOURS,
+  });
+}
+
+// Run 0-600 s, bike 600-1800 s, run 1800-2400 s, no lap indices on the sessions.
+function duathlonNoLapIndex() {
+  const gps = (radius) => ({ centre: PARK, radius });
+  return encodeActivity({
+    start: new Date('2019-10-20T23:30:00Z'),
+    serial: SERIAL,
+    sessions: [
+      leg('running', 'generic', 0, 600, [120], { speed: 3, gps: gps(400), hr: 150, cadence: 85 }),
+      leg('cycling', 'generic', 600, 1200, [120, 240], {
+        speed: 7.5,
+        gps: gps(700),
+        hr: 140,
+        cadence: 88,
+      }),
+      leg('running', 'generic', 1800, 600, [120], {
+        speed: 2.9,
+        gps: gps(400),
+        hr: 158,
+        cadence: 84,
+      }),
+    ],
+    lapIndices: false,
+    savedAfter: 19,
+    utcOffset: 8 * HOURS,
+  });
+}
+
 /** Wraps `inner` in `levels` zips, so levels = 3 gives outer.zip > l2.zip > l3.zip > inner. */
 function nestedZip(levels, inner) {
   let entry = inner;
@@ -194,6 +268,15 @@ function buildAll() {
     ],
     'ride-10k.fit': [ride10k(), 'ride, 10,000 records, GPS + HR + altitude, 4 laps, UTC+8'],
     'run-utc8-local-midnight.fit': [runLocalMidnight(), 'run at 00:30 local on 2019-02-01, UTC+8'],
+    'triathlon.fit': [triathlon('summaryLast'), 'swim, T1, bike, T2, run; summary last, UTC+8'],
+    'triathlon-summary-first.fit': [
+      triathlon('summaryFirst'),
+      'same triathlon, summaries first, UTC+8',
+    ],
+    'duathlon-no-lap-index.fit': [
+      duathlonNoLapIndex(),
+      'run, bike, run; no first_lap_index/num_laps, UTC+8',
+    ],
   };
   const walkBytes = fit['walk-gps-hr.fit'][0];
   const yogaBytes = fit['yoga.fit'][0];

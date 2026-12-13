@@ -40,13 +40,16 @@ export function readImportFile(sessionId: string, index: number): Promise<ArrayB
   return invokeTyped('read_import_file', { sessionId, index });
 }
 
-/** Archives file `index` and stores its parsed activity. */
+/**
+ * Archives file `index` and stores its activities, one per session (leg) in start-time order,
+ * in one transaction. A single-session file sends a list of one.
+ */
 export function saveImportFile(
   sessionId: string,
   index: number,
-  parsed: ParsedActivity,
+  activities: ParsedActivity[],
 ): Promise<SaveOutcome> {
-  return invokeTyped('save_import_file', { sessionId, index, parsed });
+  return invokeTyped('save_import_file', { sessionId, index, activities });
 }
 
 /** Archives monitoring file `index` and merges its daily and intraday metrics. */

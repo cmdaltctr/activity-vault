@@ -214,7 +214,7 @@ fn monitoring_and_rich_activity_metrics_survive_database_rebuild() {
             source_name: "RUN.FIT",
             bytes: act_bytes,
         },
-        &run,
+        std::slice::from_ref(&run),
     )
     .unwrap();
 
@@ -238,7 +238,7 @@ fn monitoring_and_rich_activity_metrics_survive_database_rebuild() {
     let by_sha: HashMap<String, bool> = [(act_sha, true), (mon_sha, false)].into_iter().collect();
     for sha in session.hashes().to_vec() {
         if by_sha[&sha] {
-            insert_rebuilt(&mut session, &sha, &run).unwrap();
+            insert_rebuilt(&mut session, &sha, std::slice::from_ref(&run)).unwrap();
         } else {
             insert_rebuilt_monitoring(&mut session, &sha, &mon).unwrap();
         }
@@ -248,6 +248,7 @@ fn monitoring_and_rich_activity_metrics_survive_database_rebuild() {
         counts,
         RebuildCounts {
             files_read: 2,
+            activity_files_stored: 1,
             activities_stored: 1,
             monitoring_stored: 1,
             ..RebuildCounts::default()
@@ -278,4 +279,51 @@ fn monitoring_and_rich_activity_metrics_survive_database_rebuild() {
         )
         .unwrap();
     assert_eq!((steps, resting, max_hr), (10_400, 49, 155));
+}
+
+#[test]
+fn overlapping_heart_rate_samples_merge_the_same_in_either_import_order() {
+    let mut a = sample_monitoring("2026-12-01", None, None, None);
+    a.hr_samples[0].heart_rate = 70; // 08:00
+    a.hr_samples[1].heart_rate = 88; // 12:00
+    let mut b = sample_monitoring("2026-12-01", None, None, None);
+    b.hr_samples[0].heart_rate = 65; // lower than A at 08:00
+    b.hr_samples[1].heart_rate = 95; // higher than A at 12:00
+    let files: [(&[u8], &ParsedMonitoring); 2] = [(b"hr-file-a", &a), (b"hr-file-b", &b)];
+
+    let samples = |order: [usize; 2]| {
+        let mut profile = test_profile();
+        for i in order {
+            let (bytes, parsed) = files[i];
+            let sha = sha256_hex(bytes);
+            let source = SourceFile {
+                sha256: &sha,
+                source_name: "MON.FIT",
+                bytes,
+            };
+            save_monitoring(&mut profile.conn, &profile.archive_dir, &source, parsed).unwrap();
+        }
+        let mut stmt = profile
+            .conn
+            .prepare(
+                "SELECT local_date, minute_of_day, heart_rate FROM monitoring_hr_samples \
+                 ORDER BY local_date, minute_of_day",
+            )
+            .unwrap();
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<(String, u16, u8)>>>()
+            .unwrap()
+    };
+
+    let a_then_b = samples([0, 1]);
+    assert_eq!(a_then_b, samples([1, 0]));
+    // The higher sample of each minute is kept, like the daily maximum.
+    assert_eq!(
+        a_then_b,
+        [
+            ("2026-12-01".to_owned(), 480, 70),
+            ("2026-12-01".to_owned(), 720, 95)
+        ]
+    );
 }

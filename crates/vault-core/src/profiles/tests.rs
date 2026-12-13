@@ -484,6 +484,9 @@ fn auto_backup_defaults_to_false_and_toggles_per_watch() {
     )));
 }
 
+#[path = "history_tests.rs"]
+mod history_tests;
+
 #[path = "agent_write_tests.rs"]
 mod agent_write_tests;
 

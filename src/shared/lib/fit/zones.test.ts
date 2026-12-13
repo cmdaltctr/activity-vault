@@ -69,4 +69,75 @@ describe('buildHrZones', () => {
   it('returns null when neither FIT zones nor stream heart rates exist', () => {
     expect(buildHrZones({}, {}, emptyStreams())).toBeNull();
   });
+
+  it('falls back to any time_in_zone message in a single-session file', () => {
+    const zones = buildHrZones(
+      { timeInZoneMesgs: [{ referenceMesg: 'lap', timeInHrZone: [1, 2, 3, 4, 5] }] },
+      { timeInHrZone: [9, 9, 9, 9, 9] },
+      emptyStreams(),
+    );
+    expect(zones?.source).toBe('fit');
+    expect(zones?.zones.map((z) => z.seconds)).toEqual([1, 2, 3, 4, 5]);
+  });
+});
+
+describe('buildHrZones for one leg of a multi-session file', () => {
+  const seconds = (zones: ReturnType<typeof buildHrZones>) => zones?.zones.map((z) => z.seconds);
+  const otherLegs = [
+    { referenceMesg: 'session', referenceIndex: 0, timeInHrZone: [1, 1, 1, 1, 1] },
+    { referenceMesg: 'lap', referenceIndex: 2, timeInHrZone: [2, 2, 2, 2, 2] },
+    { referenceMesg: 'session', referenceIndex: 3, timeInHrZone: [3, 3, 3, 3, 3] },
+  ];
+
+  it('takes the session time_in_zone message whose referenceIndex is the leg’s', () => {
+    const own = { referenceMesg: 'session', referenceIndex: 2, timeInHrZone: [0, 5, 6, 7, 8, 9] };
+    const zones = buildHrZones(
+      { timeInZoneMesgs: [...otherLegs, own] },
+      { timeInHrZone: [4, 4, 4, 4, 4] },
+      emptyStreams(),
+      2,
+    );
+    expect(zones?.source).toBe('fit');
+    expect(seconds(zones)).toEqual([5, 6, 7, 8, 9]);
+  });
+
+  it('accepts the numeric session reference', () => {
+    const own = { referenceMesg: 18, referenceIndex: 2, timeInHrZone: [5, 6, 7, 8, 9] };
+    const zones = buildHrZones({ timeInZoneMesgs: [own] }, {}, emptyStreams(), 2);
+    expect(seconds(zones)).toEqual([5, 6, 7, 8, 9]);
+  });
+
+  it('skips its own message when it has no zone times', () => {
+    const own = { referenceMesg: 'session', referenceIndex: 2 };
+    const later = { referenceMesg: 'session', referenceIndex: 2, timeInHrZone: [5, 6, 7, 8, 9] };
+    const zones = buildHrZones({ timeInZoneMesgs: [own, later] }, {}, emptyStreams(), 2);
+    expect(seconds(zones)).toEqual([5, 6, 7, 8, 9]);
+  });
+
+  it('then takes its own session timeInHrZone, never another leg’s or a lap’s message', () => {
+    const zones = buildHrZones(
+      { timeInZoneMesgs: otherLegs },
+      { timeInHrZone: [4, 4, 4, 4, 4] },
+      emptyStreams(),
+      2,
+    );
+    expect(zones?.source).toBe('fit');
+    expect(seconds(zones)).toEqual([4, 4, 4, 4, 4]);
+  });
+
+  it('then computes zones from its own samples', () => {
+    const streams: Streams = { ...emptyStreams(), time: [0, 5], heartRate: [125, 125] };
+    const zones = buildHrZones(
+      { timeInZoneMesgs: otherLegs, zonesTargetMesgs: [{ maxHeartRate: 200 }] },
+      {},
+      streams,
+      2,
+    );
+    expect(zones?.source).toBe('computed');
+    expect(seconds(zones)).toEqual([0, 5, 0, 0, 0]);
+  });
+
+  it('gives no zones when the leg has none of its own', () => {
+    expect(buildHrZones({ timeInZoneMesgs: otherLegs }, {}, emptyStreams(), 2)).toBeNull();
+  });
 });

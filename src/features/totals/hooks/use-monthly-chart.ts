@@ -6,13 +6,22 @@ import uPlot from 'uplot';
 
 import { resolveColour, sportColour } from '../../../shared/lib/tokens';
 import { useAppearance } from '../../../shared/lib/use-appearance';
-import { chartData, chartOptions, type MonthlyStack } from '../lib/chart';
+import { chartData, chartOptions, monthsToAverage, type MonthlyStack } from '../lib/chart';
 
 /** Chart height in CSS pixels; the width follows the mount element. */
 const HEIGHT = 260;
 
-/** Returns the ref for the mount element. Nothing is drawn for a stack without sports. */
-export function useMonthlyChart(stack: MonthlyStack) {
+/** The Mac's local year and month (1 to 12), the same "today" the period stepper uses. */
+function localToday(): { year: number; month: number } {
+  const date = new Date();
+  return { year: date.getFullYear(), month: date.getMonth() + 1 };
+}
+
+/**
+ * Returns the ref for the mount element for the chart of `year`. Nothing is drawn for a
+ * stack without sports.
+ */
+export function useMonthlyChart(stack: MonthlyStack, year: number) {
   const appearance = useAppearance();
   const mount = useRef<HTMLElement>(null);
 
@@ -28,7 +37,9 @@ export function useMonthlyChart(stack: MonthlyStack) {
     };
     const size = () => ({ width: element.clientWidth, height: HEIGHT });
     const bars = makeBars({ size: [0.6, 48] });
-    const chart = new uPlot(chartOptions(stack, colours, size(), bars), chartData(stack), element);
+    const months = monthsToAverage(year, localToday());
+    const options = chartOptions(stack, colours, size(), bars, months);
+    const chart = new uPlot(options, chartData(stack), element);
     const observer = new ResizeObserver(() => {
       chart.setSize(size());
     });
@@ -37,7 +48,7 @@ export function useMonthlyChart(stack: MonthlyStack) {
       observer.disconnect();
       chart.destroy();
     };
-  }, [stack, appearance]);
+  }, [stack, year, appearance]);
 
   return mount;
 }

@@ -122,11 +122,31 @@ fn only_one_update_can_be_queued_at_a_time() {
 }
 
 #[test]
-fn is_idle_reflects_active_work_tokens() {
+fn a_restart_is_refused_while_work_runs_and_allowed_once_it_ends() {
     let guard = guard();
-    assert!(guard.is_idle());
     let work = guard.start_work().unwrap();
-    assert!(!guard.is_idle());
+    let refused = guard.claim_restart().unwrap_err();
+    assert!(matches!(refused, Error::InvalidInput(_)), "{refused:?}");
+    // The refusal claims nothing: work can still start.
+    drop(guard.start_work().unwrap());
     drop(work);
-    assert!(guard.is_idle());
+    assert!(guard.claim_restart().is_ok());
+}
+
+#[test]
+fn a_restart_is_refused_while_an_update_is_queued() {
+    let guard = guard();
+    assert!(guard.queue_update());
+    let refused = guard.claim_restart().unwrap_err();
+    assert!(matches!(refused, Error::UpdatePending), "{refused:?}");
+}
+
+#[test]
+fn a_claimed_restart_refuses_new_work_and_a_new_update() {
+    let guard = guard();
+    guard.claim_restart().unwrap();
+    // No job may start between the idle check and the exit.
+    assert!(matches!(guard.start_work(), Err(Error::UpdatePending)));
+    assert!(!guard.queue_update(), "an install must not start either");
+    assert_eq!(running(&guard), 0);
 }

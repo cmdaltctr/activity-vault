@@ -3,6 +3,9 @@
 //! Months and years come from the local start `start_time_utc + utc_offset_s` (design D4).
 //! The SQL uses integer bounds and `strftime(..., 'unixepoch')` without `'localtime'`, so
 //! the Mac's time zone never changes a total.
+//!
+//! Transition legs of multisport activities are left out: a transition is not a sport
+//! (design D2). Every other leg counts in its own sport.
 
 use rusqlite::{Connection, named_params};
 use serde::{Deserialize, Serialize};
@@ -78,7 +81,8 @@ pub struct SportMonthlyDistance {
 const TOTALS_SQL: &str = "\
     SELECT sport, count(*), sum(distance), sum(moving_time), sum(ascent) \
     FROM activities \
-    WHERE start_time_utc + utc_offset_s >= :start AND start_time_utc + utc_offset_s < :end \
+    WHERE sport <> 'transition' \
+      AND start_time_utc + utc_offset_s >= :start AND start_time_utc + utc_offset_s < :end \
     GROUP BY sport ORDER BY sport";
 
 const MONTHLY_SQL: &str = "\
@@ -86,7 +90,7 @@ const MONTHLY_SQL: &str = "\
            CAST(strftime('%m', start_time_utc + utc_offset_s, 'unixepoch') AS INTEGER) AS month, \
            sum(distance) \
     FROM activities \
-    WHERE distance IS NOT NULL \
+    WHERE distance IS NOT NULL AND sport <> 'transition' \
       AND start_time_utc + utc_offset_s >= :start AND start_time_utc + utc_offset_s < :end \
     GROUP BY sport, month ORDER BY sport, month";
 

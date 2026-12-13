@@ -36,6 +36,7 @@ const MOUNTED: WatchStatus = {
   model: 'fenix 3 HR',
   ownerId: PROFILE.id,
   newFiles: 0,
+  newMonitoringFiles: 0,
 };
 
 function summary(id: string, name: string): SavedRouteSummary {

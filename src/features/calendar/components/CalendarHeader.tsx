@@ -45,7 +45,7 @@ export function CalendarHeader({
             onClick={onSchedule}
           />
           <Button
-            label="Sync to watch"
+            label="Sync calendar to watch"
             size="sm"
             variant="primary"
             icon={<Icon icon="upload" size="sm" />}

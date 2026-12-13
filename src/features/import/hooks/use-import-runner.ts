@@ -76,7 +76,7 @@ function ipcSteps(
       processFile(
         {
           read: () => readImportFile(sessionId, file.index),
-          save: (activity) => saveImportFile(sessionId, file.index, activity),
+          save: (activities) => saveImportFile(sessionId, file.index, activities),
           saveMonitoring: (monitoring) => saveImportMonitoring(sessionId, file.index, monitoring),
           skip: (status) => skipImportFile(sessionId, file.index, status),
         },

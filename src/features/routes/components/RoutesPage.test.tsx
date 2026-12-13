@@ -375,7 +375,15 @@ describe('viewing saved routes', () => {
     await render(
       <RoutesPage
         profile={PROFILE}
-        mountedWatches={[{ unitId: 42, model: 'Test watch', ownerId: PROFILE.id, newFiles: 0 }]}
+        mountedWatches={[
+          {
+            unitId: 42,
+            model: 'Test watch',
+            ownerId: PROFILE.id,
+            newFiles: 0,
+            newMonitoringFiles: 0,
+          },
+        ]}
         initialRouteId="r-ridge"
       />,
     );

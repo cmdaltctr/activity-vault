@@ -46,7 +46,7 @@ Rust owns the files and the database. The UI decodes FIT bytes (ADR-003), so the
 1. `read_import_file(sessionId, index)` returns the original bytes as an `ArrayBuffer` (`ipc::Response`). Rust hashes the bytes again. If the file changed since the scan, it refuses with `invalid_input`.
 2. The UI decodes and normalises the bytes (`src/shared/lib/fit/`).
 3. Then one of:
-   - `save_import_file(sessionId, index, parsed)`: Rust copies the original file to the archive, checks the copy, and saves the parsed data in one transaction. It returns `imported`, `duplicate_file` or `duplicate_activity`.
+   - `save_import_file(sessionId, index, activities)`: `activities` holds one parsed activity per session of the file (one for most files, five for a triathlon; ADR-028). Rust checks the list, copies the original file to the archive, checks the copy, and saves every activity in one transaction. It returns `imported`, `duplicate_file` or `duplicate_activity`.
    - `skip_import_file(sessionId, index, status)` with `status` `damaged` or `not_activity`: Rust records the hash and the status, so the file is not offered again. Nothing is archived.
 4. A failed save leaves the file waiting. The UI counts it as failed and goes on with the next file. So does a fault in the decoder or normaliser (not a damaged file): the hash is not recorded and the next import tries the file again.
 
@@ -73,9 +73,10 @@ Garmin Connect JSON files (`kind: "json"` in `newFiles`) take one step instead: 
 
 ## Watch banner: `detect_watches()`
 
-The UI calls it on profile open and every 3 seconds. It returns one `WatchStatus` per mounted watch: `unitId`, `model`, `ownerId` and `newFiles`.
+The UI calls it on profile open and every 3 seconds. It returns one `WatchStatus` per mounted watch: `unitId`, `model`, `ownerId`, `newFiles` and `newMonitoringFiles`.
 
-- `newFiles` counts activity files the open profile has not seen with any status. `0` means "Up to date".
+- `newFiles` counts files in the activity and monitoring folders that the open profile has not seen with any status. `0` means "Up to date".
+- `newMonitoringFiles` is the part of `newFiles` in the monitoring folder (daily steps and heart rate, which the watch writes by itself). The banner calls these "daily tracking files", never activities.
 - To keep the poll cheap, Rust keeps each file's hash in memory, keyed by path, size and modified time. A file is read again only when one of these changes.
 - The poll never writes to the watch or to the database.
 

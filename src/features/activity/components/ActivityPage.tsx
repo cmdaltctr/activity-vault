@@ -19,10 +19,12 @@ import type { WatchStatus } from '../../../ipc/bindings/WatchStatus';
 import { sport, sportName } from '../../../shared/lib/sports';
 import { type MapStylePreference, useMapStyle } from '../../../shared/lib/use-appearance';
 import { type ActivityLayout, useActivityLayout } from '../../../shared/lib/use-layout-prefs';
+import { PillTabs } from '../../../shared/ui/PillTabs';
 import { ColourSwatch } from '../../profiles/components/ColourSwatch';
 import { useMapPacks } from '../../settings/hooks/use-offline-maps';
 import { SendCourseDialog } from '../../transfer/components/SendCourseDialog';
 import { useActivity } from '../hooks/use-activity';
+import { type LegPills, useLegPills } from '../hooks/use-leg-pills';
 import { createCursorChannel, type CursorChannel } from '../lib/cursor';
 import { isRouteCoveredByPacks } from '../lib/offline-map';
 import { type LngLat, routeCoordinates } from '../lib/route';
@@ -40,6 +42,8 @@ const STACKED_MAP_HEIGHT = 340;
 const SIDE_BY_SIDE_MAP_HEIGHT = 560;
 const STACKED_CONTENT_WIDTH = 1040;
 const SIDE_BY_SIDE_CONTENT_WIDTH = 1440;
+/** The page content that the leg pills control. */
+const LEG_PANEL_ID = 'activity-leg-panel';
 
 interface ActivityPageProps {
   profileId: string;
@@ -49,6 +53,8 @@ interface ActivityPageProps {
   onBack: () => void;
   /** Opens a saved route in the Routes view (the "Open route" button after "Save as route"). */
   onOpenRoute?: (routeId: string) => void;
+  /** Opens another activity's page: here, another leg of the same multisport file. */
+  onOpenActivity?: (activityId: number) => void;
 }
 
 function asMapStyle(value: string): MapStylePreference {
@@ -361,6 +367,25 @@ function Title({ detail }: { detail: ActivityDetail | undefined }) {
   );
 }
 
+/** The multisport name above one pill per leg, the open leg selected (design D4). */
+function LegPillsRow({ legs }: { legs: LegPills }) {
+  return (
+    <VStack gap={2} hAlign="start">
+      <Text type="label" color="secondary">
+        {legs.kindName}
+      </Text>
+      <PillTabs
+        label={`${legs.kindName} legs`}
+        tabs={legs.tabs}
+        value={legs.value}
+        onChange={legs.onChange}
+        panelId={LEG_PANEL_ID}
+        hasDivider={false}
+      />
+    </VStack>
+  );
+}
+
 export function ActivityPage({
   profileId,
   activityId,
@@ -368,8 +393,10 @@ export function ActivityPage({
   mountedWatches = [],
   onBack,
   onOpenRoute,
+  onOpenActivity,
 }: ActivityPageProps) {
   const { detail, series } = useActivity(profileId, activityId);
+  const legs = useLegPills(activityId, detail.data, onOpenActivity);
   const [layout, setLayout] = useActivityLayout();
   const hasGps = useMemo(
     () => series.data !== undefined && routeCoordinates(series.data).length > 0,
@@ -395,6 +422,7 @@ export function ActivityPage({
                 onClick={onBack}
               />
               <Title detail={detail.data} />
+              {legs !== null && <LegPillsRow legs={legs} />}
             </VStack>
             {hasGps && (
               <SegmentedControl
@@ -414,16 +442,22 @@ export function ActivityPage({
       }
       content={
         <LayoutContent padding={6}>
-          <Body
-            profileId={profileId}
-            detail={detail.data}
-            series={series.data}
-            error={error}
-            profile={profile}
-            mountedWatches={mountedWatches}
-            isSideBySide={isSideBySide}
-            onOpenRoute={onOpenRoute}
-          />
+          <VStack
+            {...(legs === null
+              ? {}
+              : { id: LEG_PANEL_ID, role: 'tabpanel', 'aria-label': `${legs.kindName} leg` })}
+          >
+            <Body
+              profileId={profileId}
+              detail={detail.data}
+              series={series.data}
+              error={error}
+              profile={profile}
+              mountedWatches={mountedWatches}
+              isSideBySide={isSideBySide}
+              onOpenRoute={onOpenRoute}
+            />
+          </VStack>
         </LayoutContent>
       }
     />

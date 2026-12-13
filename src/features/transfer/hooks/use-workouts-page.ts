@@ -70,10 +70,15 @@ export function useWorkoutsPage(init: WorkoutsPageInit) {
       load(null, null, null);
     },
     deletedSaved: (templateId: string) => {
-      setEditingTemplate((curr) => (curr?.id === templateId ? null : curr));
+      if (editingTemplate?.id !== templateId) return;
+      // The builder keeps the workout as an unsaved draft. The route the picker shows becomes
+      // the draft's choice, so the next save stores what the picker shows (ADR-025).
+      setEditingTemplate(null);
+      route.load(null, route.value ?? undefined);
     },
+    /** The builder's workout was saved: an update of the edited template or a new template,
+     * which becomes the edited one so the next save updates it instead of making a copy. */
     savedTemplate: (saved: SavedWorkoutTemplate) => {
-      if (editingTemplate?.id !== saved.id) return;
       route.load(saved.routeId ?? null);
       setEditingTemplate(editingOf(saved));
     },

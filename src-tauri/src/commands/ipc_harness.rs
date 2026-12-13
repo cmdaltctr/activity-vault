@@ -164,6 +164,12 @@ impl Harness {
 
     /// Stores [`sample_activity`] in a profile that is not open, as an import would.
     pub fn insert_activity(&self, profile: &str) {
+        self.insert_legs(profile, &[sample_activity()]);
+    }
+
+    /// Stores the legs of one synthetic file in a profile that is not open, as an import
+    /// would.
+    pub fn insert_legs(&self, profile: &str, legs: &[ParsedActivity]) {
         let id = Uuid::parse_str(profile).unwrap();
         let mut conn = open_app(&self.paths.database(id)).unwrap();
         let bytes = ARCHIVED;
@@ -174,7 +180,7 @@ impl Harness {
             bytes,
         };
         let archive = self.paths.archive_dir(id);
-        let outcome = save_activity(&mut conn, &archive, &source, &sample_activity()).unwrap();
+        let outcome = save_activity(&mut conn, &archive, &source, legs).unwrap();
         assert_eq!(outcome, SaveOutcome::Imported);
     }
 }
@@ -214,6 +220,8 @@ pub fn sample_activity() -> ParsedActivity {
         device_serial: UNIT,
         device_product: Some("test_watch".into()),
         time_created: START,
+        session_index: 0,
+        multisport: None,
         sport: "running".into(),
         sub_sport: None,
         start_time_utc: START,

@@ -4,7 +4,10 @@ use rusqlite::{Connection, params};
 use ts_rs::TS;
 
 use super::*;
-use crate::queries::test_support::{Seed, insert, insert_streams, new_db, streams, utc};
+use crate::domain::MultisportKind;
+use crate::queries::test_support::{
+    Seed, insert, insert_legs, insert_streams, new_db, streams, triathlon_seeds, utc,
+};
 
 const H: i32 = 3600;
 
@@ -73,6 +76,7 @@ fn list_calendar_activities_filters_inclusively_orders_chronologically_and_maps_
             moving_time: Some(2_700.5),
             elapsed_time: Some(2_800.0),
             calories: Some(620),
+            multisport: None,
         }
     );
     assert_eq!(rows[1].local_date, "2026-02-15");
@@ -186,4 +190,154 @@ fn calendar_types_export_clean_typescript_without_bigint() {
     assert!(!day_decl.contains("bigint"), "{day_decl}");
     assert!(day_decl.contains("localDate: string"), "{day_decl}");
     assert!(day_decl.contains("activityCount: number"), "{day_decl}");
+}
+
+#[test]
+fn calendar_leg_rows_carry_their_multisport_ref_and_single_rows_none() {
+    let (_dir, conn) = new_db();
+    let lone = insert(&conn, &Seed::new("running", utc("2026-06-13 07:00"), 0));
+    let legs = insert_legs(&conn, "triathlon", &triathlon_seeds("2026-06-14"));
+
+    let rows = list_calendar_activities(&conn, "2026-06-01", "2026-06-30").unwrap();
+    let ids: Vec<i64> = rows.iter().map(|r| r.id).collect();
+    assert_eq!(ids, [&[lone][..], &legs[..]].concat());
+    assert_eq!(rows[0].multisport, None);
+    for (index, row) in (0..).zip(&rows[1..]) {
+        assert_eq!(
+            row.multisport,
+            Some(MultisportRef {
+                kind: MultisportKind::Triathlon,
+                first_leg_id: legs[0],
+                leg_count: 5,
+                session_index: index,
+            })
+        );
+    }
+    // A date range that cuts the race keeps the full leg count.
+    let mut late = triathlon_seeds("2026-07-31");
+    late[4].start_utc = utc("2026-08-01 00:30");
+    let cut = insert_legs(&conn, "triathlon", &late);
+    let august = list_calendar_activities(&conn, "2026-08-01", "2026-08-31").unwrap();
+    assert_eq!(august.len(), 1);
+    let run = august[0].multisport.unwrap();
+    assert_eq!(
+        (run.first_leg_id, run.leg_count, run.session_index),
+        (cut[0], 5, 4)
+    );
+}
+
+#[test]
+fn calendar_year_days_count_a_multisport_file_once_and_hold_no_transition() {
+    let (_dir, conn) = new_db();
+    insert_legs(&conn, "triathlon", &triathlon_seeds("2026-06-14"));
+    insert(&conn, &Seed::new("running", utc("2026-06-14 18:00"), 0));
+    insert(&conn, &Seed::new("running", utc("2026-06-14 19:00"), 0));
+    // A second multisport file on the same day counts once more.
+    insert_legs(&conn, "duathlon", &triathlon_seeds("2026-06-14")[2..]);
+    let days = get_calendar_year_days(&conn, 2026).unwrap();
+    assert_eq!(
+        days,
+        vec![CalendarYearDay {
+            local_date: "2026-06-14".into(),
+            activity_count: 4,
+            sports: vec!["open_water".into(), "cycling".into(), "running".into()],
+        }]
+    );
+}
+
+#[test]
+fn a_race_over_midnight_counts_once_on_each_of_its_days() {
+    let (_dir, conn) = new_db();
+    insert_cross_week_triathlon(&conn);
+    let days = get_calendar_year_days(&conn, 2026).unwrap();
+    let got: Vec<(&str, u32, Vec<&str>)> = days
+        .iter()
+        .map(|d| {
+            let sports = d.sports.iter().map(String::as_str).collect();
+            (d.local_date.as_str(), d.activity_count, sports)
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("2026-06-14", 1, vec!["open_water"]),
+            ("2026-06-15", 1, vec!["cycling", "running"]),
+        ]
+    );
+}
+
+#[test]
+fn calendar_row_bindings_carry_the_multisport_ref_without_positions() {
+    let decl = MultisportRef::decl(&ts_rs::Config::default());
+    assert!(!decl.contains("bigint"), "{decl}");
+    let row = CalendarActivityRow::decl(&ts_rs::Config::default());
+    assert!(row.contains("multisport: MultisportRef | null"), "{row}");
+    assert!(!row.contains("lat"), "{row}");
+}
+
+/// A triathlon at UTC+2 that starts on Sunday 14 June 2026 at 23:30 local: the swim and the
+/// first transition are on Sunday, the bike, second transition and run on Monday.
+fn insert_cross_week_triathlon(conn: &Connection) -> Vec<i64> {
+    let mut legs = triathlon_seeds("2026-06-14");
+    let starts = ["21:30", "21:58", "22:05", "23:20", "23:25"];
+    for (leg, start) in legs.iter_mut().zip(starts) {
+        leg.start_utc = utc(&format!("2026-06-14 {start}"));
+        leg.offset = 2 * H;
+    }
+    insert_legs(conn, "triathlon", &legs)
+}
+
+#[test]
+fn whole_files_return_every_leg_of_a_race_that_crosses_the_range_edge() {
+    let (_dir, conn) = new_db();
+    let before = insert(&conn, &Seed::new("running", utc("2026-06-07 09:00"), 0));
+    let sunday = insert(&conn, &Seed::new("cycling", utc("2026-06-14 06:00"), 0));
+    let legs = insert_cross_week_triathlon(&conn);
+    // Exactly at local midnight between the two weeks: in the second week only.
+    let monday = insert(&conn, &Seed::new("walking", utc("2026-06-15 00:00"), 0));
+    let after = insert(&conn, &Seed::new("running", utc("2026-06-22 09:00"), 0));
+    // Multisport files wholly outside both weeks: none of their legs come back.
+    insert_legs(&conn, "duathlon", &triathlon_seeds("2026-06-07")[..3]);
+    insert_legs(&conn, "duathlon", &triathlon_seeds("2026-06-22")[..3]);
+
+    let dates = [
+        "2026-06-14",
+        "2026-06-14",
+        "2026-06-15",
+        "2026-06-15",
+        "2026-06-15",
+    ];
+    for (start, end, want) in [
+        (
+            "2026-06-08",
+            "2026-06-14",
+            [&[sunday][..], &legs[..]].concat(),
+        ),
+        (
+            "2026-06-15",
+            "2026-06-21",
+            [&legs[..], &[monday][..]].concat(),
+        ),
+    ] {
+        let rows = list_calendar_activities_whole_files(&conn, start, end).unwrap();
+        let got: Vec<i64> = rows.iter().map(|r| r.id).collect();
+        assert_eq!(got, want, "{start}");
+        assert!(!got.contains(&before) && !got.contains(&after), "{start}");
+        let leg_dates: Vec<&str> = rows
+            .iter()
+            .filter(|r| r.multisport.is_some())
+            .map(|r| r.local_date.as_str())
+            .collect();
+        assert_eq!(leg_dates, dates, "{start}");
+    }
+
+    // The rows are in start order, with no duplicate when every leg is in the range.
+    let both = list_calendar_activities_whole_files(&conn, "2026-06-08", "2026-06-21").unwrap();
+    let ids: Vec<i64> = both.iter().map(|r| r.id).collect();
+    assert_eq!(ids, [&[sunday][..], &legs[..], &[monday][..]].concat());
+
+    // The plain query keeps only rows whose own local date is in the range.
+    let plain = list_calendar_activities(&conn, "2026-06-15", "2026-06-21").unwrap();
+    let ids: Vec<i64> = plain.iter().map(|r| r.id).collect();
+    assert_eq!(ids, [legs[2], legs[3], legs[4], monday]);
 }

@@ -1,10 +1,14 @@
-// Decoded FIT messages to a ParsedActivity or ParsedMonitoring (design D2, D3, D4, ADR-014). Pure: no I/O.
+// Decoded FIT messages to ParsedActivity legs or ParsedMonitoring (design D2, D3, D4, ADR-014;
+// multisport legs: add-multisport-activities D1, D8, D9). Pure: no I/O.
+import type { MultisportKind } from '../../../ipc/bindings/MultisportKind';
 import type { ParsedActivity } from '../../../ipc/bindings/ParsedActivity';
 import type { Streams } from '../../../ipc/bindings/Streams';
 import { buildBestEfforts } from './best-efforts';
 import { buildLaps } from './laps';
 import { isMonitoringFileType, normaliseMonitoring } from './monitoring';
-import { isFootSport, normaliseCadence, snakeCase, sportNames } from './sport';
+import { multisportKind } from './multisport';
+import { splitSessions, type SessionGroup } from './sessions';
+import { fitSportName, isFootSport, normaliseCadence, snakeCase, sportNames } from './sport';
 import { buildStreams } from './streams';
 import { dateToUnixSeconds, utcOffset } from './time';
 import {
@@ -55,20 +59,6 @@ function sessionSteps(session: FitMesg, foot: boolean): number | null {
   return Math.round(cycles * 2);
 }
 
-/**
- * The first session and its start time. Every watch tested writes one session per file;
- * multisport files with several sessions are not handled yet.
- *
- * Throws a FitDataError when there is no session or it has no start time.
- */
-function firstSession(messages: DecodedMessages): { session: FitMesg; startTimeUtc: number } {
-  const session = messages.sessionMesgs?.[0];
-  if (session === undefined) throw new FitDataError('The activity file has no session.');
-  const startTimeUtc = dateToUnixSeconds(session.startTime);
-  if (startTimeUtc === null) throw new FitDataError('The activity has no start time.');
-  return { session, startTimeUtc };
-}
-
 function firstNumber(...values: unknown[]): number | null {
   for (const value of values) {
     const n = numberOrNull(value);
@@ -106,21 +96,50 @@ function sessionTotals(session: FitMesg, streams: Streams, foot: boolean) {
   };
 }
 
-/** Builds the activity from its file_id, its first session, laps and records. */
-function toActivity(
+/** Values every leg of a file shares (design D1 step 7). */
+interface FileValues {
+  readonly deviceSerial: number;
+  readonly deviceProduct: string | null;
+  readonly timeCreated: number;
+  readonly multisport: MultisportKind | null;
+  /** The Activity message, which holds the file's local time. */
+  readonly activityMesg: FitMesg | undefined;
+}
+
+/** File-level values. `time_created` falls back to the earliest session start. */
+function fileValues(
   messages: DecodedMessages,
   fileId: FitMesg,
+  groups: readonly SessionGroup[],
+): FileValues {
+  const earliestStart = Math.min(...groups.map((g) => g.startTimeUtc));
+  return {
+    deviceSerial: numberOrNull(fileId.serialNumber) ?? 0,
+    deviceProduct: deviceProduct(fileId),
+    timeCreated: dateToUnixSeconds(fileId.timeCreated) ?? earliestStart,
+    multisport: multisportKind(groups.map((g) => g.session.sport)),
+    activityMesg: messages.activityMesgs?.[0],
+  };
+}
+
+/** Builds one leg from its session group; sport, foot rules and zones are the leg's own (D8). */
+function toLeg(
+  messages: DecodedMessages,
+  group: SessionGroup,
+  file: FileValues,
   homeTimeZone: string,
 ): ParsedActivity {
-  const { session, startTimeUtc } = firstSession(messages);
-  const activityMesg = messages.activityMesgs?.[0];
+  const { session, startTimeUtc } = group;
   const { sport, subSport } = sportNames(session.sport, session.subSport);
-  const foot = isFootSport(sport, subSport);
-  const streams = buildStreams(messages.recordMesgs ?? [], startTimeUtc);
-  const laps = buildLaps(messages.lapMesgs ?? [], foot);
+  // Foot sports and records follow the FIT sport: the key loses it (`running/street` is `street`).
+  const fitSport = fitSportName(session.sport);
+  const foot = isFootSport(fitSport, subSport);
+  const streams = buildStreams(group.records, startTimeUtc);
+  const laps = buildLaps(group.laps, foot);
   const totals = sessionTotals(session, streams, foot);
-  const hrZones = buildHrZones(messages, session, streams);
+  const hrZones = buildHrZones(messages, session, streams, group.zoneReference);
   const bestEfforts = buildBestEfforts({
+    fitSport,
     sport,
     subSport,
     distance: totals.distance,
@@ -131,13 +150,15 @@ function toActivity(
     streams,
   });
   return {
-    deviceSerial: numberOrNull(fileId.serialNumber) ?? 0,
-    deviceProduct: deviceProduct(fileId),
-    timeCreated: dateToUnixSeconds(fileId.timeCreated) ?? startTimeUtc,
+    deviceSerial: file.deviceSerial,
+    deviceProduct: file.deviceProduct,
+    timeCreated: file.timeCreated,
+    sessionIndex: group.sessionIndex,
+    multisport: file.multisport,
     sport,
     subSport,
     startTimeUtc,
-    ...utcOffset(activityMesg, startTimeUtc, homeTimeZone),
+    ...utcOffset(file.activityMesg, startTimeUtc, homeTimeZone),
     ...totals,
     hrZones,
     bestEfforts,
@@ -146,14 +167,27 @@ function toActivity(
   };
 }
 
+/** One activity per session, in start-time order (design D1). */
+function toActivities(
+  messages: DecodedMessages,
+  fileId: FitMesg,
+  homeTimeZone: string,
+): ParsedActivity[] {
+  const groups = splitSessions(messages);
+  const file = fileValues(messages, fileId, groups);
+  return groups.map((group) => toLeg(messages, group, file, homeTimeZone));
+}
+
 /**
  * Normalises decoded messages.
  *
  * - `monitoring` when `file_id.type` is a Garmin monitoring/wellness file with usable data.
  * - `not_activity` when `file_id.type` is neither `activity` nor a usable monitoring file.
- * - `damaged` when an activity file lacks a session or a start time.
- * - Otherwise the activity in SI units, degrees and Unix seconds. `homeTimeZone` (an IANA
- *   name from the profile) is used only when the file has no local time.
+ * - `damaged` when an activity file lacks a session, a session lacks a start time, or a lap
+ *   that must be placed by time lacks one.
+ * - Otherwise one activity per session (leg), in start-time order, in SI units, degrees and
+ *   Unix seconds. `homeTimeZone` (an IANA name from the profile) is used only when the file
+ *   has no local time; each leg then estimates its offset at its own start.
  */
 export function normalise(messages: DecodedMessages, homeTimeZone: string): DecodeResult {
   const fileId = messages.fileIdMesgs?.[0];
@@ -163,7 +197,7 @@ export function normalise(messages: DecodedMessages, homeTimeZone: string): Deco
   }
   if (fileId?.type !== 'activity') return { kind: 'not_activity' };
   try {
-    return { kind: 'activity', activity: toActivity(messages, fileId, homeTimeZone) };
+    return { kind: 'activity', activities: toActivities(messages, fileId, homeTimeZone) };
   } catch (error) {
     if (error instanceof FitDataError) return { kind: 'damaged', reason: error.message };
     throw error;

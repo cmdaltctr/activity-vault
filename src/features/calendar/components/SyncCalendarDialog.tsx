@@ -32,6 +32,7 @@ function SyncPreviewSection({ sync }: { sync: CalendarSyncState }) {
   const entryCount = sync.plan.localEntries.length;
   const workoutCount = sync.plan.workouts.length;
   const preserved = sync.preservedExternalCount;
+  const removed = sync.removedOwnedCount;
 
   return (
     <>
@@ -71,6 +72,9 @@ function SyncPreviewSection({ sync }: { sync: CalendarSyncState }) {
             {`${plural(entryCount, 'upcoming scheduled workout', 'upcoming scheduled workouts')} (${plural(workoutCount, 'distinct workout file', 'distinct workout files')} plus 1 schedule file).`}
             {preserved > 0
               ? ` ${plural(preserved, 'existing watch entry', 'existing watch entries')} will be preserved.`
+              : ''}
+            {removed > 0
+              ? ` ${plural(removed, 'earlier entry', 'earlier entries')} from Activity Vault (past, moved or deleted workouts) will be removed.`
               : ''}
           </Text>
           <Card variant="muted" padding={3} elevation="none">
@@ -149,6 +153,10 @@ function SyncDialogBody({ sync }: { sync: CalendarSyncState }) {
 
   return (
     <>
+      <Text type="supporting" color="secondary">
+        Puts your scheduled dates on the watch's Training Calendar. To send a route, open the
+        workout and use Send workout and route.
+      </Text>
       <WatchTargetSelect target={sync.target} />
       <MountedWatchStatus sync={sync} />
       {sync.problem !== null && <Banner status="error" collapsible={false} title={sync.problem} />}
@@ -189,7 +197,7 @@ export function SyncCalendarDialog({
               <Button label={sync.outcome !== null ? 'Done' : 'Cancel'} onClick={onClose} />
               {sync.outcome === null && (
                 <Button
-                  label={sync.syncing ? 'Syncing...' : 'Sync to watch'}
+                  label={sync.syncing ? 'Syncing...' : 'Sync calendar to watch'}
                   variant="primary"
                   isDisabled={!sync.canSync}
                   clickAction={sync.runSync}

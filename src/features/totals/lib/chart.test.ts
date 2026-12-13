@@ -2,7 +2,14 @@ import type uPlot from 'uplot';
 import { describe, expect, test } from 'vitest';
 
 import type { SportMonthlyDistance } from '../../../ipc/bindings/SportMonthlyDistance';
-import { chartData, chartOptions, stackMonthly, yAxisTicks, type ChartColours } from './chart';
+import {
+  chartData,
+  chartOptions,
+  monthsToAverage,
+  stackMonthly,
+  yAxisTicks,
+  type ChartColours,
+} from './chart';
 
 const zeros = (): number[] => Array.from({ length: 12 }, () => 0);
 
@@ -69,7 +76,7 @@ describe('chartOptions', () => {
     grid: 'rgb(220, 220, 220)',
   };
   const bars = (() => null) as unknown as uPlot.Series.PathBuilder;
-  const options = chartOptions(stackMonthly(ROWS), colours, { width: 600, height: 240 }, bars);
+  const options = chartOptions(stackMonthly(ROWS), colours, { width: 600, height: 240 }, bars, 12);
   // The value callbacks ignore the chart, so a bare object stands in for it.
   const chart = Object.create(null) as uPlot;
 
@@ -110,6 +117,17 @@ describe('chartOptions', () => {
     expect(value(2, null)).toBe('0.6 km');
   });
 
+  test('the idle average divides by the months it is given, not always 12', () => {
+    // 300 km in the first three months of the current year, shown in March: 100 km a month.
+    const rows = [monthly('running', { 1: 100_000, 2: 120_000, 3: 80_000 })];
+    const march = chartOptions(stackMonthly(rows), colours, { width: 1, height: 1 }, bars, 3);
+    const fn = march.series[1]?.value;
+    if (typeof fn !== 'function') throw new Error('series value must be a function');
+    expect(fn(chart, 0, 1, null)).toBe('100.0 km');
+    // Hover on a month still shows that month alone.
+    expect(fn(chart, 0, 1, 1)).toBe('120.0 km');
+  });
+
   test('the x value is the short month name on hover, and Avg / month when idle', () => {
     expect(value(0, 2)).toBe('Mar');
     expect(value(0, null)).toBe('Avg / month');
@@ -128,6 +146,7 @@ describe('chartOptions', () => {
         height: 240,
       },
       bars,
+      12,
     );
     expect(one.bands).toEqual([]);
   });
@@ -142,6 +161,7 @@ describe('chartOptions', () => {
         height: 1,
       },
       bars,
+      12,
     );
     expect(opts.bands).toEqual([{ series: [2, 1] }, { series: [3, 2] }]);
   });
@@ -199,5 +219,18 @@ describe('chartOptions', () => {
   test('size is the given width and height', () => {
     expect(options.width).toBe(600);
     expect(options.height).toBe(240);
+  });
+});
+
+describe('monthsToAverage (the idle "Avg / month" divisor)', () => {
+  test('the current year counts the months up to and including the current month', () => {
+    expect(monthsToAverage(2026, { year: 2026, month: 3 })).toBe(3);
+    expect(monthsToAverage(2026, { year: 2026, month: 1 })).toBe(1);
+    expect(monthsToAverage(2026, { year: 2026, month: 12 })).toBe(12);
+  });
+
+  test('a past year counts all 12 months', () => {
+    expect(monthsToAverage(2025, { year: 2026, month: 3 })).toBe(12);
+    expect(monthsToAverage(2019, { year: 2026, month: 1 })).toBe(12);
   });
 });

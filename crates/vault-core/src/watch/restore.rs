@@ -12,7 +12,9 @@ use ts_rs::TS;
 
 use super::snapshot::{SnapshotStatus, verify_snapshot};
 use super::write::{WriteBatch, WriteFile, WriteKind, write_to_newfiles_with_progress};
-use super::{WatchProgress, WatchProgressPhase, activity_files, find_child, read_mounted_watch};
+use super::{
+    WatchProgress, WatchProgressPhase, access_error, activity_files, find_child, read_mounted_watch,
+};
 use crate::archive::{read_archived, sha256_file};
 use crate::{Error, Result};
 
@@ -122,7 +124,10 @@ pub fn execute_restore_with_progress<P: FnMut(WatchProgress)>(
     })
 }
 
-/// Copies archived `.fit` files into `GARMIN/NEWFILES`, skipping hashes already in `GARMIN/ACTIVITY`.
+/// Copies archived `.fit` files into `GARMIN/NEWFILES`, skipping hashes already in
+/// `GARMIN/ACTIVITY` or already waiting in `GARMIN/NEWFILES` (counted as skipped). A hash
+/// given more than once (several legs of one multisport file) is handled once, at its
+/// first place; the outcome counts files.
 ///
 /// # Errors
 /// Refuses non-watch volumes, corrupt archives, or watch write errors.
@@ -151,15 +156,16 @@ pub fn restore_activities_to_watch_with_progress<P: FnMut(WatchProgress)>(
     });
     let watch = read_mounted_watch(volume)?
         .ok_or_else(|| Error::NotFound("Plug in your watch first.".into()))?;
-    let on_watch_files = activity_files(&watch.activity_dir)?;
-    let mut on_watch_hashes = HashSet::with_capacity(on_watch_files.len());
-    for path in on_watch_files {
-        on_watch_hashes.insert(sha256_file(&path).map_err(super::watch_error)?);
-    }
+    let on_watch_hashes = hashes_on_watch(&watch.activity_dir)?;
 
+    // Legs of one multisport file share its hash: each file is handled once, first wins.
+    let mut seen = HashSet::with_capacity(archived_hashes.len());
     let mut skipped = 0_u32;
     let mut to_write = Vec::new();
     for sha in archived_hashes {
+        if !seen.insert(sha.as_str()) {
+            continue;
+        }
         if on_watch_hashes.contains(sha) {
             skipped += 1;
             continue;
@@ -189,6 +195,26 @@ pub fn restore_activities_to_watch_with_progress<P: FnMut(WatchProgress)>(
         written_files: outcome.written.into_iter().map(|w| w.watch_name).collect(),
         skipped_already_on_watch: skipped,
     })
+}
+
+/// SHA-256 of every `.fit` file already on the watch: in `GARMIN/ACTIVITY` and waiting in
+/// `GARMIN/NEWFILES` from an earlier restore that has not been ejected yet. Read-only. A
+/// symbolic-link `NEWFILES` is not read; `write_to_newfiles` refuses it anyway.
+fn hashes_on_watch(activity_dir: &Path) -> Result<HashSet<String>> {
+    let mut files = activity_files(activity_dir)?;
+    if let Some(garmin) = activity_dir.parent()
+        && let Some(newfiles) = find_child(garmin, "NEWFILES").map_err(access_error)?
+        && fs::symlink_metadata(&newfiles)
+            .map_err(access_error)?
+            .is_dir()
+    {
+        files.extend(activity_files(&newfiles)?);
+    }
+    let mut hashes = HashSet::with_capacity(files.len());
+    for path in files {
+        hashes.insert(sha256_file(&path).map_err(super::watch_error)?);
+    }
+    Ok(hashes)
 }
 
 fn build_restore_plan(

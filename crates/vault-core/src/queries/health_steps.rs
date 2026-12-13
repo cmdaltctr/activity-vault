@@ -149,13 +149,7 @@ fn steps_span(
         return steps_daily_range(conn, start_days, end_days, available_years);
     }
     if span <= WEEKLY_SPAN_MAX_DAYS && grouping != StepsGrouping::Monthly {
-        return steps_weekly_range(
-            conn,
-            monday_of_week(start_days),
-            end_days,
-            end_date,
-            available_years,
-        );
+        return steps_weekly_range(conn, start_days, end_days, end_date, available_years);
     }
     steps_monthly_range(conn, start_date, end_date, available_years)
 }
@@ -291,15 +285,18 @@ fn steps_daily_range(
     ))
 }
 
+/// Loads and totals from the exact `start_days`; only the week buckets start on its Monday,
+/// so a range that starts midweek never counts the days before it.
 fn steps_weekly_range(
     conn: &Connection,
-    start_monday: i64,
+    start_days: i64,
     end_days: i64,
     end_date: &str,
     available_years: Vec<i32>,
 ) -> Result<StepsSummary> {
+    let start_monday = monday_of_week(start_days);
     let end_monday = monday_of_week(end_days);
-    let start_date = format_local_date(start_monday);
+    let start_date = format_local_date(start_days);
     let (by_date, used_monitoring) = load_daily_steps(conn, &start_date, end_date)?;
 
     let mut by_week: HashMap<i64, (u64, f64)> = HashMap::new();
@@ -328,7 +325,7 @@ fn steps_weekly_range(
             distance_m,
         });
     }
-    let day_count = u64::try_from((end_days - start_monday + 1).max(1)).unwrap_or(1);
+    let day_count = u64::try_from((end_days - start_days + 1).max(1)).unwrap_or(1);
     Ok(build_summary(
         used_monitoring,
         StepsGrouping::Weekly,

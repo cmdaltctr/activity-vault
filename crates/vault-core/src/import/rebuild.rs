@@ -5,7 +5,8 @@
 //! 1. [`begin_rebuild`] creates a new, empty database next to the live one
 //!    (`activities.rebuild.db`) and lists the archived files by hash.
 //! 2. For each FIT hash, the UI reads the bytes with [`RebuildSession::read_file`], decodes
-//!    and normalises them, then calls [`insert_rebuilt`] (an activity) or
+//!    and normalises them, then calls [`insert_rebuilt`] (the file's activities, one per
+//!    session) or
 //!    [`record_rebuilt_skipped`] (a damaged file or one with no activity). For each Garmin
 //!    Connect JSON hash it calls [`insert_rebuilt_json`], which parses the file in Rust
 //!    exactly as an import does (ADR-017).
@@ -19,32 +20,25 @@
 //! or `damaged` with no archive copy are lost, and are recorded again on the next scan.
 
 use std::collections::HashSet;
-use std::fs::File;
-use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use rusqlite::Connection;
 use serde::Serialize;
 use ts_rs::TS;
 
 use super::garmin_json::{JsonImportResult, JsonParse, MALFORMED_REASON, classify_and_parse};
+use super::rebuild_files::{
+    STAGING_NAME, finish_database, list_archived, remove_database_files, swap_in,
+};
 use super::save::{
-    INSERT_FILE, SaveOutcome, activity_exists, insert_activity, insert_file, record_skipped,
+    INSERT_FILE, SaveOutcome, activity_exists, check_legs, insert_file, insert_legs, record_skipped,
 };
 use super::save_json::insert_parsed_json;
 use super::save_monitoring::{insert_monitoring, validate_monitoring};
-use crate::archive::{
-    ArchiveKind, archive_path_kind, is_sha256_hex, sha256_hex, split_archive_name,
-};
+use crate::archive::{ArchiveKind, archive_path_kind, sha256_hex};
 use crate::domain::{FileStatus, ParsedActivity, ParsedMonitoring};
 use crate::paths::VaultPaths;
 use crate::{Error, Result, Uuid, db};
-
-/// File name of the new database while a rebuild runs, in the profile folder.
-const STAGING_NAME: &str = "activities.rebuild.db";
-
-/// SQLite side files of a database, by suffix.
-const SIDE_SUFFIXES: [&str; 3] = ["-wal", "-shm", "-journal"];
 
 /// A started rebuild, for the UI's loop: read, decode, then insert or skip each file by
 /// index, `0..total`.
@@ -66,9 +60,11 @@ pub struct RebuildStart {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct RebuildCounts {
-    /// Archived files the rebuild handled, whatever happened to them.
+    /// Archived files handled: the sum of every other count but `activities_stored`.
     pub files_read: u32,
-    /// Activities stored in the new database.
+    /// Activity files stored in the new database, one per file whatever its leg count.
+    pub activity_files_stored: u32,
+    /// Activities stored: one per session (leg), so a triathlon file adds five.
     pub activities_stored: u32,
     /// Monitoring files merged into the new database.
     pub monitoring_stored: u32,
@@ -128,41 +124,44 @@ pub fn begin_rebuild(paths: &VaultPaths, profile: Uuid) -> Result<RebuildSession
     })
 }
 
-/// Stores one decoded archived file in the new database, with the same rows and the same
-/// duplicate rule as an import (design D2, D3). Nothing is copied: the file is archived.
+/// Stores the legs of one decoded archived file in the new database, with the same rows,
+/// checks ([`check_legs`]) and duplicate rule as an import (design D2, D3, D5).
 ///
-/// - An activity whose `(device_serial, time_created)` is already in the new database is
-///   recorded as `duplicate_activity` and returns [`SaveOutcome::DuplicateActivity`].
-/// - Otherwise the `files` row (`imported`) and the activity rows are written in one
+/// - A file whose `(device_serial, time_created)` is already in the new database is
+///   recorded as `duplicate_activity`, adds none of its legs and returns
+///   [`SaveOutcome::DuplicateActivity`].
+/// - Otherwise the `files` row (`imported`) and every leg's rows are written in one
 ///   transaction, and it returns [`SaveOutcome::Imported`].
 ///
 /// # Errors
-/// - [`Error::InvalidInput`] when the hash is not one of this rebuild's files, or was
-///   already handled.
+/// - [`Error::InvalidInput`] when the legs fail [`check_legs`] (nothing is written and the
+///   file stays waiting), or the hash is not one of this rebuild's files or was handled.
 /// - [`Error::Io`] when the archived file is gone.
-/// - [`Error::Sqlite`] when the database refuses a row. The transaction is rolled back,
-///   nothing is counted, and the caller should abort the rebuild.
+/// - [`Error::Sqlite`] when the database refuses a row. The transaction is rolled back, no
+///   leg is stored, nothing is counted, and the caller should abort the rebuild.
 pub fn insert_rebuilt(
     session: &mut RebuildSession,
     sha: &str,
-    parsed: &ParsedActivity,
+    legs: &[ParsedActivity],
 ) -> Result<SaveOutcome> {
+    let first = check_legs(legs)?;
+    let leg_count = u32::try_from(legs.len()).map_err(|_| too_large())?;
     let (name, size) = session.pending_file(sha, Some(ArchiveKind::Fit))?;
-    if activity_exists(&session.conn, parsed.device_serial, parsed.time_created)? {
+    if activity_exists(&session.conn, first.device_serial, first.time_created)? {
         let status = FileStatus::DuplicateActivity;
         record_skipped(&session.conn, sha, &name, size, status)?;
         session.handled(sha);
         session.counts.duplicates_skipped += 1;
         return Ok(SaveOutcome::DuplicateActivity);
     }
-    let size = i64::try_from(size)
-        .map_err(|_| Error::InvalidInput("A file is too large to store.".into()))?;
+    let size = i64::try_from(size).map_err(|_| too_large())?;
     let tx = session.conn.transaction()?;
     insert_file(&tx, INSERT_FILE, sha, &name, size, FileStatus::Imported)?;
-    insert_activity(&tx, sha, parsed)?;
+    insert_legs(&tx, sha, legs)?;
     tx.commit()?;
     session.handled(sha);
-    session.counts.activities_stored += 1;
+    session.counts.activity_files_stored += 1;
+    session.counts.activities_stored += leg_count;
     Ok(SaveOutcome::Imported)
 }
 
@@ -181,8 +180,7 @@ pub fn insert_rebuilt_monitoring(
 ) -> Result<SaveOutcome> {
     validate_monitoring(parsed)?;
     let (name, size) = session.pending_file(sha, Some(ArchiveKind::Fit))?;
-    let size = i64::try_from(size)
-        .map_err(|_| Error::InvalidInput("A file is too large to store.".into()))?;
+    let size = i64::try_from(size).map_err(|_| too_large())?;
     let tx = session.conn.transaction()?;
     insert_file(&tx, INSERT_FILE, sha, &name, size, FileStatus::Imported)?;
     insert_monitoring(&tx, sha, parsed)?;
@@ -210,8 +208,7 @@ pub fn insert_rebuilt_json(session: &mut RebuildSession, sha: &str) -> Result<Js
     let bytes = session.read_verified(sha, ArchiveKind::Json)?;
     let result = match classify_and_parse(&bytes) {
         JsonParse::Parsed(parsed) => {
-            let size = i64::try_from(size)
-                .map_err(|_| Error::InvalidInput("A file is too large to store.".into()))?;
+            let size = i64::try_from(size).map_err(|_| too_large())?;
             insert_parsed_json(&mut session.conn, sha, &name, size, &parsed)?;
             session.counts.json_stored += 1;
             JsonImportResult::Saved {
@@ -385,96 +382,14 @@ impl RebuildSession {
     }
 }
 
+fn too_large() -> Error {
+    Error::InvalidInput("A file is too large to store.".into())
+}
+
 fn not_in_rebuild() -> Error {
     Error::InvalidInput(
         "This file is not waiting in the current rebuild. Start the rebuild again.".into(),
     )
-}
-
-/// The SHA-256 and kind of every file stored as `<sha[0..2]>/<sha>.fit` or `.json` in the
-/// archive, sorted by hash, one entry per hash. Other files (for example a half-written
-/// `.fit.tmp`) are left out. A missing archive folder means no files.
-fn list_archived(archive_dir: &Path) -> Result<Vec<(String, ArchiveKind)>> {
-    let mut files = Vec::new();
-    for prefix in read_dir_or_empty(archive_dir)? {
-        let prefix = prefix?;
-        let prefix_name = prefix.file_name();
-        for entry in read_dir_or_empty(&prefix.path())? {
-            let name = entry?.file_name();
-            let file = name.to_str().and_then(split_archive_name);
-            if let Some((sha, kind)) =
-                file.filter(|(s, _)| is_sha256_hex(s) && prefix_name.to_str() == Some(&s[..2]))
-            {
-                files.push((sha.to_owned(), kind));
-            }
-        }
-    }
-    files.sort();
-    // One hash has one content, so it can only be one kind; keep the first if both exist.
-    files.dedup_by(|a, b| a.0 == b.0);
-    Ok(files)
-}
-
-/// The entries of a folder; none when the path is missing or is not a folder.
-fn read_dir_or_empty(dir: &Path) -> Result<Vec<std::io::Result<std::fs::DirEntry>>> {
-    match std::fs::read_dir(dir) {
-        Ok(entries) => Ok(entries.collect()),
-        Err(err) if matches!(err.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
-            Ok(Vec::new())
-        }
-        Err(err) => Err(err.into()),
-    }
-}
-
-/// Makes the new database one self-contained file: checkpoint, leave WAL mode, close, fsync.
-fn finish_database(conn: Connection, staging: &Path) -> Result<()> {
-    let mode: String = conn.query_row("PRAGMA journal_mode = DELETE", [], |r| r.get(0))?;
-    if !mode.eq_ignore_ascii_case("delete") {
-        return Err(Error::InvalidInput(
-            "The rebuilt database could not be finished. Close other apps that use it and \
-             try again."
-                .into(),
-        ));
-    }
-    conn.close().map_err(|(_, err)| err)?;
-    File::open(staging)?.sync_all()?;
-    Ok(())
-}
-
-/// Deletes the live database's side files, renames the new database over it and fsyncs
-/// the folder.
-fn swap_in(staging: &Path, live: &Path) -> Result<()> {
-    for suffix in ["-wal", "-shm"] {
-        remove_if_present(&side_file(live, suffix))?;
-    }
-    std::fs::rename(staging, live)?;
-    if let Some(folder) = live.parent() {
-        File::open(folder)?.sync_all()?;
-    }
-    Ok(())
-}
-
-/// Deletes a database file and its side files, if present.
-fn remove_database_files(db: &Path) -> Result<()> {
-    remove_if_present(db)?;
-    for suffix in SIDE_SUFFIXES {
-        remove_if_present(&side_file(db, suffix))?;
-    }
-    Ok(())
-}
-
-fn remove_if_present(path: &Path) -> Result<()> {
-    match std::fs::remove_file(path) {
-        Err(err) if err.kind() != ErrorKind::NotFound => Err(err.into()),
-        _ => Ok(()),
-    }
-}
-
-/// `<db>-wal`, `<db>-shm` or `<db>-journal`.
-fn side_file(db: &Path, suffix: &str) -> PathBuf {
-    let mut name = db.as_os_str().to_owned();
-    name.push(suffix);
-    PathBuf::from(name)
 }
 
 #[cfg(test)]
@@ -484,3 +399,7 @@ mod tests;
 #[cfg(test)]
 #[path = "rebuild_json_tests.rs"]
 mod json_tests;
+
+#[cfg(test)]
+#[path = "rebuild_legs_tests.rs"]
+mod legs_tests;

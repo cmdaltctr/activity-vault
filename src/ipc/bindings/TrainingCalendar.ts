@@ -17,4 +17,10 @@ templates: Array<SavedWorkoutTemplate>,
 /**
  * Calendar dates pinned to saved workout templates.
  */
-entries: Array<CalendarEntry>, };
+entries: Array<CalendarEntry>, 
+/**
+ * FIT serial numbers of deleted templates, oldest first, at most
+ * [`MAX_DELETED_SERIAL_NUMBERS`] (ADR-027). Calendar sync removes the watch schedule
+ * entries this app wrote for them. Absent in files written before this field existed.
+ */
+deletedSerialNumbers?: Array<number>, };

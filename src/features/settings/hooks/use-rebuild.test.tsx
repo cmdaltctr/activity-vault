@@ -25,6 +25,7 @@ const PROFILE: Profile = {
 const SESSION = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const COUNTS: RebuildCounts = {
   filesRead: 2,
+  activityFilesStored: 1,
   activitiesStored: 1,
   monitoringStored: 0,
   jsonStored: 0,

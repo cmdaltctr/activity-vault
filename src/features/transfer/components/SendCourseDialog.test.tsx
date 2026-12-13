@@ -30,6 +30,7 @@ const MOUNTED: WatchStatus = {
   model: 'fenix 3 HR',
   ownerId: PROFILE.id,
   newFiles: 0,
+  newMonitoringFiles: 0,
 };
 
 const DETAIL: ActivityDetail = {
@@ -65,6 +66,8 @@ const DETAIL: ActivityDetail = {
   deviceProduct: null,
   hasPositions: true,
   laps: [],
+  multisport: null,
+  legs: [{ id: 7, sessionIndex: 0, sport: 'walking' }],
 };
 
 const SERIES: Series = {

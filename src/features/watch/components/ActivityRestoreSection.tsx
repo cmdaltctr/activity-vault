@@ -17,10 +17,8 @@ import type { WatchStatus } from '../../../ipc/bindings/WatchStatus';
 import { IpcError } from '../../../ipc/invoke';
 import { listActivities } from '../../../ipc/queries';
 import { restoreWatchActivities } from '../../../ipc/watch-ops';
-import { formatLocalDate } from '../../../shared/lib/dates';
-import { sportName } from '../../../shared/lib/sports';
-import { formatDistance } from '../../../shared/lib/units';
 import { useWatchTarget } from '../hooks/use-watch-target';
+import { restoreOptionLabel, sharedFileNote } from '../lib/restore-activities';
 import { formatRestoreProgress } from '../lib/watch-progress';
 import { WatchTargetSelect } from './WatchTargetSelect';
 
@@ -33,10 +31,17 @@ interface ActivityRestoreSectionProps {
 function ActivityRestoreResult({
   error,
   outcome,
+  legsNote,
 }: {
   error: string | null;
   outcome: ActivityRestoreOutcome | null;
+  /** Set when several selected legs shared one file (add-multisport-activities D7). */
+  legsNote: string | null;
 }) {
+  const ejectHint =
+    outcome !== null && outcome.writtenFiles.length > 0
+      ? 'Eject the watch cleanly from Finder so the watch processes GARMIN/NEWFILES.'
+      : 'No new files needed copying because the selected activities are already on the watch.';
   return (
     <>
       {error !== null && <Banner status="error" collapsible={false} title={error} />}
@@ -45,11 +50,7 @@ function ActivityRestoreResult({
           status="success"
           collapsible={false}
           title={`Copied ${String(outcome.writtenFiles.length)} activity file(s) (${String(outcome.skippedAlreadyOnWatch)} skipped, already on watch)`}
-          description={
-            outcome.writtenFiles.length > 0
-              ? 'Eject the watch cleanly from Finder so the watch processes GARMIN/NEWFILES.'
-              : 'No new files needed copying because the selected activities are already on the watch.'
-          }
+          description={legsNote === null ? ejectHint : `${legsNote} ${ejectHint}`}
         />
       )}
     </>
@@ -67,6 +68,7 @@ export function ActivityRestoreSection({
   const [progress, setProgress] = useState<WatchProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<ActivityRestoreOutcome | null>(null);
+  const [legsNote, setLegsNote] = useState<string | null>(null);
 
   const activities = useQuery({
     queryKey: ['profile', profileId, 'activities', 'restore-list'],
@@ -77,7 +79,7 @@ export function ActivityRestoreSection({
     () =>
       (activities.data ?? []).map((row) => ({
         value: String(row.id),
-        label: `${formatLocalDate(row.startTimeUtc, row.utcOffsetS)} · ${sportName(row.sport)} · ${formatDistance(row.distance)}`,
+        label: restoreOptionLabel(row),
       })),
     [activities.data],
   );
@@ -87,9 +89,12 @@ export function ActivityRestoreSection({
     setOutcome(null);
     setBusy(true);
     setProgress(null);
+    const ids = selectedIds.map(Number);
+    // Worked out from this selection, so a later change of selection cannot alter the result.
+    setLegsNote(sharedFileNote(activities.data ?? [], ids));
     try {
       setOutcome(
-        await restoreWatchActivities(target.unitId, selectedIds.map(Number), (update) => {
+        await restoreWatchActivities(target.unitId, ids, (update) => {
           setProgress(update);
         }),
       );
@@ -112,8 +117,8 @@ export function ActivityRestoreSection({
         </HStack>
         <Text type="supporting" color="secondary">
           Copies archived activity .FIT files into GARMIN/NEWFILES. Files whose contents are already
-          on the watch are skipped automatically. Your watch may ignore files that exceed its
-          history limit.
+          on the watch are skipped automatically. Choosing any leg of a multisport activity copies
+          its whole file, once. Your watch may ignore files that exceed its history limit.
         </Text>
         <WatchTargetSelect target={target} />
         <MultiSelector
@@ -151,7 +156,7 @@ export function ActivityRestoreSection({
             isIndeterminate={progressView.isIndeterminate}
           />
         )}
-        <ActivityRestoreResult error={error} outcome={outcome} />
+        <ActivityRestoreResult error={error} outcome={outcome} legsNote={legsNote} />
       </VStack>
     </Card>
   );

@@ -60,6 +60,7 @@ const DEC_ACTIVITIES: CalendarActivityRow[] = [
     movingTime: 3_000,
     elapsedTime: 3_060,
     calories: 620,
+    multisport: null,
   },
   {
     id: 43,
@@ -72,6 +73,7 @@ const DEC_ACTIVITIES: CalendarActivityRow[] = [
     movingTime: 3_600,
     elapsedTime: 3_700,
     calories: 780,
+    multisport: null,
   },
 ];
 
@@ -324,6 +326,79 @@ describe('Month view grid, chips, totals, and filters', () => {
     expect(summaryText).toContain('1:00');
     expect(summaryText).toContain('780 kcal');
     expect(summaryText).not.toContain('35.0 km');
+  });
+
+  test('shows a triathlon as one chip that opens the swim leg, and never offers Transition', async () => {
+    // A synthetic triathlon on Mon 14 Dec 2026: swim, T1, bike, T2, run (first leg id 70).
+    const legSports = ['open_water', 'transition', 'cycling', 'transition', 'running'];
+    const race: CalendarActivityRow[] = legSports.map((sportKey, sessionIndex) => ({
+      id: 70 + sessionIndex,
+      localDate: '2026-12-14',
+      startTimeUtc: Date.UTC(2026, 11, 14, 8) / 1000 + sessionIndex * 1200,
+      utcOffsetS: 0,
+      sport: sportKey,
+      subSport: null,
+      distance: 1000,
+      movingTime: 1100,
+      elapsedTime: 1200,
+      calories: 620,
+      multisport: { kind: 'triathlon', firstLegId: 70, legCount: 5, sessionIndex },
+    }));
+    activitiesByRange = () => race;
+    const { container, onOpenActivity } = await openCalendar();
+
+    const chips = [...container.querySelectorAll<HTMLElement>('[aria-label*=" on 2026-12-14, "]')];
+    expect(chips.map((chip) => chip.getAttribute('aria-label'))).toEqual([
+      'Triathlon on 2026-12-14, 5.0 km, 1:40, 3,100 kcal',
+    ]);
+    const [chip] = chips;
+    if (chip !== undefined) await clickEl(chip);
+    expect(onOpenActivity).toHaveBeenCalledWith(70);
+
+    const selectorTrigger = container.querySelector<HTMLButtonElement>('button[role="combobox"]');
+    if (selectorTrigger !== null) await clickEl(selectorTrigger);
+    const options = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')].map((opt) =>
+      opt.textContent.trim(),
+    );
+    expect(options).toContain('Cycling');
+    expect(options).not.toContain('Transition');
+  });
+
+  test('a triathlon from Sunday 23:30 into Monday is one chip in its own week, none in the next', async () => {
+    // Swim on Sun 13 Dec 2026; T1, bike, T2 and run after midnight on Mon 14 Dec (first leg 80).
+    const legSports = ['open_water', 'transition', 'cycling', 'transition', 'running'];
+    const race: CalendarActivityRow[] = legSports.map((sportKey, sessionIndex) => ({
+      id: 80 + sessionIndex,
+      localDate: sessionIndex === 0 ? '2026-12-13' : '2026-12-14',
+      startTimeUtc: Date.UTC(2026, 11, 13, 23, 30) / 1000 + sessionIndex * 1800,
+      utcOffsetS: 0,
+      sport: sportKey,
+      subSport: null,
+      distance: 1000,
+      movingTime: 1700,
+      elapsedTime: 1800,
+      calories: 100,
+      multisport: { kind: 'triathlon', firstLegId: 80, legCount: 5, sessionIndex },
+    }));
+    // The calendar command's rows: those dated in the range, plus every leg of a file that
+    // has a leg in it (add-multisport-activities D9).
+    activitiesByRange = (startDate, endDate) =>
+      race.some((row) => row.localDate >= startDate && row.localDate <= endDate) ? race : [];
+    const { container } = await openCalendar();
+    await clickEl(findControl(container, 'Week'));
+
+    const chipLabels = () =>
+      [...container.querySelectorAll<HTMLElement>('[aria-label^="Triathlon on "]')].map((chip) =>
+        chip.getAttribute('aria-label'),
+      );
+    expect(chipLabels()).toEqual(['Triathlon on 2026-12-13, 5.0 km, 2:30, 500 kcal']);
+    expect(container.textContent).toContain('Activities1');
+
+    await clickEl(findControl(container, 'Next period'));
+    expect(container.textContent).toContain('14–20 Dec 2026');
+    expect(chipLabels()).toEqual([]);
+    // Bike and run count here; the swim is last week's and transitions never count.
+    expect(container.textContent).toContain('Activities2');
   });
 });
 

@@ -9,6 +9,7 @@ use super::parse_range;
 
 /// Input of `get_sleep_summary`.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct SleepRangeInput {
     /// Profile ID from `list_profiles`.
@@ -33,6 +34,7 @@ impl SleepRangeInput {
 
 /// Input of `get_training_fitness`.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct TrainingFitnessInput {
     /// Profile ID from `list_profiles`.
@@ -59,6 +61,7 @@ impl TrainingFitnessInput {
 
 /// Input of `get_heart_rate_summary`.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct HeartRateInput {
     /// Profile ID from `list_profiles`.
@@ -83,6 +86,7 @@ impl HeartRateInput {
 
 /// Input of `list_abnormal_hr_events`.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct AbnormalHrInput {
     /// Profile ID from `list_profiles`.
@@ -95,6 +99,7 @@ pub struct AbnormalHrInput {
 
 /// Input of `get_steps_summary`.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct StepsInput {
     /// Profile ID from `list_profiles`.
@@ -145,6 +150,7 @@ fn default_steps_grouping(range: HealthRange) -> StepsGrouping {
 
 /// Input of `get_personal_records`.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct PersonalRecordsInput {
     /// Profile ID from `list_profiles`.
@@ -200,6 +206,7 @@ impl PersonalRecordsInput {
 
 /// Input of `get_hydration_summary`.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct HydrationInput {
     /// Profile ID from `list_profiles`.
@@ -224,6 +231,7 @@ impl HydrationInput {
 
 /// Input of `get_fitness_library`.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct FitnessLibraryInput {
     /// Profile ID from `list_profiles`.
@@ -264,203 +272,5 @@ impl FitnessLibraryInput {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::mcp::params::property_names;
-
-    fn range_input(range: &str) -> TrainingFitnessInput {
-        TrainingFitnessInput {
-            profile_id: String::new(),
-            range: range.into(),
-            start_date: None,
-            end_date: "2024-03-02".into(),
-            sport: None,
-        }
-    }
-
-    fn steps_input(grouping: Option<&str>) -> StepsInput {
-        StepsInput {
-            profile_id: String::new(),
-            range: "days7".into(),
-            start_date: None,
-            end_date: "2024-03-02".into(),
-            grouping: grouping.map(str::to_owned),
-        }
-    }
-
-    #[test]
-    fn only_the_training_tool_offers_a_sport() {
-        assert_eq!(
-            property_names::<SleepRangeInput>(),
-            ["end_date", "profile_id", "range", "start_date"]
-        );
-        assert_eq!(
-            property_names::<TrainingFitnessInput>(),
-            ["end_date", "profile_id", "range", "sport", "start_date"]
-        );
-        assert_eq!(
-            property_names::<HeartRateInput>(),
-            ["end_date", "profile_id", "range", "start_date"]
-        );
-        assert_eq!(
-            property_names::<AbnormalHrInput>(),
-            ["end_date", "profile_id", "start_date"]
-        );
-        assert_eq!(
-            property_names::<StepsInput>(),
-            ["end_date", "grouping", "profile_id", "range", "start_date"]
-        );
-        assert_eq!(
-            property_names::<PersonalRecordsInput>(),
-            ["period", "profile_id", "reference_date", "sport_group"]
-        );
-        assert_eq!(
-            property_names::<HydrationInput>(),
-            ["end_date", "profile_id", "range", "start_date"]
-        );
-        assert_eq!(
-            property_names::<FitnessLibraryInput>(),
-            ["include", "profile_id"]
-        );
-    }
-
-    #[test]
-    fn range_input_names_each_health_range() {
-        for (name, range) in [
-            ("day1", HealthRange::Day1),
-            ("days7", HealthRange::Days7),
-            ("weeks4", HealthRange::Weeks4),
-            ("year1", HealthRange::Year1),
-            ("all", HealthRange::All),
-            (" Custom ", HealthRange::Custom),
-        ] {
-            assert_eq!(range_input(name).parsed_range(), Ok(range));
-        }
-        let error = range_input("week").parsed_range().unwrap_err();
-        assert!(error.starts_with("Unknown range"), "{error}");
-        let sleep = SleepRangeInput {
-            profile_id: String::new(),
-            range: "Year1".into(),
-            start_date: None,
-            end_date: "2024-03-02".into(),
-        };
-        assert_eq!(sleep.parsed_range(), Ok(HealthRange::Year1));
-    }
-
-    #[test]
-    fn steps_grouping_resolves_auto_explicit_and_errors() {
-        for (range, expected) in [
-            (HealthRange::Day1, StepsGrouping::Daily),
-            (HealthRange::Days7, StepsGrouping::Daily),
-            (HealthRange::Weeks4, StepsGrouping::Daily),
-            (HealthRange::Year1, StepsGrouping::Weekly),
-            (HealthRange::All, StepsGrouping::Weekly),
-            (HealthRange::Custom, StepsGrouping::Weekly),
-        ] {
-            assert_eq!(steps_input(None).parsed_grouping(range), Ok(expected));
-            assert_eq!(
-                steps_input(Some(" Auto ")).parsed_grouping(range),
-                Ok(expected)
-            );
-        }
-        assert_eq!(
-            steps_input(Some("daily")).parsed_grouping(HealthRange::Year1),
-            Ok(StepsGrouping::Daily)
-        );
-        assert_eq!(
-            steps_input(Some("WEEKLY")).parsed_grouping(HealthRange::Days7),
-            Ok(StepsGrouping::Weekly)
-        );
-        assert_eq!(
-            steps_input(Some("monthly")).parsed_grouping(HealthRange::Days7),
-            Ok(StepsGrouping::Monthly)
-        );
-        assert_eq!(
-            steps_input(Some("hourly")).parsed_grouping(HealthRange::Days7),
-            Err("Unknown grouping. Use auto, daily, weekly or monthly.".to_owned())
-        );
-    }
-
-    #[test]
-    fn personal_records_parses_builtin_dynamic_and_periods() {
-        let make = |sport_group: &str, period: &str| PersonalRecordsInput {
-            profile_id: String::new(),
-            sport_group: sport_group.into(),
-            period: period.into(),
-            reference_date: "2026-06-01".into(),
-        };
-        for (raw, expected) in [
-            ("steps", RecordSportGroup::Steps),
-            ("Running", RecordSportGroup::Running),
-            ("cycling", RecordSportGroup::Cycling),
-            ("pool_swimming", RecordSportGroup::PoolSwimming),
-            ("strength", RecordSportGroup::Strength),
-            ("yoga", RecordSportGroup::Yoga),
-            (" Hiking ", RecordSportGroup::Sport("hiking".into())),
-        ] {
-            assert_eq!(make(raw, "year1").parsed_sport_group(), Ok(expected));
-        }
-        assert!(make("   ", "year1").parsed_sport_group().is_err());
-
-        for (raw, expected) in [
-            ("weeks12", RecordPeriod::Weeks12),
-            ("months6", RecordPeriod::Months6),
-            ("YEAR1", RecordPeriod::Year1),
-            (" all_time ", RecordPeriod::AllTime),
-        ] {
-            assert_eq!(make("running", raw).parsed_period(), Ok(expected));
-        }
-        assert_eq!(
-            make("running", "month1").parsed_period(),
-            Err("Unknown period. Use weeks12, months6, year1 or all_time.".to_owned())
-        );
-    }
-
-    #[test]
-    fn fitness_library_include_parses_sections_and_rejects_empty_or_unknown() {
-        let all = FitnessLibraryInput {
-            profile_id: String::new(),
-            include: None,
-        };
-        assert_eq!(all.parsed_include(), Ok(None));
-
-        let selected = FitnessLibraryInput {
-            profile_id: String::new(),
-            include: Some(vec![
-                "gear".into(),
-                " Imported_Workouts ".into(),
-                "training_plans".into(),
-                "weekly_reports".into(),
-            ]),
-        };
-        assert_eq!(
-            selected.parsed_include(),
-            Ok(Some(vec![
-                FitnessLibrarySection::Gear,
-                FitnessLibrarySection::ImportedWorkouts,
-                FitnessLibrarySection::TrainingPlans,
-                FitnessLibrarySection::WeeklyReports,
-            ]))
-        );
-
-        let empty = FitnessLibraryInput {
-            profile_id: String::new(),
-            include: Some(vec![]),
-        };
-        assert_eq!(
-            empty.parsed_include(),
-            Err("Choose at least one fitness library section to include.".to_owned())
-        );
-
-        let unknown = FitnessLibraryInput {
-            profile_id: String::new(),
-            include: Some(vec!["shoes".into()]),
-        };
-        assert!(
-            unknown
-                .parsed_include()
-                .unwrap_err()
-                .starts_with("Unknown fitness library section")
-        );
-    }
-}
+#[path = "health_tests.rs"]
+mod tests;

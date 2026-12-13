@@ -1,6 +1,5 @@
 //! Two-way sync between local storage and `~/Library/Mobile Documents/com~apple~CloudDocs/Activity Vault/`.
 
-use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
@@ -8,11 +7,12 @@ use serde::Serialize;
 use ts_rs::TS;
 use uuid::Uuid;
 
+use super::merge::merge;
 use super::settings::load_icloud_settings;
 use crate::archive::{archive_path_kind, sha256_hex, split_archive_name, write_archive_kind};
-use crate::domain::AgentAccess;
+use crate::logging::{LogLevel, append_log};
 use crate::paths::VaultPaths;
-use crate::profiles::{Profile, store};
+use crate::profiles::{ProfileStore, store};
 use crate::watch::snapshot::{SnapshotStatus, verify_snapshot};
 use crate::{Error, Result};
 
@@ -90,12 +90,25 @@ pub fn icloud_status(paths: &VaultPaths) -> Result<IcloudSyncStatus> {
 /// Two-way syncs `profiles.json`, SHA-256 archives, and verified snapshots with iCloud Drive.
 ///
 /// Never reads or writes SQLite database files. Pulled profiles keep `agentAccess = off`.
+/// Deletes and watch moves made on either Mac carry over (ADR-026). The local merge runs
+/// under `store`'s lock, so it never overwrites a change made by another command; the
+/// iCloud copy is read before the lock is taken and written after it is released.
+///
+/// `on_removed` is called, outside the lock, with each profile that left this Mac's list
+/// because another Mac deleted it. The app closes it and moves its folder to the Bin. The
+/// sync itself never deletes a folder, and never deletes iCloud archive files.
+///
+/// An archive file that fails its SHA-256 check is never copied. The run carries on with
+/// the other files and profiles and logs how many it refused.
 ///
 /// # Errors
 /// [`Error::InvalidInput`] if iCloud Drive sync is disabled; [`Error::NotFound`] if iCloud Drive
-/// is missing; [`Error::ArchiveDamaged`] on checksum failure; [`Error::Io`] / [`Error::Json`]
-/// on filesystem or manifest failures.
-pub fn sync_with_icloud(paths: &VaultPaths) -> Result<IcloudSyncOutcome> {
+/// is missing; [`Error::Io`] / [`Error::Json`] on filesystem or manifest failures.
+pub fn sync_with_icloud(
+    store: &ProfileStore,
+    mut on_removed: impl FnMut(Uuid),
+) -> Result<IcloudSyncOutcome> {
+    let paths = store.paths();
     if !load_icloud_settings(paths)?.enabled {
         return Err(Error::InvalidInput(
             "iCloud Drive sync is disabled. Enable it in Settings to sync.".into(),
@@ -110,32 +123,38 @@ pub fn sync_with_icloud(paths: &VaultPaths) -> Result<IcloudSyncOutcome> {
     let vault = paths.icloud_vault_dir();
     fs::create_dir_all(&vault)?;
 
-    let local_path = paths.profiles_file();
     let remote_path = vault.join("profiles.json");
-    let local_before = store::load(&local_path)?;
-    let remote_before = store::load(&remote_path)?;
-    let (local_after, remote_after, profiles_pushed, profiles_pulled) =
-        merge_profiles(&local_before, &remote_before);
-
-    if local_after != local_before {
-        store::save(&local_path, &local_after)?;
+    let remote_before = store::load_file(&remote_path)?;
+    let merged = store.update_file(|local| Ok(merge(local, &remote_before)))?;
+    for id in &merged.removed {
+        on_removed(*id);
     }
-    if remote_after != remote_before {
-        store::save(&remote_path, &remote_after)?;
+    if merged.remote != remote_before {
+        store::save_file(&remote_path, &merged.remote)?;
     }
 
     let mut outcome = IcloudSyncOutcome {
-        profiles_pushed,
-        profiles_pulled,
+        profiles_pushed: merged.pushed,
+        profiles_pulled: merged.pulled,
         archives_pushed: 0,
         archives_pulled: 0,
         snapshots_pushed: 0,
         snapshots_pulled: 0,
         profiles_needing_rebuild: Vec::new(),
     };
-
-    for profile in &local_after {
-        sync_profile_data(paths, &vault, profile.id, &mut outcome)?;
+    let mut damaged = 0_usize;
+    // Read again, so a profile deleted in the app since the merge gets no new folder.
+    for profile in store.list()? {
+        sync_profile_data(paths, &vault, profile.id, &mut outcome, &mut damaged)?;
+    }
+    if damaged > 0 {
+        append_log(
+            &paths.log_file(),
+            LogLevel::Warn,
+            "icloud",
+            "iCloud sync skipped archive files that failed their checksum",
+            Some(serde_json::json!({ "damagedFiles": damaged })),
+        );
     }
     Ok(outcome)
 }
@@ -145,16 +164,19 @@ fn sync_profile_data(
     vault: &Path,
     id: Uuid,
     outcome: &mut IcloudSyncOutcome,
+    damaged: &mut usize,
 ) -> Result<()> {
     let local_archive = paths.archive_dir(id);
     fs::create_dir_all(&local_archive)?;
     let remote_profile = vault.join("profiles").join(id.hyphenated().to_string());
     let remote_archive = remote_profile.join("archive");
 
-    outcome.archives_pushed += sync_archive_one_way(&local_archive, &remote_archive)?;
+    let pushed = sync_archive_one_way(&local_archive, &remote_archive)?;
+    outcome.archives_pushed += pushed.copied;
     let pulled = sync_archive_one_way(&remote_archive, &local_archive)?;
-    outcome.archives_pulled += pulled;
-    if pulled > 0 {
+    outcome.archives_pulled += pulled.copied;
+    *damaged += pushed.damaged + pulled.damaged;
+    if pulled.copied > 0 {
         outcome
             .profiles_needing_rebuild
             .push(id.hyphenated().to_string());
@@ -167,71 +189,22 @@ fn sync_profile_data(
     Ok(())
 }
 
-fn merge_profiles(
-    local: &[Profile],
-    remote: &[Profile],
-) -> (Vec<Profile>, Vec<Profile>, usize, usize) {
-    let local_map: HashMap<Uuid, &Profile> = local.iter().map(|p| (p.id, p)).collect();
-    let remote_map: HashMap<Uuid, &Profile> = remote.iter().map(|p| (p.id, p)).collect();
-
-    let mut local_out: Vec<Profile> = local
-        .iter()
-        .map(|lp| merge_watches(lp, remote_map.get(&lp.id).copied()))
-        .collect();
-    let mut remote_out: Vec<Profile> = remote
-        .iter()
-        .map(|rp| merge_watches(rp, local_map.get(&rp.id).copied()))
-        .collect();
-
-    let mut pushed = 0_usize;
-    let mut pulled = 0_usize;
-
-    for lp in local {
-        if !remote_map.contains_key(&lp.id) {
-            let mut copy = lp.clone();
-            copy.agent_access = AgentAccess::Off;
-            copy.agent_write_workouts = false;
-            copy.agent_write_routes = false;
-            remote_out.push(copy);
-            pushed += 1;
-        }
-    }
-    for rp in remote {
-        if !local_map.contains_key(&rp.id) {
-            let mut copy = rp.clone();
-            copy.agent_access = AgentAccess::Off;
-            copy.agent_write_workouts = false;
-            copy.agent_write_routes = false;
-            local_out.push(copy);
-            pulled += 1;
-        }
-    }
-    (local_out, remote_out, pushed, pulled)
-}
-
-fn merge_watches(target: &Profile, other: Option<&Profile>) -> Profile {
-    let Some(other) = other else {
-        return target.clone();
-    };
-    let mut seen: HashSet<u32> = target.watches.iter().map(|w| w.unit_id).collect();
-    let mut watches = target.watches.clone();
-    for w in &other.watches {
-        if seen.insert(w.unit_id) {
-            watches.push(w.clone());
-        }
-    }
-    let mut merged = target.clone();
-    merged.watches = watches;
-    merged
+/// What one direction of an archive sync did.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct ArchiveCopy {
+    /// Files copied.
+    copied: usize,
+    /// Files refused because their bytes do not match their SHA-256 name.
+    damaged: usize,
 }
 
 /// Copies every archive file (`.fit` and `.json`, ADR-017) that `dst` lacks, after checking
-/// its SHA-256. Returns how many files it copied.
-fn sync_archive_one_way(src: &Path, dst: &Path) -> Result<usize> {
+/// its SHA-256. A file that fails the check is counted and left out.
+fn sync_archive_one_way(src: &Path, dst: &Path) -> Result<ArchiveCopy> {
+    let mut result = ArchiveCopy::default();
     if !src.is_dir() {
-        return Ok(0);
+        return Ok(result);
     }
-    let mut copied = 0_usize;
     for file_path in list_archive_files(src)? {
         let Some((sha, kind)) = file_path
             .file_name()
@@ -245,15 +218,14 @@ fn sync_archive_one_way(src: &Path, dst: &Path) -> Result<usize> {
         }
         let bytes = fs::read(&file_path)?;
         if sha256_hex(&bytes) != sha {
-            return Err(Error::ArchiveDamaged {
-                sha: sha.to_owned(),
-            });
+            result.damaged += 1;
+            continue;
         }
         fs::create_dir_all(dst)?;
         write_archive_kind(dst, sha, kind, &bytes)?;
-        copied += 1;
+        result.copied += 1;
     }
-    Ok(copied)
+    Ok(result)
 }
 
 fn sync_snapshots_one_way(src_root: &Path, dst_root: &Path) -> Result<usize> {
@@ -426,3 +398,7 @@ fn child_dirs(dir: &Path) -> Result<Vec<PathBuf>> {
 #[cfg(test)]
 #[path = "sync_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "sync_merge_tests.rs"]
+mod merge_tests;

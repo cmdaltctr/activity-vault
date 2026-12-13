@@ -5,8 +5,8 @@ import { Icon } from '@astryxdesign/core/Icon';
 import { HStack } from '@astryxdesign/core/Layout';
 import { Text } from '@astryxdesign/core/Text';
 
-import type { CalendarActivityRow } from '../../../ipc/bindings/CalendarActivityRow';
 import { AddIcon } from '../../../shared/lib/icons';
+import type { CalendarActivityChip } from '../lib/chips';
 import type { CalendarDayCell, ScheduledCalendarItem } from '../lib/grid';
 import { ActivityChip } from './ActivityChip';
 import { ScheduledWorkoutChip } from './ScheduledWorkoutChip';
@@ -55,7 +55,7 @@ export function DayCellHeader({
 }
 
 interface DayEntryListProps {
-  activities: CalendarActivityRow[];
+  activities: CalendarActivityChip[];
   scheduled: ScheduledCalendarItem[];
   density: 'compact' | 'detailed';
   onOpenActivity: (activityId: number) => void;
@@ -73,7 +73,7 @@ export function DayEntryList({
     <>
       {activities.map((activity) => (
         <ActivityChip
-          key={activity.id}
+          key={activity.openId}
           activity={activity}
           density={density}
           onOpen={onOpenActivity}

@@ -115,6 +115,29 @@ describe('useRouteActions', () => {
     expect(current().list.data?.map((r) => r.id)).toEqual(['new', 'old']);
   });
 
+  test('a failed delete still refreshes the list, so it shows what is really saved', async () => {
+    mockIPC((cmd, payload) => {
+      sent.push([cmd, payload]);
+      if (cmd === 'list_saved_routes') return routes;
+      if (cmd === 'delete_saved_route') {
+        routes = routes.filter((r) => r.id !== 'mid');
+        return throwValue({ kind: 'io', message: 'Calendar unreadable.' });
+      }
+      return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+    });
+    await render(<Probe />);
+    await settle();
+    const listsBefore = calls('list_saved_routes').length;
+    await act(async () => {
+      await expect(current().actions.remove.mutateAsync('mid')).rejects.toThrow(
+        'Calendar unreadable.',
+      );
+    });
+    await settle();
+    expect(calls('list_saved_routes').length).toBeGreaterThan(listsBefore);
+    expect(current().list.data?.map((r) => r.id)).toEqual(['new', 'old']);
+  });
+
   test('a cancelled GPX import resolves to null and adds nothing', async () => {
     mockIPC((cmd) => {
       if (cmd === 'list_saved_routes') return routes;

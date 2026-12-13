@@ -73,7 +73,7 @@ async function handleFit(sessionId: string, index: number, timeZone: string): Pr
   await processFile(
     {
       read: () => readRebuildFile(sessionId, index),
-      save: (parsed) => insertRebuiltFile(sessionId, index, parsed),
+      save: (activities) => insertRebuiltFile(sessionId, index, activities),
       saveMonitoring: (parsed) => insertRebuiltMonitoring(sessionId, index, parsed),
       skip: (status) => skipRebuiltFile(sessionId, index, status),
     },
@@ -167,14 +167,21 @@ export async function runRebuild(
   }
 }
 
-/** The result rows after a rebuild, in the order the user reads them. */
+/**
+ * The result rows after a rebuild, in the order the user reads them (design D5). Rust counts
+ * each file read in exactly one of the file rows, so the rows from "Activity files stored" to
+ * "Files with no activity" add up to "Original files read". "Activities stored" counts legs
+ * (a triathlon file adds five), so it comes last, on its own line, outside the sum.
+ */
 export function rebuildRows(counts: RebuildCounts): { label: string; value: number }[] {
   return [
     { label: 'Original files read', value: counts.filesRead },
-    { label: 'Activities stored', value: counts.activitiesStored },
+    { label: 'Activity files stored', value: counts.activityFilesStored },
+    { label: 'Monitoring files stored', value: counts.monitoringStored },
     { label: 'Garmin Connect files stored', value: counts.jsonStored },
     { label: 'Duplicates skipped', value: counts.duplicatesSkipped },
     { label: 'Damaged files', value: counts.damaged },
     { label: 'Files with no activity', value: counts.notActivity },
+    { label: 'Activities stored', value: counts.activitiesStored },
   ];
 }

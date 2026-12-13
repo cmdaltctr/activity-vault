@@ -97,14 +97,17 @@ const BUILTIN_SPORTS: &[&str] = &[
     "flexibility_training",
 ];
 
+/// Transition legs of multisport activities are not a sport and get no tab (design D2).
+/// Every record query below also leaves them out, so asking for the `transition` group by
+/// name returns rows with no value.
 const DISTINCT_SPORTS_SQL: &str = "\
-    SELECT DISTINCT sport FROM activities ORDER BY sport ASC";
+    SELECT DISTINCT sport FROM activities WHERE sport <> 'transition' ORDER BY sport ASC";
 
 const LONGEST_DISTANCE_SQL: &str = "\
     SELECT distance, COALESCE(timer_time, moving_time, elapsed_time) AS dur, id, sport, \
            date(start_time_utc + utc_offset_s, 'unixepoch') AS local_date \
     FROM activities \
-    WHERE sport = ?1 AND distance IS NOT NULL AND distance > 0 \
+    WHERE sport = ?1 AND sport <> 'transition' AND distance IS NOT NULL AND distance > 0 \
       AND (?2 IS NULL OR date(start_time_utc + utc_offset_s, 'unixepoch') >= ?2) \
       AND (?3 IS NULL OR date(start_time_utc + utc_offset_s, 'unixepoch') <= ?3) \
     ORDER BY distance DESC, start_time_utc DESC \
@@ -114,7 +117,7 @@ const BIGGEST_CLIMB_SQL: &str = "\
     SELECT ascent, id, sport, \
            date(start_time_utc + utc_offset_s, 'unixepoch') AS local_date \
     FROM activities \
-    WHERE sport = ?1 AND ascent IS NOT NULL AND ascent > 0 \
+    WHERE sport = ?1 AND sport <> 'transition' AND ascent IS NOT NULL AND ascent > 0 \
       AND (?2 IS NULL OR date(start_time_utc + utc_offset_s, 'unixepoch') >= ?2) \
       AND (?3 IS NULL OR date(start_time_utc + utc_offset_s, 'unixepoch') <= ?3) \
     ORDER BY ascent DESC, start_time_utc DESC \
@@ -124,7 +127,8 @@ const LONGEST_SESSION_SQL: &str = "\
     SELECT COALESCE(timer_time, moving_time, elapsed_time) AS dur, id, sport, \
            date(start_time_utc + utc_offset_s, 'unixepoch') AS local_date \
     FROM activities \
-    WHERE sport = ?1 AND COALESCE(timer_time, moving_time, elapsed_time) > 0 \
+    WHERE sport = ?1 AND sport <> 'transition' \
+      AND COALESCE(timer_time, moving_time, elapsed_time) > 0 \
       AND (?2 IS NULL OR date(start_time_utc + utc_offset_s, 'unixepoch') >= ?2) \
       AND (?3 IS NULL OR date(start_time_utc + utc_offset_s, 'unixepoch') <= ?3) \
     ORDER BY dur DESC, start_time_utc DESC \
@@ -134,7 +138,7 @@ const MOST_CALORIES_SQL: &str = "\
     SELECT CAST(calories AS REAL) AS kcal, id, sport, \
            date(start_time_utc + utc_offset_s, 'unixepoch') AS local_date \
     FROM activities \
-    WHERE sport = ?1 AND calories IS NOT NULL AND calories > 0 \
+    WHERE sport = ?1 AND sport <> 'transition' AND calories IS NOT NULL AND calories > 0 \
       AND (?2 IS NULL OR date(start_time_utc + utc_offset_s, 'unixepoch') >= ?2) \
       AND (?3 IS NULL OR date(start_time_utc + utc_offset_s, 'unixepoch') <= ?3) \
     ORDER BY calories DESC, start_time_utc DESC \
@@ -143,7 +147,7 @@ const MOST_CALORIES_SQL: &str = "\
 const DAILY_COUNTS_SQL: &str = "\
     SELECT date(start_time_utc + utc_offset_s, 'unixepoch') AS local_date, COUNT(*) \
     FROM activities \
-    WHERE sport = ?1 \
+    WHERE sport = ?1 AND sport <> 'transition' \
       AND (?2 IS NULL OR date(start_time_utc + utc_offset_s, 'unixepoch') >= ?2) \
       AND (?3 IS NULL OR date(start_time_utc + utc_offset_s, 'unixepoch') <= ?3) \
     GROUP BY local_date \
@@ -358,135 +362,5 @@ fn empty_row(category: &str, label: &str, unit: RecordUnit) -> PersonalRecordRow
 }
 
 #[cfg(test)]
-mod tests {
-    use super::super::records::{RecordPeriod, RecordSportGroup, get_personal_records};
-    use super::super::test_support::{Seed, insert, new_db};
-    use super::*;
-
-    fn insert_sport(
-        conn: &Connection,
-        sport: &'static str,
-        start_utc: i64,
-        distance: Option<f64>,
-        moving: f64,
-        ascent: Option<f64>,
-        calories: Option<i64>,
-    ) -> i64 {
-        let mut seed = Seed::new(sport, start_utc, 0);
-        seed.distance = distance;
-        seed.moving = Some(moving);
-        seed.elapsed = Some(moving);
-        seed.ascent = ascent;
-        let id = insert(conn, &seed);
-        if let Some(kcal) = calories {
-            conn.execute(
-                "UPDATE activities SET calories = ?1 WHERE id = ?2",
-                params![kcal, id],
-            )
-            .unwrap();
-        }
-        id
-    }
-
-    #[test]
-    fn hiking_and_walking_auto_discover_and_compute_universal_records() {
-        let (_dir, conn) = new_db();
-        let mon = 1_796_601_600; // 2026-12-07 00:00:00 UTC (Monday)
-        let h1 = insert_sport(
-            &conn,
-            "hiking",
-            mon + 3600,
-            Some(12_500.0),
-            10_800.0,
-            Some(640.0),
-            Some(920),
-        );
-        let h2 = insert_sport(
-            &conn,
-            "hiking",
-            mon + 2 * 86_400 + 3600,
-            Some(18_000.0),
-            14_400.0,
-            Some(420.0),
-            Some(1_150),
-        );
-        let _w1 = insert_sport(
-            &conn,
-            "walking",
-            mon + 86_400 + 3600,
-            Some(6_000.0),
-            3_600.0,
-            None,
-            Some(310),
-        );
-
-        let resp = get_personal_records(
-            &conn,
-            RecordSportGroup::Sport("hiking".into()),
-            RecordPeriod::AllTime,
-            "2026-12-10",
-        )
-        .unwrap();
-
-        assert_eq!(
-            resp.extra_tabs,
-            vec![
-                DynamicSportTab {
-                    sport: "hiking".into(),
-                    achieved_count: 5
-                },
-                DynamicSportTab {
-                    sport: "walking".into(),
-                    achieved_count: 4
-                },
-            ]
-        );
-        assert_eq!(resp.records.len(), 5);
-        assert_eq!(resp.records[0].label, "Longest Hike");
-        assert_eq!(resp.records[0].value, Some(18_000.0));
-        assert_eq!(resp.records[0].activity_id, Some(h2));
-        assert_eq!(resp.records[1].label, "Biggest Climb");
-        assert_eq!(resp.records[1].value, Some(640.0));
-        assert_eq!(resp.records[1].activity_id, Some(h1));
-        assert_eq!(resp.records[2].label, "Longest Session");
-        assert_eq!(resp.records[2].value, Some(14_400.0));
-        assert_eq!(resp.records[3].label, "Most Calories");
-        assert_eq!(resp.records[3].value, Some(1_150.0));
-        assert_eq!(resp.records[4].label, "Most Active Week");
-        assert_eq!(resp.records[4].value, Some(2.0));
-    }
-
-    #[test]
-    fn builtin_sports_are_not_duplicated_in_extra_tabs() {
-        let (_dir, conn) = new_db();
-        let ts = 1_796_601_600;
-        insert_sport(
-            &conn,
-            "running",
-            ts,
-            Some(5_000.0),
-            1_500.0,
-            None,
-            Some(350),
-        );
-        insert_sport(
-            &conn,
-            "cycling",
-            ts + 100,
-            Some(20_000.0),
-            3_600.0,
-            None,
-            Some(600),
-        );
-        insert_sport(&conn, "yoga", ts + 200, None, 1_800.0, None, Some(150));
-
-        let resp = get_personal_records(
-            &conn,
-            RecordSportGroup::Running,
-            RecordPeriod::AllTime,
-            "2026-12-10",
-        )
-        .unwrap();
-        assert!(resp.extra_tabs.is_empty());
-    }
-}
+#[path = "records_dynamic_tests.rs"]
+mod tests;

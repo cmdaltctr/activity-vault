@@ -5,11 +5,15 @@
  */
 export type RebuildCounts = { 
 /**
- * Archived files the rebuild handled, whatever happened to them.
+ * Archived files handled: the sum of every other count but `activities_stored`.
  */
 filesRead: number, 
 /**
- * Activities stored in the new database.
+ * Activity files stored in the new database, one per file whatever its leg count.
+ */
+activityFilesStored: number, 
+/**
+ * Activities stored: one per session (leg), so a triathlon file adds five.
  */
 activitiesStored: number, 
 /**

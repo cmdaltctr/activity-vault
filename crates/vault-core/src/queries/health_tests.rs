@@ -266,6 +266,77 @@ fn steps_summary_supports_hourly_daily_weekly_monthly_and_activity_fallback() {
     assert_eq!(year_monthly.buckets[11].steps, 10000);
 }
 
+/// A Year pick sends a Custom range that starts midweek (1 Jan 2025 is a Wednesday). The
+/// two days before it in the Monday's week must not count.
+fn seed_year_edge(conn: &Connection) {
+    conn.execute(
+        "INSERT INTO monitoring_days (local_date, steps, distance_m, resting_hr, max_hr) \
+         VALUES ('2024-12-30', 5000, 4000.0, 40, 200), ('2024-12-31', 5000, 4000.0, 40, 200), \
+                ('2025-01-01', 1000, 800.0, 60, 140), ('2025-06-15', 2000, 1600.0, 60, 140), \
+                ('2026-01-01', 7000, 5000.0, 40, 200)",
+        [],
+    )
+    .unwrap();
+}
+
+#[test]
+fn steps_custom_year_that_starts_midweek_counts_only_its_own_days() {
+    let (_dir, conn) = new_db();
+    seed_year_edge(&conn);
+    let year = |grouping| {
+        get_steps_summary(
+            &conn,
+            HealthRange::Custom,
+            Some("2025-01-01"),
+            "2025-12-31",
+            grouping,
+        )
+        .unwrap()
+    };
+    let weekly = year(StepsGrouping::Weekly);
+    assert_eq!(weekly.grouping, StepsGrouping::Weekly);
+    assert_eq!(
+        (weekly.start_date.as_str(), weekly.end_date.as_str()),
+        ("2025-01-01", "2025-12-31")
+    );
+    assert_eq!(weekly.total_steps, 3000);
+    assert!((weekly.total_distance_m - 2400.0).abs() < 1e-6);
+    // 3000 steps over the 365 days of 2025.
+    assert_eq!(weekly.avg_daily, 8);
+    assert_eq!(weekly.avg_weekly, 58);
+    // The first week bucket is still labelled from its Monday but holds only 1 Jan.
+    assert_eq!(weekly.buckets.first().unwrap().date, "2024-12-30");
+    assert_eq!(weekly.buckets.first().unwrap().steps, 1000);
+    assert_eq!(weekly.buckets.last().unwrap().date, "2025-12-29");
+    let bucket_sum: u64 = weekly.buckets.iter().map(|b| b.steps).sum();
+    assert_eq!(bucket_sum, weekly.total_steps);
+
+    // Monthly and weekly grouping of the same window agree.
+    let monthly = year(StepsGrouping::Monthly);
+    assert_eq!(monthly.total_steps, weekly.total_steps);
+    assert_eq!(monthly.avg_daily, weekly.avg_daily);
+    assert_eq!(monthly.start_date, "2025-01-01");
+}
+
+#[test]
+fn heart_rate_custom_year_that_starts_midweek_averages_only_its_own_days() {
+    let (_dir, conn) = new_db();
+    seed_year_edge(&conn);
+    let year = get_heart_rate_summary(&conn, HealthRange::Custom, Some("2025-01-01"), "2025-12-31")
+        .unwrap();
+    assert_eq!(year.granularity, HealthGranularity::Weekly);
+    assert_eq!(
+        (year.start_date.as_str(), year.end_date.as_str()),
+        ("2025-01-01", "2025-12-31")
+    );
+    assert_eq!(year.avg_resting, Some(60));
+    assert_eq!(year.avg_high, Some(140));
+    let first = year.points.first().unwrap();
+    assert_eq!(first.date, "2024-12-30");
+    assert_eq!((first.resting, first.high), (Some(60), Some(140)));
+    assert_eq!(year.points.last().unwrap().date, "2025-12-29");
+}
+
 #[test]
 fn empty_profile_reports_empty_health_source() {
     let (_dir, conn) = new_db();

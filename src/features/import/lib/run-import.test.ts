@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 
 import type { ImportFile } from '../../../ipc/bindings/ImportFile';
 import type { ImportPlan } from '../../../ipc/bindings/ImportPlan';
+import type { JsonImportResult } from '../../../ipc/bindings/JsonImportResult';
 import type { SaveOutcome } from '../../../ipc/bindings/SaveOutcome';
 import { IpcError } from '../../../ipc/invoke';
 import type { FileResult } from '../../../shared/lib/fit/process-file';
@@ -29,13 +30,14 @@ const PLAN: ImportPlan = {
   skippedEntries: 0,
 };
 
-const IMPORTED: FileResult<SaveOutcome> = { kind: 'saved', outcome: 'imported' };
+const IMPORTED: FileResult<SaveOutcome> = { kind: 'saved', outcome: 'imported', activities: 1 };
+const JSON_IMPORTED: JsonImportResult = { kind: 'saved', outcome: 'imported' };
 
 function makeSteps(overrides: Partial<RunSteps> = {}) {
   const steps = {
     start: vi.fn<RunSteps['start']>(() => Promise.resolve(PLAN)),
     process: vi.fn<RunSteps['process']>(() => Promise.resolve(IMPORTED)),
-    processJson: vi.fn<RunSteps['processJson']>(() => Promise.resolve(IMPORTED)),
+    processJson: vi.fn<RunSteps['processJson']>(() => Promise.resolve(JSON_IMPORTED)),
     end: vi.fn<RunSteps['end']>(() => Promise.resolve(null)),
     isCancelled: vi.fn<RunSteps['isCancelled']>(() => false),
     onPlan: vi.fn<RunSteps['onPlan']>(),
@@ -61,9 +63,9 @@ describe('runImport with Garmin Connect JSON files (ADR-017)', () => {
     const steps = makeSteps({
       start: () => Promise.resolve(plan),
       processJson: vi.fn<RunSteps['processJson']>((_, f) =>
-        Promise.resolve<FileResult<SaveOutcome>>(
+        Promise.resolve<JsonImportResult>(
           f.index === 1
-            ? IMPORTED
+            ? JSON_IMPORTED
             : f.index === 2
               ? { kind: 'not_activity' }
               : { kind: 'damaged', reason: 'The file is not valid JSON.' },
@@ -77,9 +79,12 @@ describe('runImport with Garmin Connect JSON files (ADR-017)', () => {
       ['s1', 2],
       ['s1', 3],
     ]);
+    // The JSON file holds no activity and is not an activity file: only the FIT file adds one.
     expect(outcome).toMatchObject({
       counts: {
         imported: 2,
+        activityFiles: 1,
+        activities: 1,
         notActivity: 1,
         failed: [{ name: 'x.json', reason: 'The file is not valid JSON.' }],
       },
@@ -117,8 +122,31 @@ describe('runImport (task 5.5)', () => {
       kind: 'finished',
       total: 4,
       cancelled: false,
-      counts: { imported: 3, duplicates: 1, notActivity: 0, failed: [], skippedEntries: 0 },
+      counts: {
+        imported: 3,
+        activityFiles: 3,
+        activities: 3,
+        duplicates: 1,
+        notActivity: 0,
+        failed: [],
+        skippedEntries: 0,
+      },
     });
+  });
+
+  test('a multisport file counts as one file and all of its activities', async () => {
+    const triathlon: FileResult<SaveOutcome> = {
+      kind: 'saved',
+      outcome: 'imported',
+      activities: 5,
+    };
+    const steps = makeSteps({
+      process: vi.fn<RunSteps['process']>((_, f) =>
+        Promise.resolve(f.index === 0 ? triathlon : IMPORTED),
+      ),
+    });
+    const outcome = await runImport(steps);
+    expect(outcome).toMatchObject({ counts: { imported: 3, activityFiles: 3, activities: 7 } });
   });
 
   test('files the start could not read are in the failed count of the summary', async () => {

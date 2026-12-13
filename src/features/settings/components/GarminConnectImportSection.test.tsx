@@ -72,6 +72,8 @@ describe('GarminConnectImportSection', () => {
       cancelled: false,
       counts: {
         imported: 6,
+        activityFiles: 6,
+        activities: 6,
         duplicates: 3,
         notActivity: 1,
         failed: [],

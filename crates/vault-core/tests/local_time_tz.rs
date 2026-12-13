@@ -326,17 +326,62 @@ fn calendar_activities_sums_match_totals_for_same_periods() {
         assert_period_totals_match(&conn, &period, start, end).unwrap();
     }
 
-    let day_total: u32 = get_calendar_year_days(&conn, 2026)
-        .unwrap()
-        .iter()
-        .map(|d| d.activity_count)
-        .sum();
-    let year_total: u32 = totals(&conn, &TotalsPeriod::Year { year: 2026 })
-        .unwrap()
-        .iter()
-        .map(|s| s.count)
-        .sum();
-    assert_eq!(day_total, year_total);
+    // With single-session activities only, the year view's day counts add up to the
+    // totals count.
+    assert_eq!(
+        year_day_count(&conn).unwrap(),
+        year_totals_count(&conn).unwrap()
+    );
+
+    // A triathlon counts once on its day (one chip), but three times in the totals: once
+    // in each of its sports, transitions left out (design D2, D9).
+    let single_total = year_totals_count(&conn).unwrap();
+    insert_triathlon(&conn, "2026-06-14").unwrap();
+    let days = get_calendar_year_days(&conn, 2026).unwrap();
+    let race_day = days.iter().find(|d| d.local_date == "2026-06-14").unwrap();
+    assert_eq!(race_day.activity_count, 1);
+    assert_eq!(year_day_count(&conn).unwrap(), single_total + 1);
+    assert_eq!(year_totals_count(&conn).unwrap(), single_total + 3);
+}
+
+fn year_day_count(conn: &Connection) -> vault_core::Result<u32> {
+    let days = get_calendar_year_days(conn, 2026)?;
+    Ok(days.iter().map(|d| d.activity_count).sum())
+}
+
+fn year_totals_count(conn: &Connection) -> vault_core::Result<u32> {
+    let sports = totals(conn, &TotalsPeriod::Year { year: 2026 })?;
+    Ok(sports.iter().map(|s| s.count).sum())
+}
+
+/// Inserts a five-leg triathlon (swim, transition, bike, transition, run) at UTC+0 that
+/// starts at 07:00 on `day`, as one multisport file.
+fn insert_triathlon(conn: &Connection, day: &str) -> rusqlite::Result<()> {
+    let sha = format!("{:064x}", 900);
+    conn.execute("INSERT OR IGNORE INTO devices (serial) VALUES (1)", [])?;
+    conn.execute(
+        "INSERT INTO files (sha256, source_name, size, status, seen_at) \
+         VALUES (?1, 'a.fit', 1, 'imported', 0)",
+        [&sha],
+    )?;
+    let legs = [
+        "open_water",
+        "transition",
+        "cycling",
+        "transition",
+        "running",
+    ];
+    for (index, sport) in (0_i64..).zip(legs) {
+        conn.execute(
+            "INSERT INTO activities (file_sha256, session_index, multisport, device_serial, \
+             time_created, sport, start_time_utc, utc_offset_s, offset_estimated, distance, \
+             moving_time, elapsed_time) \
+             VALUES (?1, ?2, 'triathlon', 1, 900, ?3, unixepoch(?4) + ?2 * 600, 0, 0, 1000, \
+             500, 500)",
+            params![sha, index, sport, format!("{day} 07:00")],
+        )?;
+    }
+    Ok(())
 }
 
 fn assert_period_totals_match(
@@ -378,9 +423,9 @@ fn insert_fixtures(conn: &Connection, rows: &[FixtureRow]) -> rusqlite::Result<(
             [&sha],
         )?;
         conn.execute(
-            "INSERT INTO activities (file_sha256, device_serial, time_created, sport, \
+            "INSERT INTO activities (file_sha256, session_index, device_serial, time_created, sport, \
              start_time_utc, utc_offset_s, offset_estimated, distance, moving_time, elapsed_time, \
-             calories) VALUES (?1, 1, ?2, ?3, unixepoch(?4), ?5, 0, ?6, ?7, ?7, ?8)",
+             calories) VALUES (?1, 0, 1, ?2, ?3, unixepoch(?4), ?5, 0, ?6, ?7, ?7, ?8)",
             params![
                 sha,
                 n,
@@ -412,9 +457,9 @@ fn insert(
         [&sha],
     )?;
     conn.execute(
-        "INSERT INTO activities (file_sha256, device_serial, time_created, sport, \
+        "INSERT INTO activities (file_sha256, session_index, device_serial, time_created, sport, \
          start_time_utc, utc_offset_s, offset_estimated, distance) \
-         VALUES (?1, 1, ?2, 'cycling', unixepoch(?3), ?4, 0, ?5)",
+         VALUES (?1, 0, 1, ?2, 'cycling', unixepoch(?3), ?4, 0, ?5)",
         params![sha, n, start_utc, offset, distance],
     )?;
     Ok(())

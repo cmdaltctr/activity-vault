@@ -40,13 +40,32 @@ function standardBounds(maxHr: number): ZoneBound[] {
   }));
 }
 
-function pickTimeInZoneMesg(messages: DecodedMessages): FitMesg | undefined {
+function hasZoneTimes(m: FitMesg): boolean {
+  return numberArray(m.timeInHrZone) !== null;
+}
+
+function isSessionReference(m: FitMesg): boolean {
+  return m.referenceMesg === 'session' || m.referenceMesg === 18;
+}
+
+/**
+ * One leg of a multi-session file (`zoneReference` set) takes only the session message with
+ * its own `referenceIndex`. A single-session file prefers a session message, then any.
+ */
+function pickTimeInZoneMesg(
+  messages: DecodedMessages,
+  zoneReference: number | null,
+): FitMesg | undefined {
   const list = messages.timeInZoneMesgs ?? [];
-  const isSession = (m: FitMesg) => m.referenceMesg === 'session' || m.referenceMesg === 18;
-  return (
-    list.find((m) => isSession(m) && numberArray(m.timeInHrZone) !== null) ??
-    list.find((m) => numberArray(m.timeInHrZone) !== null)
-  );
+  if (zoneReference !== null) {
+    return list.find(
+      (m) =>
+        isSessionReference(m) &&
+        numberOrNull(m.referenceIndex) === zoneReference &&
+        hasZoneTimes(m),
+    );
+  }
+  return list.find((m) => isSessionReference(m) && hasZoneTimes(m)) ?? list.find(hasZoneTimes);
 }
 
 function resolveZoneBounds(
@@ -136,15 +155,20 @@ function streamMaxHr(streams: Streams): number {
 /**
  * Extracts five heart-rate zones from FIT `time_in_zone` or `session.time_in_hr_zone`,
  * falling back to computing time in standard max-HR zones from heart-rate stream samples.
+ *
+ * For one leg of a multi-session file, pass the leg's `zoneReference` from `splitSessions`
+ * with that leg's session and streams: only its own `time_in_zone` message is read (design
+ * D1 step 6). Null (the default, a single-session file) keeps the fallback to any message.
  */
 export function buildHrZones(
   messages: DecodedMessages,
   session: FitMesg,
   streams: Streams,
+  zoneReference: number | null = null,
 ): HrZones | null {
   const targetMaxHr = clampHr(messages.zonesTargetMesgs?.[0]?.maxHeartRate);
   const sessionMaxHr = clampHr(session.maxHeartRate);
-  const tiz = pickTimeInZoneMesg(messages);
+  const tiz = pickTimeInZoneMesg(messages, zoneReference);
   if (tiz !== undefined) {
     const times = numberArray(tiz.timeInHrZone);
     if (times !== null) {

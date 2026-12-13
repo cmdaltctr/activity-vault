@@ -37,6 +37,7 @@ const MOUNTED: WatchStatus = {
   model: 'fenix 3 HR',
   ownerId: PROFILE.id,
   newFiles: 0,
+  newMonitoringFiles: 0,
 };
 
 function makeTemplate(index: number): SavedWorkoutTemplate {
@@ -107,7 +108,7 @@ describe('SyncCalendarDialog', () => {
     await settle();
 
     expect(document.body.textContent).toContain('Plug in your watch');
-    expect(dialogButton('Sync to watch').getAttribute('aria-disabled')).toBe('true');
+    expect(dialogButton('Sync calendar to watch').getAttribute('aria-disabled')).toBe('true');
   });
 
   test('refuses sync cleanly when mounted watch does not support FIT_TYPE_7', async () => {
@@ -140,7 +141,7 @@ describe('SyncCalendarDialog', () => {
 
     expect(document.body.textContent).toContain('Watch does not support calendar sync');
     expect(document.body.textContent).toContain('FIT_TYPE_7');
-    expect(dialogButton('Sync to watch').getAttribute('aria-disabled')).toBe('true');
+    expect(dialogButton('Sync calendar to watch').getAttribute('aria-disabled')).toBe('true');
     expect(syncCalls).toHaveLength(0);
   });
 
@@ -196,8 +197,9 @@ describe('SyncCalendarDialog', () => {
     expect(document.body.textContent).toContain('Tempo_1.FIT');
     expect(document.body.textContent).toContain('SCHEDULE.FIT');
     expect(document.body.textContent).toContain('1 existing watch entry will be preserved');
+    expect(document.body.textContent).not.toContain('will be removed');
 
-    const syncBtn = dialogButton('Sync to watch');
+    const syncBtn = dialogButton('Sync calendar to watch');
     expect(syncBtn.getAttribute('aria-disabled')).not.toBe('true');
     act(() => {
       syncBtn.click();
@@ -219,6 +221,61 @@ describe('SyncCalendarDialog', () => {
 
     expect(document.body.textContent).toContain('A1B2C3D4.FIT');
     expect(document.body.textContent).toContain('Eject the watch cleanly from Finder');
+  });
+
+  test('removes watch entries of a deleted workout and counts only other entries as preserved', async () => {
+    const watchEntry = (serialNumber: number, product: number, date: string): ScheduleFitEntry => ({
+      manufacturer: 'garmin',
+      product,
+      serialNumber,
+      timeCreated: 1_160_000_000,
+      completed: false,
+      type: 'workout',
+      scheduledTime: localDateToFitTimestamp(date),
+    });
+    // Serial 1002 was a template of this profile, deleted after an earlier sync; serial 1001
+    // (tpl-1) also has a past date from that sync.
+    const existingBytes = encodeSchedule([
+      watchEntry(1001, 1, '2026-12-05'),
+      watchEntry(1002, 1, '2026-12-11'),
+      watchEntry(99999, 65534, '2026-12-12'),
+    ]);
+    let scheduleBytes: number[] = [];
+    mockIPC((cmd, args) => {
+      if (cmd === 'watch_schedule_support') {
+        return { supported: true, reason: null, hasExistingSchedule: true };
+      }
+      if (cmd === 'read_watch_schedule') return Array.from(existingBytes);
+      if (cmd === 'sync_training_calendar_to_watch') {
+        const { files } = args as { files: Array<{ name: string; bytes: number[] }> };
+        scheduleBytes = files.at(-1)?.bytes ?? [];
+        return { written: [] };
+      }
+      return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+    });
+
+    await render(
+      <SyncCalendarDialog
+        profile={PROFILE}
+        mountedWatches={[MOUNTED]}
+        calendar={{ ...BASE_CALENDAR, deletedSerialNumbers: [1002] }}
+        today="2026-12-07"
+        onClose={vi.fn()}
+      />,
+    );
+    await settle();
+
+    expect(document.body.textContent).toContain('1 existing watch entry will be preserved');
+    expect(document.body.textContent).toContain(
+      '2 earlier entries from Activity Vault (past, moved or deleted workouts) will be removed',
+    );
+    act(() => {
+      dialogButton('Sync calendar to watch').click();
+    });
+    await settle();
+
+    const decoded = decodeSchedule(Uint8Array.from(scheduleBytes));
+    expect(decoded.ok && decoded.entries.map((e) => e.serialNumber)).toEqual([1001, 99999]);
   });
 
   test('warns on corrupt existing SCHEDULE.FIT and requires confirmation before overwriting', async () => {
@@ -254,7 +311,7 @@ describe('SyncCalendarDialog', () => {
     await settle();
 
     expect(document.body.textContent).toContain('Existing watch schedule could not be read');
-    expect(dialogButton('Sync to watch').getAttribute('aria-disabled')).toBe('true');
+    expect(dialogButton('Sync calendar to watch').getAttribute('aria-disabled')).toBe('true');
 
     const checkbox = document.body.querySelector<HTMLInputElement>('dialog input[type="checkbox"]');
     expect(checkbox).not.toBeNull();
@@ -263,7 +320,7 @@ describe('SyncCalendarDialog', () => {
     });
     await settle();
 
-    const syncBtn = dialogButton('Sync to watch');
+    const syncBtn = dialogButton('Sync calendar to watch');
     expect(syncBtn.getAttribute('aria-disabled')).not.toBe('true');
     act(() => {
       syncBtn.click();
@@ -312,7 +369,7 @@ describe('SyncCalendarDialog', () => {
     );
 
     act(() => {
-      dialogButton('Sync to watch').click();
+      dialogButton('Sync calendar to watch').click();
     });
     await settle();
 

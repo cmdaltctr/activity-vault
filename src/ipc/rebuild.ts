@@ -46,13 +46,16 @@ export function readRebuildFile(sessionId: string, index: number): Promise<Array
   return invokeTyped('read_rebuild_file', { sessionId, index });
 }
 
-/** Stores the parsed activity of archived file `index` in the new database. */
+/**
+ * Stores the activities of archived file `index`, one per session (leg) in start-time order,
+ * in the new database. A single-session file sends a list of one.
+ */
 export function insertRebuiltFile(
   sessionId: string,
   index: number,
-  parsed: ParsedActivity,
+  activities: ParsedActivity[],
 ): Promise<SaveOutcome> {
-  return invokeTyped('insert_rebuilt_file', { sessionId, index, parsed });
+  return invokeTyped('insert_rebuilt_file', { sessionId, index, activities });
 }
 
 /** Stores the parsed monitoring data of archived file `index` in the new database. */

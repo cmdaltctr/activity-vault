@@ -17,8 +17,8 @@ import { expectIpcError, expectSends, type WrapperCase } from './test-helpers';
 
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const SESSION = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
-// Only its identity matters: the wrapper passes it on unchanged.
-const parsed = { sport: 'running' } as ParsedActivity;
+// Only their identity matters: the wrapper passes the legs on unchanged.
+const legs = [{ sport: 'running' }, { sport: 'cycling' }] as ParsedActivity[];
 const parsedMonitoring = {
   deviceSerial: 1,
   days: [],
@@ -36,9 +36,9 @@ const cases: WrapperCase[] = [
   ],
   [
     'insertRebuiltFile',
-    () => insertRebuiltFile(SESSION, 4, parsed),
+    () => insertRebuiltFile(SESSION, 4, legs),
     'insert_rebuilt_file',
-    { sessionId: SESSION, index: 4, parsed },
+    { sessionId: SESSION, index: 4, activities: legs },
   ],
   [
     'insertRebuiltMonitoring',

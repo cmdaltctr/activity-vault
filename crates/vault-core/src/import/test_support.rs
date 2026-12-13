@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use rusqlite::Connection;
 use tempfile::TempDir;
 
-use crate::domain::{Lap, ParsedActivity, Streams};
+use crate::domain::{Lap, MultisportKind, ParsedActivity, Streams};
 
 /// A temporary profile: its folder (kept alive by the guard), open database and archive folder.
 pub(crate) struct TestProfile {
@@ -34,6 +34,8 @@ pub(crate) fn outdoor_run(device_serial: u32, time_created: i64) -> ParsedActivi
         device_serial,
         device_product: Some("fenix3_hr".into()),
         time_created,
+        session_index: 0,
+        multisport: None,
         sport: "running".into(),
         sub_sport: Some("trail".into()),
         start_time_utc: time_created + 5,
@@ -84,6 +86,8 @@ pub(crate) fn indoor_yoga(device_serial: u32, time_created: i64) -> ParsedActivi
         device_serial,
         device_product: None,
         time_created,
+        session_index: 0,
+        multisport: None,
         sport: "yoga".into(),
         sub_sport: None,
         start_time_utc: time_created,
@@ -126,6 +130,34 @@ pub(crate) fn indoor_yoga(device_serial: u32, time_created: i64) -> ParsedActivi
             temperature: vec![None; 2],
         },
     }
+}
+
+/// The five legs of a synthetic triathlon file (open-water swim, transition, cycling,
+/// transition, running), in leg order. Every leg shares the file's serial, product,
+/// `time_created` and kind; each has its own sport, start, distance, laps and samples.
+pub(crate) fn triathlon(device_serial: u32, time_created: i64) -> Vec<ParsedActivity> {
+    let legs = [
+        ("open_water", 0, Some(750.0), 1),
+        ("transition", 900, None, 0),
+        ("cycling", 1_000, Some(20_000.0), 2),
+        ("transition", 3_400, None, 0),
+        ("running", 3_500, Some(5_000.0), 2),
+    ];
+    legs.into_iter()
+        .zip(0..)
+        .map(|((sport, offset, distance, laps), index)| {
+            let start = time_created + offset;
+            let mut leg = outdoor_run(device_serial, time_created);
+            leg.session_index = index;
+            leg.multisport = Some(MultisportKind::Triathlon);
+            leg.sport = sport.into();
+            leg.sub_sport = None;
+            leg.start_time_utc = start;
+            leg.distance = distance;
+            leg.laps = (0..laps).map(|n| lap(start + n * 300, 100.0)).collect();
+            leg
+        })
+        .collect()
 }
 
 fn lap(start_time_utc: i64, distance: f64) -> Lap {

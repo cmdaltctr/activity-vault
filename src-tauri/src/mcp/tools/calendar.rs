@@ -15,7 +15,9 @@ impl VaultServer {
         description = "Get a profile's saved workout templates and scheduled calendar entries, \
         optionally filtered by local dates from and to (YYYY-MM-DD, both included). Set \
         include_activities to true (requires both from and to) to also include completed \
-        activities in that window."
+        activities whose own local date is in that window. Each leg of a multisport file is \
+        its own row, transition legs included; multisport gives its kind, the first leg's \
+        id, the leg count and the leg index, and is null for a single-session activity."
     )]
     async fn get_training_calendar(
         &self,

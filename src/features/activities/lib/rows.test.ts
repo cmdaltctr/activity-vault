@@ -2,7 +2,8 @@ import { describe, expect, test } from 'vitest';
 
 import type { ActivityRow } from '../../../ipc/bindings/ActivityRow';
 import { DASH } from '../../../shared/lib/units';
-import { badgeVariant, toListRow } from './rows';
+import { groupRows } from './group-rows';
+import { badgeVariant, toListRow, toListRows } from './rows';
 
 // Synthetic values. 1 Feb 2019 06:05 UTC, recorded one hour ahead of UTC.
 const RIDE: ActivityRow = {
@@ -16,6 +17,7 @@ const RIDE: ActivityRow = {
   elapsedTime: 4000,
   avgHeartRate: 141.6,
   ascent: 120,
+  multisport: null,
 };
 
 describe('toListRow (spec activity-list)', () => {
@@ -82,4 +84,116 @@ test('every sport family gets a real Badge variant, never the neutral fallback',
     const row = toListRow({ ...RIDE, sport: key });
     expect(row.sport.badge, key).not.toBe('neutral');
   }
+});
+
+describe('toListRows (add-multisport-activities D9, task 7.8)', () => {
+  const ref = (sessionIndex: number) => ({
+    kind: 'triathlon' as const,
+    firstLegId: 20,
+    legCount: 5,
+    sessionIndex,
+  });
+  // Synthetic triathlon starting 1 Feb 2019 07:05 local, newest leg first.
+  const LEGS: ActivityRow[] = [
+    {
+      ...RIDE,
+      id: 24,
+      sport: 'running',
+      distance: 10_000,
+      movingTime: 2700,
+      elapsedTime: 2700,
+      avgHeartRate: 160,
+      multisport: ref(4),
+    },
+    {
+      ...RIDE,
+      id: 23,
+      sport: 'transition',
+      distance: null,
+      movingTime: 60,
+      elapsedTime: 60,
+      avgHeartRate: null,
+      multisport: ref(3),
+    },
+    {
+      ...RIDE,
+      id: 22,
+      sport: 'cycling',
+      distance: 40_000,
+      movingTime: 4200,
+      elapsedTime: 4200,
+      avgHeartRate: 150,
+      multisport: ref(2),
+    },
+    {
+      ...RIDE,
+      id: 21,
+      sport: 'transition',
+      distance: null,
+      movingTime: 120,
+      elapsedTime: 120,
+      avgHeartRate: null,
+      multisport: ref(1),
+    },
+    {
+      ...RIDE,
+      id: 20,
+      sport: 'open_water',
+      distance: 1500,
+      movingTime: 1800,
+      elapsedTime: 1800,
+      avgHeartRate: 130,
+      multisport: ref(0),
+    },
+  ];
+
+  test('an activity row opens its own id and has no kind badge', () => {
+    const [row] = toListRows(groupRows([RIDE]));
+    expect(row).toMatchObject({ key: 'a7', id: 7, multisport: null });
+    expect(row?.children).toBeUndefined();
+  });
+
+  test('a group row is named by kind, with summed values and no page of its own', () => {
+    const [row] = toListRows(groupRows(LEGS));
+    expect(row).toMatchObject({
+      key: 'g20',
+      id: null,
+      date: '1 Feb 2019',
+      time: '07:05',
+      sport: { name: 'Triathlon', badge: 'neutral' },
+      distance: '51.5 km',
+      duration: '2:28',
+      heartRate: '149 bpm',
+      multisport: null,
+    });
+  });
+
+  test('a group row holds its legs in leg order, each opening its own page', () => {
+    const [row] = toListRows(groupRows(LEGS));
+    expect(row?.children?.map((leg) => [leg.id, leg.sport.name, leg.distance])).toEqual([
+      [20, 'Open water swimming', '1.5 km'],
+      [21, 'Transition', DASH],
+      [22, 'Cycling', '40.0 km'],
+      [23, 'Transition', DASH],
+      [24, 'Running', '10.0 km'],
+    ]);
+    expect(row?.children?.every((leg) => leg.multisport === null)).toBe(true);
+  });
+
+  test('a lone leg is an ordinary row with a badge naming the kind', () => {
+    const [row] = toListRows(groupRows([LEGS[0] as ActivityRow]));
+    expect(row).toMatchObject({
+      key: 'a24',
+      id: 24,
+      sport: { name: 'Running' },
+      distance: '10.0 km',
+      multisport: 'Triathlon',
+    });
+  });
+
+  test('a group with no distance shows a dash', () => {
+    const [row] = toListRows(groupRows([LEGS[1] as ActivityRow, LEGS[3] as ActivityRow]));
+    expect(row?.distance).toBe(DASH);
+    expect(row?.sport.name).toBe('Triathlon');
+  });
 });

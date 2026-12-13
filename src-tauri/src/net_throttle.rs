@@ -5,7 +5,8 @@
 //! file under `<data>/net/` holding the next allowed request time in Unix milliseconds.
 //! A caller takes an exclusive `flock` on the file, reserves the next slot, writes the
 //! time after it, and releases the lock before it sleeps, so no lock is ever held across
-//! an `.await`.
+//! an `.await`. A caller that would wait longer than [`MAX_WAIT`] is refused with a
+//! plain "busy" message and reserves nothing, so the gap between requests always holds.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -23,8 +24,9 @@ pub const MIN_PHOTON_INTERVAL: Duration = Duration::from_millis(1_000);
 /// Minimum gap between Valhalla routing requests.
 pub const MIN_VALHALLA_INTERVAL: Duration = Duration::from_millis(1_100);
 
-/// Longest wait a caller accepts. A stored time further ahead (for example after the
-/// clock moved back) is treated as stale, so a request never hangs for long.
+/// Longest wait a caller accepts. A caller whose slot would be further away is refused
+/// ("busy"), so a request never hangs for long; see [`next_slot`] for when a stored time
+/// counts as stale.
 const MAX_WAIT: Duration = Duration::from_secs(30);
 
 /// A rate limit shared through a file by every process that opens the same data folder.
@@ -57,7 +59,9 @@ impl FileThrottle {
     /// and the lock is released before the sleep.
     ///
     /// # Errors
-    /// [`Error::Io`] when the throttle file cannot be created, locked, read or written.
+    /// [`Error::Network`] ("busy, try again shortly") when the queue already holds
+    /// [`MAX_WAIT`] of requests; nothing is reserved then. [`Error::Io`] when the throttle
+    /// file cannot be created, locked, read or written.
     pub async fn wait_turn(&self) -> Result<(), Error> {
         let throttle = self.clone();
         let wait = tokio::task::spawn_blocking(move || throttle.reserve())
@@ -72,15 +76,15 @@ impl FileThrottle {
     /// Reserves the next request slot under the file lock and returns how long to wait
     /// for it. Blocks only for the lock and a few bytes of file I/O.
     fn reserve(&self) -> Result<Duration, Error> {
+        self.reserve_at(now_ms())
+    }
+
+    /// [`FileThrottle::reserve`] with the clock reading `now` (Unix milliseconds).
+    fn reserve_at(&self, now: u64) -> Result<Duration, Error> {
         let mut file = open_locked(&self.path)?;
-        let now = now_ms();
-        let max_wait = millis(MAX_WAIT);
         let stored = read_next_allowed(&mut file);
-        let slot = if stored > now.saturating_add(max_wait) {
-            now
-        } else {
-            stored.max(now)
-        };
+        // Refused: the file is left as it is and the lock goes with the dropped file.
+        let slot = next_slot(stored, now, millis(self.min_gap))?;
         let next = slot.saturating_add(millis(self.min_gap));
         file.set_len(0)?;
         file.seek(SeekFrom::Start(0))?;
@@ -92,6 +96,33 @@ impl FileThrottle {
         drop(file);
         Ok(Duration::from_millis(slot - now))
     }
+}
+
+/// The slot for a caller at `now`, given the stored next allowed time and the gap (all in
+/// milliseconds).
+///
+/// Every granted slot is at most [`MAX_WAIT`] after its own `now`, and the time written
+/// back is that slot plus one gap. The clock only moves on, so a stored time written by a
+/// real queue is never more than `MAX_WAIT + gap` ahead of a later `now`. A full queue
+/// sits exactly on that bound, so only a time strictly beyond it (left by a clock that
+/// moved back, or a damaged file) is stale and replaced by `now`. Otherwise the slot is
+/// the stored time (or `now` when that has passed), so slots stay a full gap apart and
+/// the stored time never moves back. A slot further than `MAX_WAIT` away is refused.
+///
+/// # Errors
+/// [`Error::Network`] with a "busy, try again shortly" message when the queue is full.
+fn next_slot(stored: u64, now: u64, gap: u64) -> Result<u64, Error> {
+    let max_wait = millis(MAX_WAIT);
+    if stored > now.saturating_add(max_wait).saturating_add(gap) {
+        return Ok(now);
+    }
+    let slot = stored.max(now);
+    if slot - now > max_wait {
+        return Err(Error::Network(
+            "This online service is busy with earlier requests. Try again shortly.".into(),
+        ));
+    }
+    Ok(slot)
 }
 
 /// Opens (creating when missing) and exclusively locks the throttle file.
@@ -254,6 +285,92 @@ mod tests {
         assert!(
             stored(&dir, "photon.throttle") < far,
             "the stale time is replaced"
+        );
+    }
+
+    /// A fixed clock reading for the tests that pass `now` in.
+    const T0: u64 = 1_800_000_000_000;
+
+    #[test]
+    fn a_long_queue_keeps_every_granted_slot_a_full_gap_apart() {
+        let dir = ThrottleDir::new();
+        let gap = MIN_VALHALLA_INTERVAL;
+        let throttle = dir.throttle("valhalla.throttle", gap);
+        let mut slots = Vec::new();
+        let mut refused = 0;
+        // 40 callers back to back, 10 ms apart: more than a 30 s queue holds.
+        for i in 0..40_u64 {
+            let now = T0 + i * 10;
+            match throttle.reserve_at(now) {
+                Ok(wait) => slots.push(now + millis(wait)),
+                Err(error) => {
+                    assert_eq!(error.kind(), "network");
+                    refused += 1;
+                }
+            }
+        }
+        slots.sort_unstable();
+        for pair in slots.windows(2) {
+            assert!(pair[1] - pair[0] >= millis(gap), "slots {pair:?} overlap");
+        }
+        // 30 s holds slots 0, 1.1 s, ... 29.7 s: 28 callers. The other 12 are refused.
+        assert_eq!((slots.len(), refused), (28, 12));
+    }
+
+    #[test]
+    fn a_caller_past_the_longest_wait_is_refused_and_changes_nothing() {
+        let dir = ThrottleDir::new();
+        let throttle = dir.throttle("photon.throttle", MIN_PHOTON_INTERVAL);
+        let path = dir.0.join("photon.throttle");
+        fs::create_dir_all(&dir.0).unwrap();
+        // A real queue can store up to now + MAX_WAIT + one gap: not stale, but full.
+        let full = T0 + millis(MAX_WAIT) + millis(MIN_PHOTON_INTERVAL);
+        fs::write(&path, full.to_string()).unwrap();
+        let error = throttle.reserve_at(T0).unwrap_err();
+        assert_eq!(error.kind(), "network");
+        assert!(error.to_string().contains("busy"), "{error}");
+        assert_eq!(stored(&dir, "photon.throttle"), full, "file unchanged");
+
+        // A slot exactly MAX_WAIT away still queues; one millisecond more is refused.
+        let at_cap = T0 + millis(MAX_WAIT);
+        fs::write(&path, at_cap.to_string()).unwrap();
+        assert_eq!(throttle.reserve_at(T0).unwrap(), MAX_WAIT);
+        assert_eq!(
+            stored(&dir, "photon.throttle"),
+            at_cap + millis(MIN_PHOTON_INTERVAL)
+        );
+        fs::write(&path, (at_cap + 1).to_string()).unwrap();
+        assert!(throttle.reserve_at(T0).is_err());
+        assert_eq!(stored(&dir, "photon.throttle"), at_cap + 1);
+    }
+
+    #[test]
+    fn only_a_time_no_queue_can_reach_is_treated_as_stale() {
+        let dir = ThrottleDir::new();
+        let gap = MIN_PHOTON_INTERVAL;
+        let throttle = dir.throttle("photon.throttle", gap);
+        let path = dir.0.join("photon.throttle");
+        fs::create_dir_all(&dir.0).unwrap();
+        let stale = T0 + millis(MAX_WAIT) + millis(gap) + 1;
+        fs::write(&path, stale.to_string()).unwrap();
+        assert_eq!(throttle.reserve_at(T0).unwrap(), Duration::ZERO);
+        assert_eq!(stored(&dir, "photon.throttle"), T0 + millis(gap));
+
+        fs::write(&path, "garbage").unwrap();
+        assert_eq!(throttle.reserve_at(T0).unwrap(), Duration::ZERO);
+        assert_eq!(stored(&dir, "photon.throttle"), T0 + millis(gap));
+    }
+
+    #[test]
+    fn a_past_time_is_never_written_back() {
+        let dir = ThrottleDir::new();
+        let throttle = dir.throttle("photon.throttle", MIN_PHOTON_INTERVAL);
+        fs::create_dir_all(&dir.0).unwrap();
+        fs::write(dir.0.join("photon.throttle"), (T0 - 5_000).to_string()).unwrap();
+        assert_eq!(throttle.reserve_at(T0).unwrap(), Duration::ZERO);
+        assert_eq!(
+            stored(&dir, "photon.throttle"),
+            T0 + millis(MIN_PHOTON_INTERVAL)
         );
     }
 

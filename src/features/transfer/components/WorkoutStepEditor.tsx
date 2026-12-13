@@ -1,6 +1,8 @@
 // The editor a step card opens below its header: Step Info (type and notes), Duration,
 // Intensity Target, Reset and Done. Out-of-range values show a message next to their field.
-// Reset puts the step back as it was when the panel opened (the panel stays mounted while open).
+// Reset puts the step back as it was when the panel opened (the panel stays mounted while open)
+// and remounts the duration and target fields, so fields that keep typed text (time, pace)
+// show the restored values.
 import { Button } from '@astryxdesign/core/Button';
 import { Divider } from '@astryxdesign/core/Divider';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
@@ -31,6 +33,7 @@ interface WorkoutStepEditorProps {
 
 export function WorkoutStepEditor({ step, sport, onChange, onDone }: WorkoutStepEditorProps) {
   const [original] = useState(step);
+  const [resetCount, setResetCount] = useState(0);
   const problems = stepProblems(step);
   const hasProblem = hasStepProblem(step);
   const isChanged = JSON.stringify(step) !== JSON.stringify(original);
@@ -64,6 +67,7 @@ export function WorkoutStepEditor({ step, sport, onChange, onDone }: WorkoutStep
       </VStack>
       <Divider />
       <WorkoutDurationFields
+        key={`duration-${String(resetCount)}`}
         duration={step.duration}
         error={problems.duration}
         onChange={(duration) => {
@@ -72,6 +76,7 @@ export function WorkoutStepEditor({ step, sport, onChange, onDone }: WorkoutStep
       />
       <Divider />
       <WorkoutTargetFields
+        key={`target-${String(resetCount)}`}
         target={step.target}
         sport={sport}
         error={problems.target}
@@ -91,6 +96,7 @@ export function WorkoutStepEditor({ step, sport, onChange, onDone }: WorkoutStep
           isDisabled={!isChanged}
           onClick={() => {
             onChange(original);
+            setResetCount((count) => count + 1);
           }}
         />
         <Button label="Done" variant="primary" isDisabled={hasProblem} onClick={onDone} />

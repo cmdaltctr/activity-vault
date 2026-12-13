@@ -1,11 +1,12 @@
-import { describe, expect, test } from 'vitest';
+import { env } from 'node:process';
+import { afterEach, describe, expect, test } from 'vitest';
 import type { CalendarActivityRow } from '../../../ipc/bindings/CalendarActivityRow';
 import type { CalendarYearDay } from '../../../ipc/bindings/CalendarYearDay';
 import type { SavedWorkoutTemplate } from '../../../ipc/bindings/SavedWorkoutTemplate';
 import type { TrainingCalendar } from '../../../ipc/bindings/TrainingCalendar';
 import { DASH } from '../../../shared/lib/units';
+import { activityDurationSeconds } from './chips';
 import {
-  activityDurationSeconds,
   availableSportsForMonth,
   buildMonthGrid,
   buildWeekDays,
@@ -29,6 +30,7 @@ function makeActivity(overrides: Partial<CalendarActivityRow> = {}): CalendarAct
     movingTime: 3000,
     elapsedTime: 3120,
     calories: 620,
+    multisport: null,
     ...overrides,
   };
 }
@@ -283,7 +285,7 @@ describe('buildMonthGrid', () => {
     expect(dec1?.date).toBe('2026-12-01');
     expect(dec1?.dayOfMonth).toBe(1);
     expect(dec1?.isToday).toBe(true);
-    expect(dec1?.activities.map((a) => a.id)).toEqual([11, 12]);
+    expect(dec1?.activities.map((a) => a.openId)).toEqual([11, 12]);
     expect(dec1?.scheduled.map((s) => s.template.name)).toEqual(['Easy Jog', 'Tempo 5k']);
     expect(firstRow?.days[0]?.isToday).toBe(false);
   });
@@ -449,5 +451,139 @@ describe('formatCalories and formatCalendarDuration', () => {
     expect(formatCalendarDuration(2700)).toBe('0:45');
     expect(formatCalendarDuration(3720)).toBe('1:02');
     expect(formatCalendarDuration(36_000)).toBe('10:00');
+  });
+});
+
+// A synthetic triathlon file (first leg id 50) that starts late on Sun 13 Dec 2026, local time.
+// The run leg starts after local midnight, so it falls on Mon 14 Dec, in the next week row.
+const RACE_LEGS: ReadonlyArray<[string, string, number | null, number, number | null]> = [
+  // [localDate, sport, distance m, moving s, kcal]
+  ['2026-12-13', 'open_water', 1500, 1700, 400],
+  ['2026-12-13', 'transition', 150, 90, 20],
+  ['2026-12-13', 'cycling', 40_000, 4000, 900],
+  ['2026-12-13', 'transition', null, 60, null],
+  ['2026-12-14', 'running', 10_000, 2900, 650],
+];
+const RACE: CalendarActivityRow[] = RACE_LEGS.map(
+  ([localDate, sportKey, distance, movingTime, calories], sessionIndex) =>
+    makeActivity({
+      id: 50 + sessionIndex,
+      localDate,
+      startTimeUtc: 1_797_200_000 + sessionIndex * 3000,
+      sport: sportKey,
+      distance,
+      movingTime,
+      elapsedTime: movingTime + 100,
+      calories,
+      multisport: { kind: 'triathlon', firstLegId: 50, legCount: 5, sessionIndex },
+    }),
+);
+const RIDE = makeActivity({ id: 60, localDate: '2026-12-02', sport: 'cycling', distance: 30_000 });
+
+describe('multisport activities in calendar totals', () => {
+  test('summariseActivities counts each leg and leaves out transitions', () => {
+    expect(summariseActivities(RACE)).toEqual({
+      activities: 3,
+      distanceM: 51_500,
+      durationS: 8600,
+      calories: 1950,
+      hasCalories: true,
+    });
+  });
+
+  test('the month sport filter never offers Transition', () => {
+    expect(availableSportsForMonth(RACE, 2026, 12)).toEqual(['cycling', 'open_water', 'running']);
+  });
+
+  test('the month totals filtered to Cycling show only the bike leg', () => {
+    expect(summariseMonthTotals(RACE, 2026, 12, 'cycling')).toEqual({
+      activities: 1,
+      distanceM: 40_000,
+      durationS: 4000,
+      calories: 900,
+      hasCalories: true,
+    });
+    expect(summariseMonthTotals([...RACE, RIDE], 2026, 12, 'transition').activities).toBe(0);
+  });
+});
+
+describe('multisport chips on the calendar grid, in every time zone', () => {
+  const saved = env.TZ;
+  afterEach(() => {
+    if (saved === undefined) delete env.TZ;
+    else env.TZ = saved;
+  });
+
+  test.each(['Europe/London', 'America/Los_Angeles'])(
+    'shows one chip on the first leg date and counts each leg in its own week under TZ=%s',
+    (tz) => {
+      env.TZ = tz;
+      const weeks = buildMonthGrid(2026, 12, '2026-12-07', RACE, EMPTY_CALENDAR);
+      const chipsByDate = weeks
+        .flatMap((week) => week.days)
+        .filter((day) => day.activities.length > 0)
+        .map((day) => [day.date, day.activities.map((chip) => [chip.openId, chip.name])]);
+      expect(chipsByDate).toEqual([['2026-12-13', [[50, 'Triathlon']]]]);
+      expect(weeks[1]?.totals).toMatchObject({ activities: 2, distanceM: 41_500, durationS: 5700 });
+      expect(weeks[2]?.totals).toMatchObject({ activities: 1, distanceM: 10_000, durationS: 2900 });
+    },
+  );
+});
+
+/**
+ * The rows the calendar command returns for a range: every row dated in it, plus every other
+ * leg of a multisport file with a leg in it, by start time (add-multisport-activities D9).
+ */
+function loaded(
+  rows: readonly CalendarActivityRow[],
+  startDate: string,
+  endDate: string,
+): CalendarActivityRow[] {
+  const inRange = (row: CalendarActivityRow) =>
+    row.localDate >= startDate && row.localDate <= endDate;
+  const files = new Set(rows.filter(inRange).map((row) => row.multisport?.firstLegId));
+  return rows
+    .filter(
+      (row) => inRange(row) || (row.multisport !== null && files.has(row.multisport.firstLegId)),
+    )
+    .sort((a, b) => a.startTimeUtc - b.startTimeUtc);
+}
+
+/** RACE moved two weeks on: it starts on Sun 27 Dec 2026 and its run falls on Mon 28 Dec. */
+const LATE_RACE: CalendarActivityRow[] = RACE.map((row) => ({
+  ...row,
+  localDate: row.localDate === '2026-12-13' ? '2026-12-27' : '2026-12-28',
+}));
+/** A single-session ride on the Sunday the race starts. */
+const SUNDAY_RIDE = makeActivity({ id: 61, localDate: '2026-12-13', sport: 'cycling' });
+
+describe('a multisport activity that crosses the edge of the loaded range', () => {
+  test('the week it starts in shows one whole chip and counts only its own legs', () => {
+    const rows = loaded(RACE, '2026-12-07', '2026-12-13');
+    expect(rows).toHaveLength(5);
+    const week = buildWeekDays('2026-12-13', '2026-12-13', rows, EMPTY_CALENDAR);
+    expect(week.days.flatMap((day) => day.activities)).toMatchObject([
+      { openId: 50, name: 'Triathlon', localDate: '2026-12-13', distance: 51_650, durationS: 9250 },
+    ]);
+    expect(week.totals).toMatchObject({ activities: 2, distanceM: 41_500, durationS: 5700 });
+  });
+
+  test('the next week shows no chip and counts only the legs dated in it', () => {
+    // The ride is outside the range too: rows dated outside it are never drawn or counted.
+    const rows = [...loaded(RACE, '2026-12-14', '2026-12-20'), SUNDAY_RIDE];
+    const week = buildWeekDays('2026-12-14', '2026-12-14', rows, EMPTY_CALENDAR);
+    expect(week.days.flatMap((day) => day.activities)).toEqual([]);
+    expect(week.totals).toMatchObject({ activities: 1, distanceM: 10_000, durationS: 2900 });
+  });
+
+  test('a month that holds only the later legs shows no chip and leaves them out of its totals', () => {
+    // January 2027's grid starts on Mon 28 Dec 2026, so it holds only the run.
+    const rows = loaded(LATE_RACE, '2026-12-28', '2027-02-07');
+    expect(rows).toHaveLength(5);
+    const weeks = buildMonthGrid(2027, 1, '2027-01-04', rows, EMPTY_CALENDAR);
+    expect(weeks.flatMap((week) => week.days).flatMap((day) => day.activities)).toEqual([]);
+    expect(weeks[0]?.totals).toMatchObject({ activities: 1, distanceM: 10_000 });
+    expect(summariseMonthTotals(rows, 2027, 1, null).activities).toBe(0);
+    expect(availableSportsForMonth(rows, 2027, 1)).toEqual([]);
   });
 });

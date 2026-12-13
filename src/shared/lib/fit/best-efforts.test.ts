@@ -49,6 +49,7 @@ describe('buildBestEfforts', () => {
       [1300, 5200],
     ]);
     const efforts = buildBestEfforts({
+      fitSport: 'running',
       sport: 'running',
       subSport: null,
       distance: 5200,
@@ -68,6 +69,7 @@ describe('buildBestEfforts', () => {
 
   it('produces cycling longest_ride and biggest_climb', () => {
     const efforts = buildBestEfforts({
+      fitSport: 'cycling',
       sport: 'cycling',
       subSport: null,
       distance: 45000,
@@ -88,6 +90,7 @@ describe('buildBestEfforts', () => {
 
   it('uses lap distances for pool swims without distance streams and extracts strength session', () => {
     const swim = buildBestEfforts({
+      fitSport: 'swimming',
       sport: 'lap_swimming',
       subSport: 'lap_swimming',
       distance: 400,
@@ -137,6 +140,7 @@ describe('buildBestEfforts', () => {
     expect(swim.find((e) => e.category === 'longest_swim')?.value).toBe(400);
 
     const strength = buildBestEfforts({
+      fitSport: 'training',
       sport: 'strength_training',
       subSport: 'strength_training',
       distance: null,
@@ -155,5 +159,30 @@ describe('buildBestEfforts', () => {
         value: 2700,
       },
     ]);
+  });
+
+  it('decides running and cycling from the FIT sport, not the grouping key', () => {
+    const input = (fitSport: string, key: string) => ({
+      fitSport,
+      sport: key,
+      subSport: key,
+      distance: 1200,
+      duration: 300,
+      ascent: null,
+      poolLength: null,
+      laps: [],
+      streams: streamsFrom([
+        [0, 0],
+        [300, 1200],
+      ]),
+    });
+    const groups = (fitSport: string, key: string) =>
+      new Set(buildBestEfforts(input(fitSport, key)).map((e) => e.sportGroup));
+    expect(groups('running', 'indoor_running')).toEqual(new Set(['running']));
+    expect(groups('running', 'virtual_activity')).toEqual(new Set(['running']));
+    expect(groups('fitness_equipment', 'treadmill')).toEqual(new Set(['running']));
+    expect(groups('cycling', 'virtual_activity')).toEqual(new Set(['cycling']));
+    expect(groups('walking', 'indoor_walking')).toEqual(new Set());
+    expect(groups('cycling', 'track')).toEqual(new Set(['cycling']));
   });
 });
