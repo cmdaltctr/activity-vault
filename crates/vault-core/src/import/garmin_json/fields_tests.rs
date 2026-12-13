@@ -121,8 +121,54 @@ fn dates_come_from_text_or_epoch() {
     assert_eq!(date(&o, "ms").as_deref(), Some("2024-03-02"));
     assert_eq!(date(&o, "bad"), None);
     assert_eq!(date(&o, "short"), None);
-    assert_eq!(utc_date(1_709_359_200), "2024-03-02");
-    assert_eq!(utc_date(-1), "1969-12-31");
+    assert_eq!(utc_date(1_709_359_200).as_deref(), Some("2024-03-02"));
+    assert_eq!(utc_date(-1).as_deref(), Some("1969-12-31"));
+}
+
+/// Unix seconds of 0001-01-01T00:00:00Z and 9999-12-31T23:59:59Z.
+const FIRST_SECOND: i64 = -62_135_596_800;
+const LAST_SECOND: i64 = 253_402_300_799;
+
+#[test]
+fn the_most_negative_epoch_number_is_none_not_an_overflow() {
+    let o = obj(json!({ "t": i64::MIN }));
+    assert_eq!(utc_seconds(&o, &["t"]), None);
+    assert_eq!(date(&o, "t"), None);
+    // The milliseconds threshold itself reads as milliseconds, on both signs.
+    let o = obj(json!({ "ms": 100_000_000_000_i64, "neg_ms": -100_000_000_000_i64 }));
+    assert_eq!(utc_seconds(&o, &["ms"]), Some(100_000_000));
+    assert_eq!(utc_seconds(&o, &["neg_ms"]), Some(-100_000_000));
+}
+
+#[test]
+fn times_and_dates_outside_years_1_to_9999_are_none() {
+    let o = obj(json!({
+        "max": i64::MAX,
+        "far_ms": 300_000_000_000_000_000_i64,
+        "before_year_1": FIRST_SECOND - 1,
+        "first": FIRST_SECOND,
+        "last_ms": LAST_SECOND * 1000 + 999,
+        "past_ms": (LAST_SECOND + 1) * 1000,
+    }));
+    for key in ["max", "far_ms", "before_year_1", "past_ms"] {
+        assert_eq!(utc_seconds(&o, &[key]), None, "{key}");
+        assert_eq!(date(&o, key), None, "{key}");
+    }
+    assert_eq!(utc_seconds(&o, &["first"]), Some(FIRST_SECOND));
+    assert_eq!(date(&o, "first").as_deref(), Some("0001-01-01"));
+    assert_eq!(utc_seconds(&o, &["last_ms"]), Some(LAST_SECOND));
+    assert_eq!(date(&o, "last_ms").as_deref(), Some("9999-12-31"));
+    // An unstorable time is absent, so the next key is read.
+    assert_eq!(utc_seconds(&o, &["far_ms", "first"]), Some(FIRST_SECOND));
+    // An offset can push a valid text date over either edge.
+    assert_eq!(parse_utc("0001-01-01T00:00:00Z"), Some(FIRST_SECOND));
+    assert_eq!(parse_utc("0001-01-01T00:00:00+00:01"), None);
+    assert_eq!(parse_utc("9999-12-31T23:59:59Z"), Some(LAST_SECOND));
+    assert_eq!(parse_utc("9999-12-31T23:59:59-00:01"), None);
+    assert_eq!(utc_date(FIRST_SECOND).as_deref(), Some("0001-01-01"));
+    assert_eq!(utc_date(LAST_SECOND).as_deref(), Some("9999-12-31"));
+    assert_eq!(utc_date(FIRST_SECOND - 1), None);
+    assert_eq!(utc_date(LAST_SECOND + 1), None);
 }
 
 #[test]

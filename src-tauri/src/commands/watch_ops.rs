@@ -163,14 +163,18 @@ pub async fn send_workout_to_watch(
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FitFileInput {
-    /// Plain file name without folders.
+    /// Label recorded as `WrittenFile::original_name`; may contain `/` or `\`. The file is
+    /// written under a generated `[A-Z0-9]{8}.FIT` name.
     pub name: String,
     /// Complete `.fit` file bytes.
     pub bytes: Vec<u8>,
 }
 
-/// Writes a workout `.fit` file and its linked route's course `.fit` file into
-/// `GARMIN/NEWFILES` in one batch, so both fit or neither is written (ADR-025).
+/// Writes a workout `.fit` file, then its linked route's course `.fit` file, into
+/// `GARMIN/NEWFILES` as one batch (ADR-025). The free-space check covers both files plus
+/// 2 MB before any byte is written, so a batch that does not fit writes nothing. The two
+/// writes are not atomic: if the course write fails, the workout file already written stays
+/// in `NEWFILES`, because nothing on the watch is ever deleted (ADR-011).
 #[tauri::command]
 pub async fn send_workout_with_course_to_watch(
     state: State<'_, SharedState>,

@@ -393,21 +393,37 @@ describe('rebuildRows', () => {
   test('lists every count with its label, for the result rows', () => {
     expect(
       rebuildRows({
-        filesRead: 75,
-        activitiesStored: 72,
-        monitoringStored: 0,
+        filesRead: 347,
+        activitiesStored: 40,
+        monitoringStored: 300,
         jsonStored: 4,
         duplicatesSkipped: 1,
         damaged: 1,
         notActivity: 1,
       }),
     ).toEqual([
-      { label: 'Original files read', value: 75 },
-      { label: 'Activities stored', value: 72 },
+      { label: 'Original files read', value: 347 },
+      { label: 'Activities stored', value: 40 },
+      { label: 'Monitoring files stored', value: 300 },
       { label: 'Garmin Connect files stored', value: 4 },
       { label: 'Duplicates skipped', value: 1 },
       { label: 'Damaged files', value: 1 },
       { label: 'Files with no activity', value: 1 },
     ]);
+  });
+
+  test('the rows under "Original files read" add up to it: every file is counted once', () => {
+    // Distinct values, so a missing or doubled row cannot add up by chance.
+    const [read, ...rest] = rebuildRows({
+      filesRead: 1 + 2 + 4 + 8 + 16 + 32,
+      activitiesStored: 1,
+      monitoringStored: 2,
+      jsonStored: 4,
+      duplicatesSkipped: 8,
+      damaged: 16,
+      notActivity: 32,
+    });
+    expect(read?.label).toBe('Original files read');
+    expect(rest.reduce((sum, row) => sum + row.value, 0)).toBe(read?.value);
   });
 });

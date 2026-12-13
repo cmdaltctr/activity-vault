@@ -105,6 +105,54 @@ fn changed_bytes_are_refused_and_nothing_is_written() {
     assert!(dump(&p.conn, "files").is_empty());
 }
 
+/// A night whose date is an epoch number far past year 9999, beside a good night.
+const FAR_DATE_NIGHT: &str = r#"{"calendarDate": 300000000000000000, "deepSleepSeconds": 60}"#;
+const GOOD_NIGHT: &str = r#"{"calendarDate": "2024-03-02", "deepSleepSeconds": 60}"#;
+
+#[test]
+fn an_unstorable_date_skips_that_record_and_never_fails_the_insert() {
+    let mut p = test_profile();
+    let only_bad = format!("[{FAR_DATE_NIGHT}]").into_bytes();
+    let result = save(&mut p, "sleepData.json", &only_bad).unwrap();
+    assert_eq!(result, JsonImportResult::NotActivity);
+    assert!(!p.archive_dir.exists());
+
+    let mixed = format!("[{FAR_DATE_NIGHT}, {GOOD_NIGHT}]").into_bytes();
+    assert_eq!(save(&mut p, "sleepData.json", &mixed).unwrap(), imported());
+    let nights = dump(&p.conn, "sleep_nights");
+    assert_eq!(nights.len(), 1);
+    assert!(nights[0].starts_with("2024-03-02|"), "{nights:?}");
+}
+
+#[test]
+fn an_orphaned_archive_copy_with_an_unstorable_date_does_not_block_a_rebuild() {
+    use crate::import::rebuild::{begin_rebuild, commit_rebuild, insert_rebuilt_json};
+    use crate::paths::VaultPaths;
+
+    let home = tempfile::tempdir().unwrap();
+    let paths = VaultPaths::new(home.path());
+    let id = crate::Uuid::new_v4();
+    std::fs::create_dir_all(paths.profile_dir(id)).unwrap();
+    // An earlier import archived these files and then failed the insert, so no `files` row
+    // names them: the rebuild finds them in the archive folder.
+    let only_bad = format!("[{FAR_DATE_NIGHT}]").into_bytes();
+    let mixed = format!("[{FAR_DATE_NIGHT}, {GOOD_NIGHT}]").into_bytes();
+    for bytes in [&only_bad, &mixed] {
+        let sha = sha256_hex(bytes);
+        crate::archive::write_archive_kind(&paths.archive_dir(id), &sha, ArchiveKind::Json, bytes)
+            .unwrap();
+    }
+    let mut session = begin_rebuild(&paths, id).unwrap();
+    let result = insert_rebuilt_json(&mut session, &sha256_hex(&only_bad)).unwrap();
+    assert_eq!(result, JsonImportResult::NotActivity);
+    let result = insert_rebuilt_json(&mut session, &sha256_hex(&mixed)).unwrap();
+    assert_eq!(result, imported());
+    let counts = commit_rebuild(session).unwrap();
+    assert_eq!((counts.not_activity, counts.json_stored), (1, 1));
+    let rebuilt = crate::db::open_app(&paths.database(id)).unwrap();
+    assert_eq!(dump(&rebuilt, "sleep_nights").len(), 1);
+}
+
 #[test]
 fn a_failed_store_rolls_back_but_keeps_the_verified_archive_copy() {
     let mut p = test_profile();

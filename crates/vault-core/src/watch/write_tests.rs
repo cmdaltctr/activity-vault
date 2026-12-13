@@ -38,7 +38,7 @@ fn creates_newfiles_and_writes_system_restore_keeping_names() {
 }
 
 #[test]
-fn refuses_path_traversal_subfolders_and_bad_names() {
+fn system_restore_refuses_path_traversal_subfolders_and_bad_names() {
     let (_dir, vol) = watch_volume();
     for bad in [
         "../SETTINGS.FIT",
@@ -50,12 +50,14 @@ fn refuses_path_traversal_subfolders_and_bad_names() {
         "a\0b.FIT",
     ] {
         let batch = WriteBatch {
-            kind: WriteKind::Course,
-            files: vec![file(bad, b"x")],
+            kind: WriteKind::SystemRestore,
+            files: vec![file("TOTALS.FIT", b"ok"), file(bad, b"x")],
         };
         let err = write_to_newfiles_with_free_space(&vol, &batch, 10 * 1024 * 1024).unwrap_err();
         assert!(matches!(err, Error::InvalidInput(_)), "accepted {bad:?}");
     }
+    assert!(!vol.join("GARMIN/NEWFILES").exists());
+    assert!(!vol.join("GARMIN/SETTINGS.FIT").exists());
 }
 
 #[test]
@@ -84,6 +86,56 @@ fn refuses_symlink_volume_garmin_or_newfiles() {
         Err(Error::InvalidInput(_))
     ));
     assert!(fs::read_dir(&outside).unwrap().next().is_none());
+}
+
+#[test]
+fn generated_name_kinds_write_labels_with_slashes_under_generated_names() {
+    let (_dir, vol) = watch_volume();
+    for kind in [
+        WriteKind::Workout,
+        WriteKind::Course,
+        WriteKind::Schedule,
+        WriteKind::ActivityRestore,
+    ] {
+        let batch = WriteBatch {
+            kind,
+            files: vec![
+                file("5x1km @ 4:30/km", b"slash"),
+                file("Hill\\Repeats", b"backslash"),
+                file("../escape", b"dots"),
+            ],
+        };
+        let outcome = write_to_newfiles_with_free_space(&vol, &batch, 10 * 1024 * 1024).unwrap();
+        assert_eq!(outcome.written.len(), 3, "{kind:?}");
+        for (written, input) in outcome.written.iter().zip(&batch.files) {
+            assert_eq!(written.original_name, input.name);
+            assert_eq!(written.watch_name.len(), 12);
+            assert!(!written.watch_name.contains(['/', '\\']));
+            assert_eq!(
+                fs::read(vol.join("GARMIN/NEWFILES").join(&written.watch_name)).unwrap(),
+                input.bytes
+            );
+        }
+    }
+    // Every entry in NEWFILES is a plain file: no sub-folder was created from a label.
+    for entry in fs::read_dir(vol.join("GARMIN/NEWFILES")).unwrap() {
+        assert!(entry.unwrap().file_type().unwrap().is_file());
+    }
+    assert!(!vol.join("GARMIN/escape").exists());
+}
+
+#[test]
+fn generated_name_kinds_still_refuse_empty_or_nul_labels() {
+    let (_dir, vol) = watch_volume();
+    for bad in ["", "a\0b"] {
+        let batch = WriteBatch {
+            kind: WriteKind::Workout,
+            files: vec![file("ok.fit", b"x"), file(bad, b"y")],
+        };
+        let err = write_to_newfiles_with_free_space(&vol, &batch, 10 * 1024 * 1024).unwrap_err();
+        assert!(matches!(err, Error::InvalidInput(_)), "accepted {bad:?}");
+    }
+    assert!(!vol.join("GARMIN/NEWFILES").exists());
 }
 
 #[test]
@@ -222,10 +274,10 @@ fn schedule_batch_enforces_free_space_empty_traversal_and_symlink_guards() {
         Err(Error::InvalidInput(_))
     ));
 
-    // Path traversal / subfolder name is refused.
+    // A file with no name is refused (folder-shaped labels are fine: the name is generated).
     let bad_name = WriteBatch {
         kind: WriteKind::Schedule,
-        files: vec![file("SCHEDULE/SCHEDULE.FIT", b"x")],
+        files: vec![file("", b"x")],
     };
     assert!(matches!(
         write_to_newfiles_with_free_space(&vol, &bad_name, 10 * 1024 * 1024),

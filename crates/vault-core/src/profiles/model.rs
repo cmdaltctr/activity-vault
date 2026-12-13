@@ -7,8 +7,9 @@ use uuid::Uuid;
 use crate::domain::AgentAccess;
 use crate::{Error, Result};
 
-/// The `profiles.json` format version this app reads and writes.
-pub const FORMAT_VERSION: u32 = 1;
+/// The `profiles.json` format version this app writes. Version 2 added `deletedProfiles` and
+/// `watchOwners` (ADR-026); this app still reads version 1 files.
+pub const FORMAT_VERSION: u32 = 2;
 
 /// The longest profile name, in characters (not bytes) after trimming.
 pub const MAX_NAME_CHARS: usize = 40;
@@ -87,11 +88,53 @@ pub struct Watch {
 
 /// The whole `profiles.json` file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct ProfilesFile {
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProfilesFile {
     /// [`FORMAT_VERSION`] when this app wrote the file.
     pub version: u32,
     /// The profiles, in creation order.
     pub profiles: Vec<Profile>,
+    /// Profiles deleted on any Mac, sorted by ID. iCloud sync never brings them back.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deleted_profiles: Vec<DeletedProfile>,
+    /// The last owner change of each watch, sorted by unit ID. iCloud sync uses the newest
+    /// change, so a moved watch stays in one profile.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub watch_owners: Vec<WatchOwner>,
+}
+
+impl ProfilesFile {
+    /// A file with no profiles and no history.
+    pub(crate) fn empty() -> Self {
+        Self {
+            version: FORMAT_VERSION,
+            profiles: Vec::new(),
+            deleted_profiles: Vec::new(),
+            watch_owners: Vec::new(),
+        }
+    }
+}
+
+/// A profile that was deleted. Profile IDs are random and never reused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DeletedProfile {
+    #[serde(with = "uuid_text")]
+    pub id: Uuid,
+    /// Milliseconds since the Unix epoch when it was first deleted.
+    pub deleted_at: i64,
+}
+
+/// The newest owner change of one watch: a link or a move.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WatchOwner {
+    pub unit_id: u32,
+    /// The profile the watch was linked or moved to.
+    #[serde(with = "uuid_text")]
+    pub owner: Uuid,
+    /// Milliseconds since the Unix epoch, always later than the change it replaced.
+    pub changed_at: i64,
 }
 
 /// Trims a profile name and checks its length.

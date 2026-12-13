@@ -46,6 +46,10 @@ export interface ScheduleSyncPlan {
   workouts: SchedulableWorkoutTemplate[];
   localEntries: ScheduleFitEntry[];
   mergedEntries: ScheduleFitEntry[];
+  /** Existing watch entries from other sources that the new schedule keeps. */
+  preservedWatchEntries: number;
+  /** Existing watch entries this app wrote (past, moved or deleted workouts) that it drops. */
+  removedWatchEntries: number;
   exceedsWorkoutLimit: boolean;
 }
 
@@ -269,14 +273,29 @@ function scheduleKey(entry: ScheduleFitEntry): string {
 }
 
 /**
+ * Whether this profile wrote `entry`: it carries this app's workout identity and the serial of
+ * one of the profile's saved or deleted templates. The serial alone is not enough, because other
+ * sources choose their own serials; the identity alone is not enough, because another profile or
+ * Mac running this app writes the same identity for its own workouts.
+ */
+function isOwnedEntry(entry: ScheduleFitEntry, ownedSerialNumbers: ReadonlySet<number>): boolean {
+  return (
+    entry.manufacturer === WORKOUT_MANUFACTURER &&
+    entry.product === WORKOUT_PRODUCT &&
+    ownedSerialNumbers.has(entry.serialNumber)
+  );
+}
+
+/**
  * Combines local profile schedule entries with non-conflicting external watch entries (D4).
- * When `ownedSerialNumbers` is given, drops stale watch entries belonging to this profile's
- * managed templates so deleted or moved workouts are removed while external watch entries remain.
+ * When `ownedSerialNumbers` is given, drops the watch entries this profile wrote for those
+ * serials (see `isOwnedEntry`), so past, moved and deleted workouts are removed while entries
+ * from other sources remain.
  */
 export function mergeSchedules(
   localEntries: readonly ScheduleFitEntry[],
   existingWatchEntries: readonly ScheduleFitEntry[],
-  ownedSerialNumbers?: ReadonlySet<number>,
+  ownedSerialNumbers: ReadonlySet<number> = new Set(),
 ): ScheduleFitEntry[] {
   const deduped = new Map<string, ScheduleFitEntry>();
   for (const entry of localEntries) {
@@ -286,7 +305,7 @@ export function mergeSchedules(
     }
   }
   for (const entry of existingWatchEntries) {
-    if (ownedSerialNumbers?.has(entry.serialNumber) === true) continue;
+    if (isOwnedEntry(entry, ownedSerialNumbers)) continue;
     const key = scheduleKey(entry);
     if (!deduped.has(key)) {
       deduped.set(key, entry);
@@ -300,19 +319,39 @@ export function mergeSchedules(
   );
 }
 
+/** How many existing watch entries the merged schedule keeps, and how many owned ones it drops. */
+function countWatchChanges(
+  localEntries: readonly ScheduleFitEntry[],
+  mergedEntries: readonly ScheduleFitEntry[],
+  existingWatchEntries: readonly ScheduleFitEntry[],
+  ownedSerialNumbers: ReadonlySet<number>,
+): Pick<ScheduleSyncPlan, 'preservedWatchEntries' | 'removedWatchEntries'> {
+  const localKeys = new Set(localEntries.map(scheduleKey));
+  const isNotLocal = (entry: ScheduleFitEntry) => !localKeys.has(scheduleKey(entry));
+  return {
+    preservedWatchEntries: mergedEntries.filter(isNotLocal).length,
+    removedWatchEntries: existingWatchEntries.filter(
+      (entry) => isOwnedEntry(entry, ownedSerialNumbers) && isNotLocal(entry),
+    ).length,
+  };
+}
+
 /**
  * Pairs upcoming (`>= fromDate`) calendar assignments with their workout templates, merges with
  * existing watch schedule entries, and flags when distinct workouts exceed the watch limit.
+ * Existing watch entries this profile wrote, for saved templates or for the
+ * `deletedSerialNumbers` of deleted ones, are replaced; all other entries are kept.
  */
 export function planScheduleSync(params: {
   templates: readonly SchedulableWorkoutTemplate[];
   assignments: readonly CalendarWorkoutAssignment[];
   fromDate: string;
   existingWatchEntries?: readonly ScheduleFitEntry[];
+  deletedSerialNumbers?: readonly number[];
 }): ScheduleSyncPlan {
   const fromTs = localDateToFitTimestamp(params.fromDate);
   const byId = new Map<string, SchedulableWorkoutTemplate>();
-  const ownedSerialNumbers = new Set<number>();
+  const ownedSerialNumbers = new Set<number>(params.deletedSerialNumbers);
   for (const template of params.templates) {
     byId.set(template.id, template);
     ownedSerialNumbers.add(template.serialNumber);
@@ -343,16 +382,14 @@ export function planScheduleSync(params: {
     }
   }
 
-  const mergedEntries = mergeSchedules(
-    localEntries,
-    params.existingWatchEntries ?? [],
-    ownedSerialNumbers,
-  );
+  const existingWatchEntries = params.existingWatchEntries ?? [];
+  const mergedEntries = mergeSchedules(localEntries, existingWatchEntries, ownedSerialNumbers);
 
   return {
     workouts,
     localEntries,
     mergedEntries,
+    ...countWatchChanges(localEntries, mergedEntries, existingWatchEntries, ownedSerialNumbers),
     exceedsWorkoutLimit: workouts.length > MAX_WATCH_SCHEDULE_WORKOUTS,
   };
 }

@@ -164,6 +164,9 @@ const KNOWN_SPORTS: readonly (readonly [string, string, string, string])[] = [
   ['treadmill', 'Treadmill running', 'orange', P],
   ['street', 'Street running', 'orange', P],
   ['indoor_running', 'Indoor running', 'orange', P],
+  ['track', 'Track running', 'orange', P],
+  ['ultra', 'Ultra running', 'orange', P],
+  ['obstacle', 'Obstacle racing', 'orange', P],
   ['hiking', 'Hiking', 'teal', P],
   ['mountaineering', 'Mountaineering', 'teal', P],
   ['cycling', 'Cycling', 'blue', S],
@@ -205,10 +208,6 @@ describe('the sport map, entry by entry', () => {
   test('the real-watch sports also exist as Astryx Badge variants', () => {
     const badgeVariants = ['blue', 'cyan', 'green', 'orange', 'pink', 'purple', 'red', 'teal'];
     for (const key of REAL_WATCH_SPORTS) expect(badgeVariants).toContain(sport(key).colour);
-  });
-
-  test('track is left unknown: it can be running or cycling', () => {
-    expect(sport('track')).toEqual({ name: 'Track', colour: 'neutral', speed: S });
   });
 });
 

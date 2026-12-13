@@ -45,3 +45,24 @@ pub(super) fn property_names<T: rmcp::schemars::JsonSchema>() -> Vec<String> {
     names.sort();
     names
 }
+
+/// True when the advertised schema of `T` says it takes no other fields.
+#[cfg(test)]
+pub(super) fn schema_denies_extra_fields<T: rmcp::schemars::JsonSchema>() -> bool {
+    let schema = serde_json::to_value(rmcp::schemars::schema_for!(T)).unwrap();
+    schema["additionalProperties"] == serde_json::Value::Bool(false)
+}
+
+/// Asserts that `input` is refused because of `field`, with a message that names it and
+/// lists the fields the tool takes, so an agent can correct the call.
+#[cfg(test)]
+pub(super) fn assert_refuses_field<T: serde::de::DeserializeOwned + std::fmt::Debug>(
+    input: serde_json::Value,
+    field: &str,
+) {
+    let error = serde_json::from_value::<T>(input).unwrap_err().to_string();
+    assert!(
+        error.contains(&format!("unknown field `{field}`")) && error.contains("expected"),
+        "{error}"
+    );
+}

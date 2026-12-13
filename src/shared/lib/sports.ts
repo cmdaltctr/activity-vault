@@ -84,7 +84,10 @@ const FAMILIES: Record<Family, { colour: SportColour; speed: SpeedDisplay }> = {
 };
 
 // Known keys: the sports of both real watches and the common FIT sports and sub-sports
-// (FIT SDK 21.223 profile). `track` is left out on purpose: it can be running or cycling.
+// (FIT SDK 21.223 profile). Every running and walking sub-sport the normaliser treats as on
+// foot is here, so its cadence shows as steps/min. `track` is the FIT running sub-sport
+// (track cycling is `track_cycling`). `virtual_activity` is left out: the key alone cannot
+// tell a virtual run from a virtual ride.
 const KNOWN = new Map<string, readonly [name: string, family: Family]>([
   ['generic', ['Other', 'other']],
   ['walking', ['Walking', 'walking']],
@@ -96,6 +99,9 @@ const KNOWN = new Map<string, readonly [name: string, family: Family]>([
   ['treadmill', ['Treadmill running', 'running']],
   ['street', ['Street running', 'running']],
   ['indoor_running', ['Indoor running', 'running']],
+  ['track', ['Track running', 'running']],
+  ['ultra', ['Ultra running', 'running']],
+  ['obstacle', ['Obstacle racing', 'running']],
   ['hiking', ['Hiking', 'hiking']],
   ['mountaineering', ['Mountaineering', 'hiking']],
   ['cycling', ['Cycling', 'cycling']],

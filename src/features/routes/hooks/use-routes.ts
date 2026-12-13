@@ -45,7 +45,10 @@ export function useSavedRoute(profileId: string, routeId: string | null) {
   });
 }
 
-/** Save, rename, delete and import actions; each refreshes the route queries on success. */
+/**
+ * Save, rename, delete and import actions; each refreshes the route queries on success,
+ * and delete also when it fails.
+ */
 export function useRouteActions(profileId: string) {
   const client = useQueryClient();
   const refresh = () => client.invalidateQueries({ queryKey: routesKey(profileId) });
@@ -60,7 +63,8 @@ export function useRouteActions(profileId: string) {
   });
   const remove = useMutation({
     mutationFn: (routeId: string) => deleteSavedRoute(routeId),
-    onSuccess: async () => {
+    // Also after a failure, so the page never shows a route list that is out of date.
+    onSettled: async () => {
       await refresh();
       // A deleted route also unlinks calendar entries.
       await client.invalidateQueries({ queryKey: ['profile', profileId, 'calendar'] });

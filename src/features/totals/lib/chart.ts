@@ -65,6 +65,15 @@ export function stackMonthly(rows: SportMonthlyDistance[]): MonthlyStack {
   };
 }
 
+/**
+ * How many months the idle "Avg / month" divides a year's total by: the months so far
+ * (through the current one) for the current year, all 12 for a past year. `today` is the
+ * local year and month (1 to 12), passed in so this stays pure.
+ */
+export function monthsToAverage(year: number, today: { year: number; month: number }): number {
+  return year === today.year ? today.month : 12;
+}
+
 /** uPlot data: the months 1 to 12, then the stacked km of each sport. */
 export function chartData(stack: MonthlyStack): uPlot.AlignedData {
   return [MONTHS, ...stack.stackedKm];
@@ -79,12 +88,13 @@ function sportSeries(
   stack: MonthlyStack,
   colours: ChartColours,
   bars: uPlot.Series.PathBuilder,
+  averageMonths: number,
 ): uPlot.Series[] {
   return stack.sports.map((key, i) => {
     const colour = colours.sports[i] ?? '';
     const monthValues = stack.metres[i] ?? [];
     const totalMetres = monthValues.reduce((sum, metres) => sum + metres, 0);
-    const avgMetres = monthValues.length > 0 ? totalMetres / monthValues.length : null;
+    const avgMetres = averageMonths > 0 ? totalMetres / averageMonths : null;
     return {
       label: sportName(key),
       fill: colour,
@@ -106,12 +116,17 @@ function axis(colours: ChartColours): uPlot.Axis {
   };
 }
 
-/** uPlot options for the chart at `size`, drawn with `colours` and the `bars` path builder. */
+/**
+ * uPlot options for the chart at `size`, drawn with `colours` and the `bars` path builder.
+ * With no month under the cursor each sport shows its total over `averageMonths` (from
+ * `monthsToAverage`).
+ */
 export function chartOptions(
   stack: MonthlyStack,
   colours: ChartColours,
   size: { width: number; height: number },
   bars: uPlot.Series.PathBuilder,
+  averageMonths: number,
 ): uPlot.Options {
   return {
     width: size.width,
@@ -135,7 +150,7 @@ export function chartOptions(
         value: (_u, _month, _seriesIdx, idx) =>
           idx === null ? 'Avg / month' : monthShort(idx + 1),
       },
-      ...sportSeries(stack, colours, bars),
+      ...sportSeries(stack, colours, bars, averageMonths),
     ],
     bands: stackBands(stack.sports.length),
     // Hover only: no drag zoom, and no legend clicks, which would hide a sport and leave

@@ -23,6 +23,7 @@ pub mod restore;
 pub mod schedule;
 pub mod snapshot;
 mod snapshot_delete;
+mod snapshot_list;
 mod snapshot_verify;
 pub mod write;
 

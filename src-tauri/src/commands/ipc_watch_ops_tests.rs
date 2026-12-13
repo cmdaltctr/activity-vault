@@ -163,15 +163,6 @@ fn course_workout_and_experimental_activity_restore_check_guard_and_write() {
     assert_eq!(written[0]["originalName"], "Z2 Walk.FIT");
     assert_eq!(written[1]["originalName"], "Park Loop.FIT");
     assert_eq!(written[1]["bytes"], 3);
-    let bad_name = h.err(
-        "send_workout_with_course_to_watch",
-        json!({
-            "unitId": UNIT,
-            "workout": { "name": "ok.FIT", "bytes": [1] },
-            "course": { "name": "../escape.FIT", "bytes": [1] }
-        }),
-    );
-    assert_eq!(bad_name["kind"], "invalid_input");
 
     // Update guard blocks watch writes and snapshots once an update is queued.
     h.state.guard.queue_update();
@@ -194,6 +185,51 @@ fn course_workout_and_experimental_activity_restore_check_guard_and_write() {
         json!({ "unitId": UNIT, "onProgress": CHANNEL }),
     );
     assert_eq!(blocked_snap["kind"], "update_pending");
+}
+
+#[test]
+fn a_path_shaped_file_name_is_only_a_label_and_an_empty_one_is_refused() {
+    let h = Harness::with_setup(|state, home| {
+        state.watch_mount_delay = Duration::ZERO;
+        setup_fake_watch(home, UNIT, "fenix 3 HR");
+    });
+    let pid = h.create("Alex");
+    h.ok("open_profile", json!({ "id": pid }));
+    h.ok(
+        "link_watch",
+        json!({ "id": pid, "unitId": UNIT, "model": "fenix 3 HR" }),
+    );
+
+    // The file is written under a generated name, so the label cannot leave NEWFILES.
+    let labelled = h.ok(
+        "send_workout_with_course_to_watch",
+        json!({
+            "unitId": UNIT,
+            "workout": { "name": "5x1km @ 4:30/km.FIT", "bytes": [1] },
+            "course": { "name": "../escape.FIT", "bytes": [1] }
+        }),
+    );
+    for (file, label) in labelled["written"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(["5x1km @ 4:30/km.FIT", "../escape.FIT"])
+    {
+        assert_eq!(file["originalName"], label);
+        let watch_name = file["watchName"].as_str().unwrap();
+        assert_eq!(watch_name.len(), 12);
+        assert!(watch_name.ends_with(".FIT"));
+        assert!(!watch_name.contains(['/', '\\']));
+    }
+    let bad_name = h.err(
+        "send_workout_with_course_to_watch",
+        json!({
+            "unitId": UNIT,
+            "workout": { "name": "ok.FIT", "bytes": [1] },
+            "course": { "name": "", "bytes": [1] }
+        }),
+    );
+    assert_eq!(bad_name["kind"], "invalid_input");
 }
 
 #[test]

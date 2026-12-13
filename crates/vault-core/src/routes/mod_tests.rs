@@ -508,3 +508,60 @@ fn plan_preview_measures_the_track_and_estimates_time() {
     let preview = plan_preview(&flagged_without_heights, "walking").unwrap();
     assert!(!preview.elevation_available);
 }
+
+/// A profile with one `routed` route linked by one calendar entry.
+fn linked_route(h: &Home) -> (Uuid, SavedRoute) {
+    let id = h.profile("A");
+    let route = save_route(&h.paths, id, input("Linked", RouteSource::Routed), NOW).unwrap();
+    let template = save_workout_template(&h.paths, id, workout(), NOW).unwrap();
+    let entry = SetCalendarEntryInput {
+        id: None,
+        template_id: template.id,
+        date: "2026-12-15".into(),
+        route_id: Some(route.id.clone()),
+        clear_route: false,
+    };
+    set_calendar_entry(&h.paths, id, entry).unwrap();
+    (id, route)
+}
+
+#[test]
+fn a_failed_calendar_unlink_keeps_the_route_and_a_retry_finishes_the_delete() {
+    let h = home();
+    let (id, route) = linked_route(&h);
+    let calendar_file = h.paths.training_calendar_file(id);
+    let good = fs::read(&calendar_file).unwrap();
+    fs::write(&calendar_file, b"{ not json").unwrap();
+    assert!(delete_route(&h.paths, id, &route.id).is_err());
+    // Nothing changed, so the error is true and the route can still be deleted.
+    assert_eq!(get_route(&h.paths, id, &route.id).unwrap(), route);
+
+    fs::write(&calendar_file, &good).unwrap();
+    assert_eq!(delete_route(&h.paths, id, &route.id).unwrap(), 1);
+    assert!(load_routes(&h.paths, id).unwrap().routes.is_empty());
+    assert_eq!(
+        load_calendar(&h.paths, id).unwrap().entries[0].route_id,
+        None
+    );
+}
+
+#[test]
+fn a_refused_or_unknown_route_never_touches_the_calendar() {
+    let h = home();
+    let (id, route) = linked_route(&h);
+    let calendar_file = h.paths.training_calendar_file(id);
+    let before = fs::read(&calendar_file).unwrap();
+    let refused = remove_route(&h.paths, id, &route.id, |_| {
+        Err(Error::InvalidInput("Refused.".into()))
+    });
+    assert!(matches!(refused, Err(Error::InvalidInput(_))));
+    assert_eq!(fs::read(&calendar_file).unwrap(), before);
+    assert_eq!(get_route(&h.paths, id, &route.id).unwrap(), route);
+
+    // An unknown ID is reported as unknown, even when the calendar cannot be read.
+    fs::write(&calendar_file, b"{ not json").unwrap();
+    assert!(matches!(
+        delete_route(&h.paths, id, "missing"),
+        Err(Error::NotFound(_))
+    ));
+}

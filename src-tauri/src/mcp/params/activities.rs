@@ -7,6 +7,7 @@ use vault_core::queries::{ActivityFilter, TotalsPeriod};
 
 /// Input of `list_activities`. Filters are combined with AND.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct ListActivitiesInput {
     /// Profile ID from `list_profiles`.
@@ -35,6 +36,7 @@ impl ListActivitiesInput {
 
 /// Input of `get_activity` and `get_activity_series`.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct ActivityInput {
     /// Profile ID from `list_profiles`.
@@ -45,6 +47,7 @@ pub struct ActivityInput {
 
 /// Input of `get_totals`: give `year`, or `year` and `month`, or `from` and `to`.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct TotalsInput {
     /// Profile ID from `list_profiles`.
@@ -81,6 +84,7 @@ impl TotalsInput {
 
 /// Input of `get_monthly_distance`.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct MonthlyDistanceInput {
     /// Profile ID from `list_profiles`.
@@ -91,6 +95,7 @@ pub struct MonthlyDistanceInput {
 
 /// Input of `run_sql`.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct SqlInput {
     /// Profile ID from `list_profiles`.
@@ -101,6 +106,7 @@ pub struct SqlInput {
 
 /// Input of `get_app_logs`.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct LogsInput {
     /// Optional severity filter: `info`, `warn` or `error`.
@@ -137,8 +143,10 @@ impl LogsInput {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
-    use crate::mcp::params::property_names;
+    use crate::mcp::params::{assert_refuses_field, property_names, schema_denies_extra_fields};
 
     fn totals(
         year: Option<i32>,
@@ -210,6 +218,58 @@ mod tests {
                 to: Some("2019-02-28".into()),
             }
         );
+    }
+
+    #[test]
+    fn activity_inputs_refuse_unknown_or_misnamed_fields() {
+        assert_refuses_field::<ListActivitiesInput>(
+            json!({ "profile_id": "p", "start_date": "2026-01-01" }),
+            "start_date",
+        );
+        assert_refuses_field::<ListActivitiesInput>(
+            json!({ "profile_id": "p", "sportKey": "running" }),
+            "sportKey",
+        );
+        assert_refuses_field::<ActivityInput>(
+            json!({ "profile_id": "p", "activityId": 1 }),
+            "activityId",
+        );
+        assert_refuses_field::<TotalsInput>(
+            json!({ "profile_id": "p", "start": "2026-01-01" }),
+            "start",
+        );
+        assert_refuses_field::<MonthlyDistanceInput>(
+            json!({ "profile_id": "p", "year": 2026, "sport": "running" }),
+            "sport",
+        );
+        assert_refuses_field::<SqlInput>(
+            json!({ "profile_id": "p", "query": "SELECT 1" }),
+            "query",
+        );
+        assert_refuses_field::<LogsInput>(json!({ "severity": "error" }), "severity");
+        assert!(schema_denies_extra_fields::<ListActivitiesInput>());
+        assert!(schema_denies_extra_fields::<ActivityInput>());
+        assert!(schema_denies_extra_fields::<TotalsInput>());
+        assert!(schema_denies_extra_fields::<MonthlyDistanceInput>());
+        assert!(schema_denies_extra_fields::<SqlInput>());
+        assert!(schema_denies_extra_fields::<LogsInput>());
+    }
+
+    #[test]
+    fn activity_inputs_still_take_their_own_fields() {
+        let list: ListActivitiesInput = serde_json::from_value(json!({
+            "profile_id": "p", "sport": "running", "year": 2026, "from": "2026-01-01", "to": "2026-02-01"
+        }))
+        .unwrap();
+        assert_eq!(list.year, Some(2026));
+        let logs: LogsInput = serde_json::from_value(json!({})).unwrap();
+        assert!(logs.level.is_none());
+        assert_eq!(
+            property_names::<ListActivitiesInput>(),
+            ["from", "profile_id", "sport", "to", "year"]
+        );
+        assert_eq!(property_names::<SqlInput>(), ["profile_id", "sql"]);
+        assert_eq!(property_names::<LogsInput>(), ["level", "limit", "target"]);
     }
 
     #[test]

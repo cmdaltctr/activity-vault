@@ -36,19 +36,15 @@ pub fn app_info<R: Runtime>(app: AppHandle<R>) -> Result<AppInfo, CommandError> 
     })
 }
 
-/// Restarts the app when no import, rebuild or watch write is running.
+/// Restarts the app when no update is being installed and no import, rebuild or watch
+/// write is running. The check and the "no new work" claim are one step
+/// ([`crate::guard::UpdateGuard::claim_restart`]).
 #[tauri::command]
 pub fn restart_app<R: Runtime>(
     app: AppHandle<R>,
     state: State<'_, SharedState>,
 ) -> Result<(), CommandError> {
-    if !state.guard.is_idle() {
-        return Err(Error::InvalidInput(
-            "Wait for the running import, rebuild or watch backup to finish before restarting."
-                .into(),
-        )
-        .into());
-    }
+    state.guard.claim_restart()?;
     crate::restart::relaunch(&app);
     Ok(())
 }
@@ -82,12 +78,17 @@ pub async fn install_update<R: Runtime>(
     state: State<'_, SharedState>,
     on_progress: Channel<UpdateProgress>,
 ) -> Result<(), CommandError> {
+    let exe = std::env::current_exe().map_err(Error::from)?;
+    // The probe creates and deletes a file, so it runs on a blocking thread. It runs
+    // before the update is taken, so a failure here cannot lose the checked update.
+    let probe = exe.clone();
+    let read_only =
+        tauri::async_runtime::spawn_blocking(move || cannot_self_update(&probe, can_write)).await?;
     let update = state
         .pending_update()?
         .take()
         .ok_or_else(|| Error::InvalidInput("Check for updates first.".into()))?;
-    let exe = std::env::current_exe().map_err(Error::from)?;
-    if cannot_self_update(&exe, can_write) {
+    if read_only {
         *state.pending_update()? = Some(update);
         return Err(Error::AppNotInApplications.into());
     }
@@ -178,6 +179,24 @@ mod tests {
         let network = UpdaterError::Network("stopped".into());
         assert_eq!(kind(network), "update_failed");
         assert_eq!(kind(UpdaterError::TempDirNotFound), "update_failed");
+    }
+
+    /// Only the refusals are exercised: a successful call would relaunch the test binary.
+    #[test]
+    fn restart_app_is_refused_during_an_update_or_running_work() {
+        use serde_json::json;
+
+        use crate::commands::ipc_harness::Harness;
+
+        let harness = Harness::new();
+        let work = harness.state.guard.start_work().unwrap();
+        let busy = harness.err("restart_app", json!({}));
+        assert_eq!(busy["kind"], "invalid_input");
+        drop(work);
+
+        assert!(harness.state.guard.queue_update());
+        let updating = harness.err("restart_app", json!({}));
+        assert_eq!(updating["kind"], "update_pending");
     }
 
     #[test]

@@ -12,7 +12,7 @@ import { stackMonthly } from '../lib/chart';
 
 export function MonthlyChart({ year, rows }: { year: number; rows: SportMonthlyDistance[] }) {
   const stack = useMemo(() => stackMonthly(rows), [rows]);
-  const mount = useMonthlyChart(stack);
+  const mount = useMonthlyChart(stack, year);
   if (stack.sports.length === 0) return null;
   return (
     <Card elevation="low" padding={5}>

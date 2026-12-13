@@ -126,7 +126,8 @@ pub fn save_workout_template(
 }
 
 /// Deletes a saved workout template and every calendar entry referencing it,
-/// returning the number of removed calendar entries.
+/// returning the number of removed calendar entries. The template's FIT serial number is
+/// remembered so the next calendar sync removes its old watch schedule entries (ADR-027).
 ///
 /// # Errors
 /// [`Error::NotFound`] when no template has `template_id`; [`Error::Json`] or
@@ -144,7 +145,8 @@ pub fn delete_workout_template_counting(
             .iter()
             .position(|t| t.id == template_id)
             .ok_or_else(template_not_found)?;
-        calendar.templates.remove(index);
+        let deleted = calendar.templates.remove(index);
+        calendar.remember_deleted_serial(deleted.serial_number);
         let before = calendar.entries.len();
         calendar.entries.retain(|e| e.template_id != template_id);
         let removed = before - calendar.entries.len();
@@ -466,3 +468,7 @@ fn template_not_found() -> Error {
 fn entry_not_found() -> Error {
     Error::NotFound("This scheduled workout entry does not exist. It may have been deleted.".into())
 }
+
+#[cfg(test)]
+#[path = "mod_tests.rs"]
+mod tests;

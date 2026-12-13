@@ -20,7 +20,8 @@ use crate::state::SharedState;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScheduleSyncFileInput {
-    /// Plain file name without folders (recorded in `WrittenFile::original_name`).
+    /// Label recorded in `WrittenFile::original_name`; the file is written under a generated
+    /// name, so the label may contain `/` or `\`.
     pub name: String,
     /// Complete `.FIT` file bytes.
     pub bytes: Vec<u8>,

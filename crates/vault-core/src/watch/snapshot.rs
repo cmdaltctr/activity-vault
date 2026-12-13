@@ -14,6 +14,7 @@ use ts_rs::TS;
 use uuid::Uuid;
 
 pub use super::snapshot_delete::{delete_snapshot, delete_snapshot_with};
+pub use super::snapshot_list::{has_snapshot_for_date, list_snapshots};
 #[cfg(test)]
 use super::snapshot_verify::parse_manifest;
 pub use super::snapshot_verify::verify_snapshot;
@@ -56,16 +57,33 @@ pub struct SnapshotSummary {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct SnapshotMetadata {
+pub(super) struct SnapshotMetadata {
     id: String,
     unit_id: u32,
     model: String,
     firmware: Option<String>,
-    created_at: String,
+    pub(super) created_at: String,
     created_at_utc: i64,
     file_count: u32,
     total_bytes: u64,
     changed_during_backup: Vec<String>,
+}
+
+impl SnapshotMetadata {
+    pub(super) fn into_summary(self, status: SnapshotStatus) -> SnapshotSummary {
+        SnapshotSummary {
+            id: self.id,
+            unit_id: self.unit_id,
+            model: self.model,
+            firmware: self.firmware,
+            created_at: self.created_at,
+            created_at_utc: self.created_at_utc,
+            file_count: self.file_count,
+            total_bytes: self.total_bytes,
+            changed_during_backup: self.changed_during_backup,
+            status,
+        }
+    }
 }
 
 /// Detailed verification report for one snapshot.
@@ -166,59 +184,6 @@ fn take_snapshot_impl<F: FnMut(), P: FnMut(WatchProgress)>(
         let _ = fs::remove_dir_all(&staging);
     }
     outcome
-}
-
-/// Lists all completed snapshots under `unit_backups_dir`, newest first.
-///
-/// # Errors
-/// [`Error::Io`] when listing folders fails; [`Error::Json`] if `snapshot.json` is corrupt.
-pub fn list_snapshots(unit_backups_dir: &Path) -> Result<Vec<SnapshotSummary>> {
-    if !unit_backups_dir.exists() {
-        return Ok(Vec::new());
-    }
-    let mut list = Vec::new();
-    for entry in fs::read_dir(unit_backups_dir)? {
-        let entry = entry?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with(".tmp-") || !entry.file_type()?.is_dir() {
-            continue;
-        }
-        let snap_dir = entry.path();
-        let meta_path = snap_dir.join("snapshot.json");
-        if !meta_path.is_file() {
-            continue;
-        }
-        let meta: SnapshotMetadata = serde_json::from_slice(&fs::read(&meta_path)?)?;
-        let status = verify_snapshot(&snap_dir).map_or(SnapshotStatus::Damaged, |v| v.status);
-        list.push(SnapshotSummary {
-            id: meta.id,
-            unit_id: meta.unit_id,
-            model: meta.model,
-            firmware: meta.firmware,
-            created_at: meta.created_at,
-            created_at_utc: meta.created_at_utc,
-            file_count: meta.file_count,
-            total_bytes: meta.total_bytes,
-            changed_during_backup: meta.changed_during_backup,
-            status,
-        });
-    }
-    list.sort_by(|a, b| {
-        b.created_at_utc
-            .cmp(&a.created_at_utc)
-            .then_with(|| b.id.cmp(&a.id))
-    });
-    Ok(list)
-}
-
-/// True if `unit_backups_dir` already holds a snapshot on `utc_date` (`YYYY-MM-DD`).
-///
-/// # Errors
-/// As [`list_snapshots`].
-pub fn has_snapshot_for_date(unit_backups_dir: &Path, utc_date: &str) -> Result<bool> {
-    Ok(list_snapshots(unit_backups_dir)?
-        .iter()
-        .any(|s| s.created_at.starts_with(utc_date)))
 }
 
 /// Current UTC date (`YYYY-MM-DD`) and compact stamp (`YYYY-MM-DDTHHMMSS`).
@@ -358,18 +323,7 @@ fn finalize_snapshot(
     fs::rename(staging, final_dir)?;
     File::open(unit_backups_dir)?.sync_all()?;
 
-    Ok(SnapshotSummary {
-        id: meta.id,
-        unit_id: meta.unit_id,
-        model: meta.model,
-        firmware: meta.firmware,
-        created_at: meta.created_at,
-        created_at_utc: meta.created_at_utc,
-        file_count: meta.file_count,
-        total_bytes: meta.total_bytes,
-        changed_during_backup: meta.changed_during_backup,
-        status: SnapshotStatus::Verified,
-    })
+    Ok(meta.into_summary(SnapshotStatus::Verified))
 }
 
 fn collect_garmin_files(

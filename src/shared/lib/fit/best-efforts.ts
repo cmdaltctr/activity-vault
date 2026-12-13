@@ -2,6 +2,7 @@
 import type { ActivityEffort } from '../../../ipc/bindings/ActivityEffort';
 import type { Lap } from '../../../ipc/bindings/Lap';
 import type { Streams } from '../../../ipc/bindings/Streams';
+import { isRunSport } from './sport';
 
 interface DistancePoint {
   time: number;
@@ -9,6 +10,9 @@ interface DistancePoint {
 }
 
 interface EffortInput {
+  /** The FIT sport (`fitSportName`): decides running and cycling, which the key can hide. */
+  fitSport: string;
+  /** The grouping key from `sportNames`. */
   sport: string;
   subSport: string | null;
   distance: number | null;
@@ -18,15 +22,6 @@ interface EffortInput {
   laps: readonly Lap[];
   streams: Streams;
 }
-
-const RUNNING_SPORTS = new Set([
-  'running',
-  'trail_running',
-  'treadmill',
-  'track',
-  'street',
-  'trail',
-]);
 
 const CYCLING_SPORTS = new Set([
   'cycling',
@@ -186,15 +181,20 @@ function isPoolSwim(sport: string, subSport: string | null, poolLength: number |
   );
 }
 
-function classifySportGroup(
-  sport: string,
-  subSport: string | null,
-  poolLength: number | null,
-): 'running' | 'cycling' | 'pool_swimming' | 'strength' | null {
+function isCycling(fitSport: string, sport: string): boolean {
+  return fitSport === 'cycling' || CYCLING_SPORTS.has(sport) || sport.includes('cycling');
+}
+
+function classifySportGroup({
+  fitSport,
+  sport,
+  subSport,
+  poolLength,
+}: EffortInput): 'running' | 'cycling' | 'pool_swimming' | 'strength' | null {
   if (isPoolSwim(sport, subSport, poolLength)) return 'pool_swimming';
   if (sport === 'strength_training' || subSport === 'strength_training') return 'strength';
-  if (RUNNING_SPORTS.has(sport)) return 'running';
-  if (CYCLING_SPORTS.has(sport) || sport.includes('cycling')) return 'cycling';
+  if (isRunSport(fitSport, subSport)) return 'running';
+  if (isCycling(fitSport, sport)) return 'cycling';
   return null;
 }
 
@@ -247,7 +247,7 @@ function cyclingEfforts(points: readonly DistancePoint[], input: EffortInput): A
 
 /** Extracts personal-record candidate efforts for one normalised activity. */
 export function buildBestEfforts(input: EffortInput): ActivityEffort[] {
-  const group = classifySportGroup(input.sport, input.subSport, input.poolLength);
+  const group = classifySportGroup(input);
   if (group === null) return [];
   const points = streamPoints(input.streams);
   if (group === 'running') {

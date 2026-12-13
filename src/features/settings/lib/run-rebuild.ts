@@ -167,11 +167,15 @@ export async function runRebuild(
   }
 }
 
-/** The result rows after a rebuild, in the order the user reads them. */
+/**
+ * The result rows after a rebuild, in the order the user reads them. Rust counts each file
+ * read in exactly one of the other rows, so they add up to "Original files read".
+ */
 export function rebuildRows(counts: RebuildCounts): { label: string; value: number }[] {
   return [
     { label: 'Original files read', value: counts.filesRead },
     { label: 'Activities stored', value: counts.activitiesStored },
+    { label: 'Monitoring files stored', value: counts.monitoringStored },
     { label: 'Garmin Connect files stored', value: counts.jsonStored },
     { label: 'Duplicates skipped', value: counts.duplicatesSkipped },
     { label: 'Damaged files', value: counts.damaged },

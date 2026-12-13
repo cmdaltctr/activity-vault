@@ -41,9 +41,13 @@ const UPSERT_DAY_SQL: &str = "\
       END, \
       source_sha256 = COALESCE(excluded.source_sha256, monitoring_days.source_sha256)";
 
+/// Two files with a sample for the same minute keep the higher one, so the result never
+/// depends on import or rebuild order.
 const UPSERT_HR_SQL: &str = "\
-    INSERT OR REPLACE INTO monitoring_hr_samples (local_date, minute_of_day, heart_rate) \
-    VALUES (?1, ?2, ?3)";
+    INSERT INTO monitoring_hr_samples (local_date, minute_of_day, heart_rate) \
+    VALUES (?1, ?2, ?3) \
+    ON CONFLICT (local_date, minute_of_day) DO UPDATE SET \
+      heart_rate = MAX(monitoring_hr_samples.heart_rate, excluded.heart_rate)";
 
 const UPSERT_BUCKET_SQL: &str = "\
     INSERT INTO monitoring_step_buckets (local_date, hour_of_day, steps) \

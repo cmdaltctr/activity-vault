@@ -63,7 +63,7 @@ pub(super) const TIMESTAMP_KEYS: [&str; 4] = [
 
 /// The record's date, or the UTC day of its time when the date is missing.
 fn day_of(r: &super::fields::Obj, timestamp: i64) -> Option<String> {
-    date(r, "calendarDate").or_else(|| (timestamp != 0).then(|| utc_date(timestamp)))
+    date(r, "calendarDate").or_else(|| (timestamp != 0).then(|| utc_date(timestamp)).flatten())
 }
 
 pub(super) fn parse_vo2_max(value: &Value) -> Vec<Vo2MaxRecord> {

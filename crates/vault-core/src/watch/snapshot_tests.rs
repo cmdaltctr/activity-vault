@@ -51,6 +51,72 @@ fn takes_complete_verified_snapshot_and_lists_newest_first() {
 }
 
 #[test]
+fn has_snapshot_for_date_reads_metadata_only_and_survives_damaged_neighbours() {
+    let dir = TempDir::new().unwrap();
+    let vol = make_watch(dir.path());
+    let backups = dir.path().join("backups/3900000001");
+    let summary = take_snapshot(&vol, &backups, Duration::ZERO).unwrap();
+    let today = &summary.created_at[..10];
+    let snap_dir = backups.join(&summary.id);
+
+    // Damage the data and drop the manifest: the date answer comes from snapshot.json alone.
+    fs::write(snap_dir.join("GARMIN/SETTINGS/SETTINGS.FIT"), b"tampered").unwrap();
+    fs::remove_file(snap_dir.join("SHA256SUMS")).unwrap();
+    // A neighbour whose metadata cannot be parsed must not break the answer for the others,
+    // and its folder name alone never counts as a snapshot for that date.
+    let broken = backups.join("1999-01-01T000000");
+    fs::create_dir_all(&broken).unwrap();
+    fs::write(broken.join("snapshot.json"), b"{not json").unwrap();
+
+    assert!(has_snapshot_for_date(&backups, today).unwrap());
+    assert!(!has_snapshot_for_date(&backups, "1999-01-01").unwrap());
+    assert!(!has_snapshot_for_date(&dir.path().join("missing"), today).unwrap());
+}
+
+#[test]
+fn list_snapshots_shows_unreadable_metadata_as_damaged_after_readable_ones() {
+    let dir = TempDir::new().unwrap();
+    let vol = make_watch(dir.path());
+    let backups = dir.path().join("backups/3900000001");
+    let summary = take_snapshot(&vol, &backups, Duration::ZERO).unwrap();
+    let broken = backups.join("2001-02-03T040506");
+    fs::create_dir_all(&broken).unwrap();
+    fs::write(broken.join("snapshot.json"), b"{not json").unwrap();
+
+    let listed = list_snapshots(&backups).unwrap();
+    assert_eq!(listed.len(), 2);
+    assert_eq!(listed[0], summary);
+    let damaged = &listed[1];
+    assert_eq!(damaged.id, "2001-02-03T040506");
+    assert_eq!(damaged.created_at, "2001-02-03T040506");
+    assert_eq!(damaged.unit_id, 3_900_000_001);
+    assert_eq!(damaged.status, SnapshotStatus::Damaged);
+    assert_eq!(damaged.file_count, 0);
+    assert_eq!(damaged.created_at_utc, 0);
+}
+
+#[test]
+fn list_and_date_check_ignore_staging_folders_and_folders_without_metadata() {
+    let dir = TempDir::new().unwrap();
+    let vol = make_watch(dir.path());
+    let backups = dir.path().join("backups/3900000001");
+    let summary = take_snapshot(&vol, &backups, Duration::ZERO).unwrap();
+    // A staging folder holding complete metadata from another day is not a snapshot yet.
+    let staging = backups.join(".tmp-abc");
+    fs::create_dir_all(&staging).unwrap();
+    let mut meta: serde_json::Value =
+        serde_json::from_slice(&fs::read(backups.join(&summary.id).join("snapshot.json")).unwrap())
+            .unwrap();
+    meta["createdAt"] = "1999-01-01T000000".into();
+    fs::write(staging.join("snapshot.json"), meta.to_string()).unwrap();
+    // A folder with no snapshot.json is not a snapshot either.
+    fs::create_dir_all(backups.join("2000-01-01T000000/GARMIN")).unwrap();
+
+    assert_eq!(list_snapshots(&backups).unwrap(), vec![summary]);
+    assert!(!has_snapshot_for_date(&backups, "1999-01-01").unwrap());
+}
+
+#[test]
 fn verifies_missing_changed_and_extra_files_as_damaged() {
     let dir = TempDir::new().unwrap();
     let vol = make_watch(dir.path());

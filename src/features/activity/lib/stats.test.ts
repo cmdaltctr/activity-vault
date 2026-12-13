@@ -98,6 +98,10 @@ describe('sport-specific unit defaults and formatters', () => {
 
     expect(formatCadence(89, 'walking')).toBe('89 spm');
     expect(formatCadence(85, 'cycling')).toBe('85 rpm');
+    // Every running and walking key the normaliser doubles shows steps/min.
+    for (const key of ['track', 'ultra', 'obstacle', 'indoor_running', 'indoor_walking']) {
+      expect(formatCadence(170, key)).toBe('170 spm');
+    }
     expect(formatCadence(null, 'running')).toBe(DASH);
 
     expect(formatSteps(22092)).toBe('22,092');

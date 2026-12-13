@@ -3,8 +3,9 @@
 //! Syncs only `profiles.json`, immutable SHA-256 archived `.fit` files, and immutable
 //! verified watch snapshots. Live SQLite databases (`activities.db`, `-wal`, `-shm`) are
 //! never synced. Each Mac keeps its own `enabled` and `auto_sync` toggles in
-//! `<data>/icloud-sync.json`.
+//! `<data>/icloud-sync.json`. Deletes and watch moves carry over between Macs (ADR-026).
 
+mod merge;
 pub mod settings;
 pub mod sync;
 

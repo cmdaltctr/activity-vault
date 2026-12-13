@@ -150,9 +150,9 @@ pub fn lon_lat_to_tile(lon: f64, lat: f64, z: u8) -> TileCoord {
     let lat_rad = clamped_lat.to_radians();
     let merc = (lat_rad.tan() + (1.0 / lat_rad.cos())).ln();
     let y_f = ((1.0 - merc / std::f64::consts::PI) / 2.0 * n).floor();
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // clamped to 0..=max_idx
     let x = (x_f.clamp(0.0, f64::from(max_idx))) as u32;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // clamped to 0..=max_idx
     let y = (y_f.clamp(0.0, f64::from(max_idx))) as u32;
     TileCoord { z, x, y }
 }

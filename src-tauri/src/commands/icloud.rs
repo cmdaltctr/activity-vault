@@ -14,7 +14,7 @@ use vault_core::logging::LogLevel;
 
 use super::blocking;
 use crate::error::CommandError;
-use crate::state::SharedState;
+use crate::state::{AppState, SharedState};
 
 /// Reports iCloud Drive availability, settings, and existing backup item counts.
 #[tauri::command]
@@ -64,7 +64,7 @@ pub async fn sync_icloud_backup<R: Runtime>(
             .lock()
             .map_err(|_| CommandError::internal())?;
         let _work = state_arc.guard.start_work()?;
-        let outcome = sync_with_icloud(state_arc.paths()).map_err(|err| {
+        let outcome = run_sync(&state_arc).map_err(|err| {
             let cmd_err = CommandError::from(err);
             state_arc.log(
                 LogLevel::Warn,
@@ -103,7 +103,7 @@ pub fn spawn_auto_sync<R: Runtime>(app: &AppHandle<R>, state: &SharedState) {
         let Ok(_work) = state_arc.guard.start_work() else {
             return;
         };
-        match sync_with_icloud(state_arc.paths()) {
+        match run_sync(&state_arc) {
             Ok(outcome) => {
                 apply_vault_folder_icon(&state_arc.paths().icloud_vault_dir(), icon.as_deref());
                 log_sync_outcome(&state_arc, "auto", &outcome);
@@ -119,6 +119,21 @@ pub fn spawn_auto_sync<R: Runtime>(app: &AppHandle<R>, state: &SharedState) {
             }
         }
     });
+}
+
+/// Runs one sync through the app's profile store. A profile another Mac deleted is closed
+/// and its folder moved to the Bin, as a delete in this app does (ADR-026).
+fn run_sync(state: &AppState) -> vault_core::Result<IcloudSyncOutcome> {
+    sync_with_icloud(&state.store, |id| {
+        if let Err(err) = state.bin_profile_deleted_elsewhere(id) {
+            state.log(
+                LogLevel::Warn,
+                "icloud",
+                "A profile deleted on another Mac kept its folder",
+                Some(json!({ "kind": err.kind() })),
+            );
+        }
+    })
 }
 
 fn log_sync_outcome(state: &SharedState, mode: &str, outcome: &IcloudSyncOutcome) {
@@ -208,4 +223,72 @@ fn open_folder_in_finder(folder: &std::path::Path) -> Result<(), CommandError> {
 #[cfg(not(target_os = "macos"))]
 fn open_folder_in_finder(_folder: &std::path::Path) -> Result<(), CommandError> {
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::Path;
+
+    use vault_core::paths::VaultPaths;
+    use vault_core::profiles::ProfileStore;
+    use vault_core::queries::{ActivityFilter, list_activities};
+
+    use super::*;
+
+    /// A fake Bin that refuses while the database is still open (its `-wal` file exists),
+    /// then renames the folder to `<uuid>.binned`.
+    fn fake_bin(folder: &Path) -> vault_core::Result<()> {
+        if folder.join("activities.db-wal").exists() {
+            return Err(Error::InvalidInput("still open".into()));
+        }
+        fs::rename(folder, folder.with_extension("binned"))?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_profile_deleted_on_another_mac_is_closed_and_binned_here() {
+        let home = tempfile_home();
+        let paths = VaultPaths::new(&home);
+        fs::create_dir_all(paths.icloud_vault_dir()).unwrap();
+        let store = ProfileStore::with_zone_source(paths.clone(), || "UTC".into());
+        let mut state = AppState::with_store(paths.clone(), store);
+        state.bin = fake_bin;
+        let gone = state.store.create("Gone", "blue").unwrap();
+        let kept = state.store.create("Kept", "green").unwrap();
+        state.open_profile(gone.id).unwrap();
+        state
+            .with_open(|conn| list_activities(conn, &ActivityFilter::default()))
+            .unwrap();
+        let wal = paths.profile_dir(gone.id).join("activities.db-wal");
+        assert!(wal.is_file(), "an open WAL database has a -wal file");
+        // The other Mac deleted `gone` and has already synced.
+        let remote = format!(
+            r#"{{"version":2,"profiles":[],"deletedProfiles":[{{"id":"{}","deletedAt":1}}]}}"#,
+            gone.id.hyphenated()
+        );
+        fs::write(paths.icloud_vault_dir().join("profiles.json"), remote).unwrap();
+
+        run_sync(&state).unwrap();
+
+        let ids: Vec<_> = state.store.list().unwrap().iter().map(|p| p.id).collect();
+        assert_eq!(ids, vec![kept.id]);
+        let folder = paths.profile_dir(gone.id);
+        assert!(!folder.exists());
+        assert!(folder.with_extension("binned").is_dir());
+        assert!(state.with_open(|_| Ok(())).is_err(), "it is still open");
+        // A profile that is still listed is never binned.
+        state.bin_profile_deleted_elsewhere(kept.id).unwrap();
+        assert!(paths.profile_dir(kept.id).is_dir());
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    fn tempfile_home() -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "activity-vault-icloud-test-{}",
+            vault_core::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
 }

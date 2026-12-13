@@ -109,7 +109,8 @@ struct Sessions {
 /// Everything the commands share.
 pub struct AppState {
     paths: VaultPaths,
-    /// The only writer of `profiles.json`.
+    /// Every write to `profiles.json` goes through this store's lock, iCloud sync merges
+    /// included (ADR-026).
     pub store: ProfileStore,
     /// Moves a deleted profile's folder away: [`move_to_bin`]. Tests set a fake so the
     /// real Bin stays untouched.
@@ -268,6 +269,30 @@ impl AppState {
             sessions.open = None;
         }
         self.store.delete(id, mover)?;
+        Ok(())
+    }
+
+    /// Moves the folder of a profile that iCloud sync removed (another Mac deleted it) with
+    /// [`AppState::bin`], closing the profile first when it is open (ADR-026). Touches
+    /// nothing while the profile is still listed or its database is rebuilt.
+    ///
+    /// # Errors
+    /// `invalid_input` while it is rebuilt; any error from the Bin; `internal` for a
+    /// poisoned lock.
+    pub fn bin_profile_deleted_elsewhere(&self, id: Uuid) -> Result<(), CommandError> {
+        let mut sessions = self.lock_sessions()?;
+        refuse_while_rebuilt(&sessions, id)?;
+        match self.store.get(id) {
+            Err(Error::NotFound(_)) => {}
+            listed_or_failed => return listed_or_failed.map(|_| ()).map_err(Into::into),
+        }
+        if sessions.open.as_ref().is_some_and(|open| open.id == id) {
+            sessions.open = None;
+        }
+        let folder = self.paths.profile_dir(id);
+        if folder.exists() {
+            (self.bin)(&folder)?;
+        }
         Ok(())
     }
 

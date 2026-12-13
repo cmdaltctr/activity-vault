@@ -4,7 +4,7 @@ import type { Streams } from '../../../ipc/bindings/Streams';
 import { buildBestEfforts } from './best-efforts';
 import { buildLaps } from './laps';
 import { isMonitoringFileType, normaliseMonitoring } from './monitoring';
-import { isFootSport, normaliseCadence, snakeCase, sportNames } from './sport';
+import { fitSportName, isFootSport, normaliseCadence, snakeCase, sportNames } from './sport';
 import { buildStreams } from './streams';
 import { dateToUnixSeconds, utcOffset } from './time';
 import {
@@ -115,12 +115,15 @@ function toActivity(
   const { session, startTimeUtc } = firstSession(messages);
   const activityMesg = messages.activityMesgs?.[0];
   const { sport, subSport } = sportNames(session.sport, session.subSport);
-  const foot = isFootSport(sport, subSport);
+  // Foot sports and records follow the FIT sport: the key loses it (`running/street` is `street`).
+  const fitSport = fitSportName(session.sport);
+  const foot = isFootSport(fitSport, subSport);
   const streams = buildStreams(messages.recordMesgs ?? [], startTimeUtc);
   const laps = buildLaps(messages.lapMesgs ?? [], foot);
   const totals = sessionTotals(session, streams, foot);
   const hrZones = buildHrZones(messages, session, streams);
   const bestEfforts = buildBestEfforts({
+    fitSport,
     sport,
     subSport,
     distance: totals.distance,

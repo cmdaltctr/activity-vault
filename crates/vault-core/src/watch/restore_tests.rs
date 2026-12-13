@@ -107,6 +107,57 @@ fn activity_restore_skips_hashes_already_on_watch() {
 }
 
 #[test]
+fn activity_restore_twice_before_eject_writes_nothing_new() {
+    let dir = TempDir::new().unwrap();
+    let (vol, _) = setup_watch_and_snapshot(dir.path(), "fenix 3 HR");
+    let archive = dir.path().join("archive");
+    fs::create_dir_all(&archive).unwrap();
+    let mut hashes = Vec::new();
+    for bytes in [b"activity-a".as_slice(), b"activity-b".as_slice()] {
+        let sha = sha256_hex(bytes);
+        write_archive(&archive, &sha, bytes).unwrap();
+        hashes.push(sha);
+    }
+
+    let first = restore_activities_to_watch(&vol, &archive, &hashes).unwrap();
+    assert_eq!(first.written_files.len(), 2);
+    assert_eq!(first.skipped_already_on_watch, 0);
+
+    let second = restore_activities_to_watch(&vol, &archive, &hashes).unwrap();
+    assert!(second.written_files.is_empty());
+    assert_eq!(second.skipped_already_on_watch, 2);
+    let waiting = fs::read_dir(vol.join("GARMIN/NEWFILES")).unwrap().count();
+    assert_eq!(waiting, 2);
+}
+
+#[test]
+fn activity_restore_skips_only_the_files_already_waiting_in_newfiles() {
+    let dir = TempDir::new().unwrap();
+    let (vol, _) = setup_watch_and_snapshot(dir.path(), "fenix 3 HR");
+    let archive = dir.path().join("archive");
+    fs::create_dir_all(&archive).unwrap();
+    let waiting = b"waiting-in-newfiles";
+    let fresh = b"fresh-activity";
+    let sha_waiting = sha256_hex(waiting);
+    let sha_fresh = sha256_hex(fresh);
+    write_archive(&archive, &sha_waiting, waiting).unwrap();
+    write_archive(&archive, &sha_fresh, fresh).unwrap();
+    // Lower-case folder and file name: matched ignoring case, never changed.
+    fs::create_dir_all(vol.join("GARMIN/newfiles")).unwrap();
+    fs::write(vol.join("GARMIN/newfiles/abcd1234.fit"), waiting).unwrap();
+
+    let outcome = restore_activities_to_watch(&vol, &archive, &[sha_waiting, sha_fresh]).unwrap();
+    assert_eq!(outcome.skipped_already_on_watch, 1);
+    assert_eq!(outcome.written_files.len(), 1);
+    let written = vol.join("GARMIN/newfiles").join(&outcome.written_files[0]);
+    assert_eq!(fs::read(written).unwrap(), fresh);
+    assert_eq!(
+        fs::read(vol.join("GARMIN/newfiles/abcd1234.fit")).unwrap(),
+        waiting
+    );
+}
+
+#[test]
 fn execute_restore_reports_verifying_and_writing_progress() {
     let dir = TempDir::new().unwrap();
     let (vol, snap) = setup_watch_and_snapshot(dir.path(), "fenix 5S");

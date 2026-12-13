@@ -362,6 +362,78 @@ describe('laps', () => {
   });
 });
 
+describe('foot sports are decided by the FIT sport, not the grouping key', () => {
+  /** A session of `sport/subSport` with FIT stride cadence 85/95 and 1500 cycles, one lap. */
+  function footInput(sport: string, subSport: string): DecodedMessages {
+    return messages({
+      sessionMesgs: [
+        session({ sport, subSport, avgCadence: 85, maxCadence: 95, totalCycles: 1500 }),
+      ],
+      lapMesgs: [{ startTime: START, totalTimerTime: 600, avgCadence: 84 }],
+    });
+  }
+
+  test.each([
+    ['running', 'indoorRunning', 'indoor_running'],
+    ['running', 'street', 'street'],
+    ['running', 'track', 'track'],
+    ['running', 'virtualActivity', 'virtual_activity'],
+    ['running', 'ultra', 'ultra'],
+    ['running', 'obstacle', 'obstacle'],
+    ['walking', 'indoorWalking', 'indoor_walking'],
+    ['walking', 'casualWalking', 'casual_walking'],
+    ['walking', 'speedWalking', 'speed_walking'],
+    ['hiking', 'generic', 'hiking'],
+    ['mountaineering', 'generic', 'mountaineering'],
+    ['fitnessEquipment', 'treadmill', 'treadmill'],
+  ])('%s/%s doubles cadence in session and laps and counts steps', (sport, subSport, key) => {
+    const a = activity(footInput(sport, subSport));
+    expect(a.sport).toBe(key);
+    expect([a.avgCadence, a.maxCadence, a.steps]).toEqual([170, 190, 3000]);
+    expect(a.laps[0]?.avgCadence).toBe(168);
+  });
+
+  test.each([
+    ['cycling', 'virtualActivity'],
+    ['cycling', 'indoorCycling'],
+    ['fitnessEquipment', 'elliptical'],
+  ])('%s/%s keeps raw rpm and has no steps', (sport, subSport) => {
+    const a = activity(footInput(sport, subSport));
+    expect([a.avgCadence, a.maxCadence, a.steps]).toEqual([85, 95, null]);
+    expect(a.laps[0]?.avgCadence).toBe(84);
+  });
+
+  /** 5.2 km at a steady 4 m/s, so every running distance up to 5k has a best effort. */
+  function effortsOf(sport: string, subSport: string): string[] {
+    const recordMesgs = [0, 1300].map((t) => ({ timestamp: at(t), distance: t * 4 }));
+    const sessionMesgs = [session({ sport, subSport, totalDistance: 5200 })];
+    return activity(messages({ sessionMesgs, recordMesgs })).bestEfforts.map(
+      (e) => `${e.sportGroup}/${e.category}`,
+    );
+  }
+
+  test.each([
+    ['running', 'indoorRunning'],
+    ['running', 'virtualActivity'],
+    ['running', 'street'],
+    ['fitnessEquipment', 'treadmill'],
+  ])('%s/%s gives running best efforts', (sport, subSport) => {
+    expect(effortsOf(sport, subSport)).toEqual(
+      expect.arrayContaining(['running/1k', 'running/5k', 'running/longest_run']),
+    );
+  });
+
+  test('cycling/virtualActivity gives cycling, not running, best efforts', () => {
+    const efforts = effortsOf('cycling', 'virtualActivity');
+    expect(efforts).toContain('cycling/longest_ride');
+    expect(efforts.some((e) => e.startsWith('running/'))).toBe(false);
+  });
+
+  test('walking/indoorWalking gives no running best efforts', () => {
+    expect(effortsOf('walking', 'indoorWalking')).toEqual([]);
+  });
+});
+
 describe('streams', () => {
   const SEMI = 2 ** 31 / 180;
 

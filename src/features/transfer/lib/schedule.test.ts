@@ -432,21 +432,82 @@ describe('mergeSchedules (D4)', () => {
     // Sorted by (scheduledTime, serialNumber, timeCreated); first local entry wins on duplicate key.
     expect(merged).toEqual([externalSameDay, localEarlyOlder, localEarlyNewer, localLate]);
   });
+});
 
-  test('drops stale profile-owned watch entries while keeping unrelated external watch entries', () => {
-    const mon = localDateToFitTimestamp('2026-12-07');
-    const wed = localDateToFitTimestamp('2026-12-09');
-    const fri = localDateToFitTimestamp('2026-12-11');
+describe('planScheduleSync ownership of existing watch entries (D4)', () => {
+  const mon = localDateToFitTimestamp('2026-12-07');
+  const wed = localDateToFitTimestamp('2026-12-09');
+  const fri = localDateToFitTimestamp('2026-12-11');
+  const keptTemplate: SchedulableWorkoutTemplate = {
+    id: 'w1',
+    name: 'Easy Run',
+    sport: 'running',
+    notes: '',
+    blocks: SAMPLE_BLOCKS,
+    serialNumber: 1001,
+    timeCreated: 2000,
+  };
+  // Other sources that happen to use a serial this app once used: each differs from this
+  // app's identity in one field only, so both identity checks are needed to keep them.
+  const otherMaker = makeEntry({
+    manufacturer: 'development',
+    serialNumber: 1002,
+    timeCreated: 700,
+    scheduledTime: fri,
+  });
+  const otherProduct = makeEntry({
+    product: 65534,
+    serialNumber: 1002,
+    timeCreated: 800,
+    scheduledTime: fri,
+  });
+  const garminConnect = makeEntry({ product: 65534, serialNumber: 9999, scheduledTime: mon });
+
+  test('removes entries this app wrote for moved and deleted workouts and keeps other sources', () => {
+    const staleMon = makeEntry({ serialNumber: 1001, timeCreated: 1500, scheduledTime: mon });
+    const deletedWorkout = makeEntry({ serialNumber: 1002, timeCreated: 1500, scheduledTime: fri });
+
+    // The deleted template is no longer in `templates`; only its serial is remembered.
+    const plan = planScheduleSync({
+      templates: [keptTemplate],
+      assignments: [{ date: '2026-12-09', workoutId: 'w1' }],
+      deletedSerialNumbers: [1002],
+      fromDate: '2026-12-07',
+      existingWatchEntries: [staleMon, deletedWorkout, garminConnect, otherMaker, otherProduct],
+    });
 
     const movedToWed = makeEntry({ serialNumber: 1001, timeCreated: 2000, scheduledTime: wed });
-    const staleMon = makeEntry({ serialNumber: 1001, timeCreated: 1500, scheduledTime: mon });
-    const deletedOwned = makeEntry({ serialNumber: 1002, timeCreated: 1500, scheduledTime: fri });
-    const external = makeEntry({ serialNumber: 9999, timeCreated: 500, scheduledTime: mon });
+    expect(plan.mergedEntries).toEqual([garminConnect, movedToWed, otherMaker, otherProduct]);
+    expect(plan.preservedWatchEntries).toBe(3);
+    expect(plan.removedWatchEntries).toBe(2);
+  });
 
-    const owned = new Set([1001, 1002]);
-    const merged = mergeSchedules([movedToWed], [staleMon, deletedOwned, external], owned);
+  test('a deleted workout that was never synced removes nothing', () => {
+    const plan = planScheduleSync({
+      templates: [keptTemplate],
+      assignments: [{ date: '2026-12-09', workoutId: 'w1' }],
+      deletedSerialNumbers: [1003],
+      fromDate: '2026-12-07',
+      existingWatchEntries: [garminConnect, otherMaker, otherProduct],
+    });
 
-    expect(merged).toEqual([external, movedToWed]);
+    expect(plan.mergedEntries).toHaveLength(4);
+    expect(plan.preservedWatchEntries).toBe(3);
+    expect(plan.removedWatchEntries).toBe(0);
+  });
+
+  test('re-syncing the same plan counts its own entries as neither preserved nor removed', () => {
+    const sameAsLocal = makeEntry({ serialNumber: 1001, timeCreated: 2000, scheduledTime: wed });
+    const plan = planScheduleSync({
+      templates: [keptTemplate],
+      assignments: [{ date: '2026-12-09', workoutId: 'w1' }],
+      fromDate: '2026-12-07',
+      existingWatchEntries: [sameAsLocal],
+    });
+
+    expect(plan.mergedEntries).toEqual([sameAsLocal]);
+    expect(plan.preservedWatchEntries).toBe(0);
+    expect(plan.removedWatchEntries).toBe(0);
   });
 });
 
@@ -464,7 +525,7 @@ describe('planScheduleSync (D2, D5, D7)', () => {
       },
       {
         id: 'w2',
-        name: 'Deleted Later',
+        name: 'Unscheduled',
         sport: 'running',
         notes: '',
         blocks: SAMPLE_BLOCKS,
@@ -514,6 +575,9 @@ describe('planScheduleSync (D2, D5, D7)', () => {
         scheduledTime: localDateToFitTimestamp('2026-12-09'),
       }),
     ]);
+    // w2 is still saved but has no upcoming date, so its old watch entry is removed.
+    expect(plan.preservedWatchEntries).toBe(1);
+    expect(plan.removedWatchEntries).toBe(1);
     expect(plan.exceedsWorkoutLimit).toBe(false);
   });
 
