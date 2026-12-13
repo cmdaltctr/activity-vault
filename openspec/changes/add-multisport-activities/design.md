@@ -19,7 +19,7 @@ What Garmin documents (checked 2026-12-13):
 - "The summary messages represent a time span defined by the Start Time and Total Elapsed Time properties", and "the summary messages can be processed based on the message start time rather than the order that they appear in the file." "If there is only one Session message in the file, then all messages in the file belong to that single session. If there are multiple Session messages in the file, then messages are considered to be part of a session if their timestamp occurs within the time span of that session." Laps: "the Session message provides the First Lap Index and Lap Count properties … Skip() and Take()", and "Not all manufacturers provide the First Lap Index and Lap Count properties. If these values are not provided, then the Where() and Within() technique can be used". ([Decoding Activity Files](https://developer.garmin.com/fit/cookbook/decoding-activity-files/))
 - A triathlon is typically swim, transition, bike, transition, run; transitions are their own sessions with sport `transition` when transitions are enabled. ([Garmin forum reply](https://forums.garmin.com/developer/fit-sdk/f/discussion/436246/parsing-transitions-in-multi-sport-fit-files-best-practice))
 
-**Not verified on a real watch.** `docs/research.md` records that every tested Fenix 3 HR and Fenix 5S file had one session. No real multisport file from either watch has been decoded. The rules below follow Garmin's documentation; tests use synthetic fixtures from `scripts/make-fixtures.mjs`; task 9.1 checks a real file before the change is archived.
+**Checked against one real file.** A short Triathlon recording from the Fenix 3 HR was decoded on 2026-12-13 (`docs/research.md`, "Real multisport file"). It has five sessions (swim, transition, bike, transition, run), no whole-race session, lap indices and `time_in_zone` references as Garmin documents, and no records outside the legs. The last session's `timestamp` is the save time, not the leg end, so D1 step 3 is right to use `startTime + totalElapsedTime` first. The file has no positions or distance, and the Fenix 5S is not tested. Tests use synthetic fixtures from `scripts/make-fixtures.mjs`; task 9.1 imports a real file with the finished code before the change is archived.
 
 **Work in progress on the branch.** `fix/review-findings` changes `normalise.ts`, `sport.ts` and `best-efforts.ts` so foot-sport and record classing use the parent FIT sport (`fitSportName`) as well as the grouping key. This change builds on that code and must be rebased onto it.
 
@@ -59,19 +59,29 @@ A new pure module turns decoded messages into one group per session. `normalise`
 
 `DecodeResult` becomes `{ kind: 'activity'; activities: ParsedActivity[] }` (one entry for a single-session file). `ParsedActivity` gains `sessionIndex`.
 
-_Rejected:_ splitting only by time (ignores Garmin's lap indices); splitting by message order (breaks summary-first files); assigning gap records to the nearest leg (not Garmin's rule, and makes a leg's chart longer than its summary; see open question 2).
+_Rejected:_ splitting only by time (ignores Garmin's lap indices); splitting by message order (breaks summary-first files); assigning gap records to the nearest leg (not Garmin's rule, and makes a leg's chart longer than its summary; owner's decision 2).
 
-### D2. Transitions are ordinary activities
+### D2. Transitions are stored, and shown only inside their multisport activity
 
-A `transition` session becomes an activity with sport key `transition` (FIT sport `transition`, sub-sport generic), named "Transition" in the neutral `other` family in `src/shared/lib/sports.ts`. It appears in the list, the calendar and totals (a "Transition" row with time and count, distance usually a dash). It gets no Personal Records tab: `queries/records_dynamic.rs` skips `transition` when it lists sports.
+A `transition` session becomes an activity with sport key `transition` (FIT sport `transition`, sub-sport generic), named "Transition" in the neutral `other` family in `src/shared/lib/sports.ts`. It is a leg like any other in storage, in the group row (D9), in the leg pills (D4) and on its own page.
 
-Reason: the smallest rule that is true to the file. The legs then add up to the race time in totals and the calendar, and nothing is hidden by a special case.
+It is left out wherever activities are counted by sport:
 
-_Rejected (now):_ hiding transitions from lists and totals by default (needs a filter in every query and the MCP tools); folding a transition into the next leg (changes Garmin's numbers and needs merge rules for laps and zones). See open question 1.
+- totals, the monthly chart and the calendar's weekly and month totals (`sport <> 'transition'` in those queries);
+- the sport filter (`list_sports` does not return `transition`);
+- personal records (`queries/records_dynamic.rs` skips `transition`);
+- the MCP totals tool, which uses the same query.
+
+Reason: a transition is not a sport. A "Transition" totals row with two entries of a few minutes each tells the owner nothing, and it is how Garmin Connect treats them. The time is not lost: the group row and the calendar chip show the whole race time, transitions included, and each transition can still be opened. The real Fenix 3 HR file confirms transitions are separate sessions.
+
+"Totals equal the sum of the list" still holds for legs that are not transitions: totals of a period equal the sum of the listed legs in that period with `transition` legs left out. The test states it that way.
+
+_Rejected:_ a "Transition" row in totals (noise, owner's decision); not storing transitions (loses data from the file and breaks the leg order); folding a transition into the next leg (changes Garmin's numbers and needs merge rules for laps and zones).
 
 ### D3. Identity and the duplicate rule
 
 - `activities` gains `session_index INTEGER NOT NULL CHECK (session_index >= 0)`.
+- `activities` gains `multisport TEXT CHECK (multisport IN ('triathlon', 'duathlon', 'multisport'))`, `NULL` for a single-session file and the same value on every leg of a multi-session file (D9).
 - `file_sha256` is no longer unique alone: `UNIQUE (file_sha256, session_index)`.
 - The duplicate key becomes `UNIQUE (device_serial, time_created, session_index)`.
 - **The duplicate rule stays file-level.** A file whose hash was seen is skipped whole (`DuplicateFile`). A file whose `(device_serial, time_created)` matches any stored activity is recorded `duplicate_activity` and skipped whole, with no archive copy. The same recording from a watch and from a Garmin Connect export holds the same file id, so the second copy is skipped as today, whichever legs it has.
@@ -84,16 +94,16 @@ _Rejected:_ a per-leg duplicate key such as `(device_serial, time_created, start
 
 The legs of a file share `file_sha256`. `get_activity` (`queries/detail.rs`) adds `legs: Vec<ActivityLeg>` (`id`, `sessionIndex`, `sport`) for every activity with the same `file_sha256`, ordered by `session_index`. A single-session activity has one entry.
 
-When there are two or more legs, the activity page shows them as a row of pills with the shared `PillTabs` (`src/shared/ui/PillTabs.tsx`), labelled with the leg number and sport name, the current leg selected. Choosing a pill opens that leg. Nothing else changes in the list or the calendar.
+When there are two or more legs, the activity page shows the multisport name ("Triathlon") and the legs as a row of pills with the shared `PillTabs` (`src/shared/ui/PillTabs.tsx`), labelled with the leg number and sport name, the current leg selected. Choosing a pill opens that leg. The list and the calendar group the legs as D9 says.
 
-Reason: the minimum that lets the owner see "part of a multisport activity" and move between legs. The unique index on `(file_sha256, session_index)` already makes the query cheap.
+Reason: the owner sees "part of a triathlon" on every leg and can move between legs. The unique index on `(file_sha256, session_index)` already makes the query cheap.
 
-_Rejected (now):_ a `multisport_groups` table or a group id (no data beyond what `file_sha256` gives); a badge in the list and calendar (open question 3).
+_Rejected:_ a `multisport_groups` table or a stored parent row (no data beyond what `file_sha256` and the legs give, and a second place for totals to disagree).
 
 ### D5. One transaction per file, and counts
 
 - `save_import_file` and `insert_rebuilt_file` take the file's legs (`Vec<ParsedActivity>`) instead of one activity.
-- Rust checks the legs before it archives anything: at least one leg; `session_index` of leg `k` is `k`; every leg has the same `device_serial`, `device_product` and `time_created`; every leg's streams pass `check_lengths`. A failure is `InvalidInput` and nothing is written.
+- Rust checks the legs before it archives anything: at least one leg; `session_index` of leg `k` is `k`; every leg has the same `device_serial`, `device_product`, `time_created` and `multisport`, and `multisport` is set exactly when there are two or more legs; every leg's streams pass `check_lengths`. A failure is `InvalidInput` and nothing is written.
 - One transaction writes the `files` row, the device and every leg (`activities`, `laps`, `activity_efforts`, `streams`). If any insert fails, the transaction rolls back and no leg is stored; the verified archive copy stays, as today.
 - `SaveOutcome` is unchanged (`imported`, `duplicate_file`, `duplicate_activity`, one per file). The import runner knows how many legs it sent: `ImportCounts` gains `activities`, and the summary reads "1 imported (5 activities)" when the activity count differs from the file count. Progress still counts files.
 - `RebuildCounts` gains `activity_files_stored` (one per stored activity file); `activities_stored` now counts legs. "Original files read" equals the sum of "Activity files stored", "Monitoring files stored", "Garmin Connect files stored", "Duplicates skipped", "Damaged files" and "Files with no activity". "Activities stored" is shown on its own line after them.
@@ -116,10 +126,10 @@ _Rejected (now):_ a `multisport_groups` table or a group id (no data beyond what
 | Watch snapshots and iCloud sync       | Copy files, not activities.                                                                                                                | None.                                                                                                           |
 | Personal records                      | `activity_efforts` per activity, so per leg.                                                                                               | `records_dynamic.rs` skips `transition`.                                                                        |
 | Steps fallback (`health_steps.rs`)    | Sums `steps` per local day.                                                                                                                | None: the legs' steps add up to the file's.                                                                     |
-| Calendar                              | Each leg is a chip on its own local date.                                                                                                  | None.                                                                                                           |
+| Calendar                              | Each leg would be a chip on its own local date.                                                                                            | One chip per multisport activity; totals leave out transitions (D2, D9).                                        |
 | Save as route, send course            | Use one activity's streams.                                                                                                                | None: they use that leg's track.                                                                                |
-| MCP activity tools                    | Return rows per leg.                                                                                                                       | `get_activity` includes `legs` (D4).                                                                            |
-| MCP SQL tool                          | `activities` is readable.                                                                                                                  | The tool description adds `session_index` and says the legs of one file share `file_sha256`.                    |
+| MCP activity tools                    | Return rows per leg.                                                                                                                       | `get_activity` includes `legs` (D4); rows carry the multisport kind; totals leave out transitions (D2).         |
+| MCP SQL tool                          | `activities` is readable.                                                                                                                  | The tool description adds `session_index` and `multisport` and says the legs of one file share `file_sha256`.   |
 | Privacy                               | Positions only in `streams`, one row per leg with its own bounds.                                                                          | None. `legs` holds ids, indices and sport keys only.                                                            |
 | Watch banner                          | Counts files before decoding.                                                                                                              | None (out of scope).                                                                                            |
 
@@ -127,12 +137,45 @@ _Rejected (now):_ a `multisport_groups` table or a group id (no data beyond what
 
 Each leg uses the same sport rules as a single-session file: grouping key from `sportNames(session.sport, session.subSport)`, parent sport from `fitSportName(session.sport)`, `foot` from `isFootSport(fitSport, subSport)`, and best-effort grouping from `fitSport` and the key. So an open-water swim leg is `open_water`, the bike leg `cycling` or its sub-sport, the run leg `running` or its sub-sport, and a run leg counts in running records. This depends on the parent-sport work on the branch: the split code must call those functions per session, never with the first session's values.
 
+### D9. One multisport activity in the list and the calendar
+
+The owner's decision: a triathlon must look like a triathlon, not like five unrelated rows.
+
+**Kind.** The normaliser works out one kind per multi-session file from the legs' parent FIT sports (`fitSportName`, D8), in order, with `transition` legs ignored:
+
+| Legs                       | Kind         | Name shown   |
+| -------------------------- | ------------ | ------------ |
+| swimming, cycling, running | `triathlon`  | "Triathlon"  |
+| running, cycling, running  | `duathlon`   | "Duathlon"   |
+| anything else              | `multisport` | "Multisport" |
+
+The FIT file does not hold the profile name ("Triathlon" is nowhere in the real file; the Activity message only says `autoMultiSport`), so the name is derived. `ParsedActivity` gains `multisport: Option<MultisportKind>`, the same on every leg; Rust refuses legs that disagree (D5) and stores it in the `multisport` column (D3). It is stored, not computed in queries, because the parent FIT sport is not a column and a sport filter hides the sibling legs.
+
+**Rows.** `ActivityRow` and `CalendarActivityRow` gain `multisport: Option<MultisportRef>` with `kind`, `firstLegId` (the id of the file's leg 0), `legCount` and `sessionIndex`. No query returns a combined row: the list is not paged, so the UI builds the group in a pure function (`src/features/activities/lib/`).
+
+**Activity list.**
+
+- Rows with the same `firstLegId` form one group when two or more of them are in the result. The group row shows the kind's name, the first leg's start, the sum of the legs' distances (a dash when no leg has one), the sum of moving and of elapsed time over every leg present, transitions included, the sum of ascent, and the average heart rate weighted by elapsed time over the legs that have one. It sits where its first leg sorts.
+- The group row expands to its legs, in leg order. Each leg row opens that leg's page. Choosing the group row itself expands or collapses it.
+- When only one leg of a file is in the result (a sport filter, or a date filter that cuts the race), it is an ordinary row with a badge naming the kind.
+- The sport filter never offers "Transition" (D2).
+
+**Calendar.** One chip per multisport activity, on the first leg's local date, with the kind's name, the summed distance and the whole elapsed time. It opens the first leg's page, where the pills show the rest. The year view's day indicators show the legs' sports without `transition`. Weekly totals and the month totals bar count legs by sport and leave out transitions (D2).
+
+**Totals and records.** Unchanged by the group: per leg, per sport (D2, D8). A triathlon adds one to each of its three sports' counts.
+
+Reason: grouping is a matter of how rows are shown, so it lives in the UI and needs no parent row, no second source of totals and no change to the duplicate rule. Storing only the kind keeps the schema change to one nullable column.
+
+_Rejected:_ five loose rows with only pills on the activity page (the owner cannot find the triathlon); a stored parent activity (double counting in totals unless every query excludes it); grouping in SQL (the list is not paged, and the filter cases are simpler in a tested pure function); a combined race page with one map and chart (out of scope; the pills move between legs).
+
 ## Risks / Trade-offs
 
-- **No real multisport file tested.** A Fenix may write records a little outside session spans, omit `firstLapIndex`, or write `time_in_zone` differently. Mitigation: the rules fall back to Garmin's time-span method, records outside every span are only dropped from charts (the archive keeps them), and task 9.1 checks a real file before archive. If the real file breaks a rule, record a TDR and adjust the rule before the change is archived.
-- **A possible extra summary session.** If a device wrote one session spanning the whole race as well as the legs, D1 would give an extra activity. Garmin's documentation does not describe this; task 9.1 checks for it.
+- **Only one short real file tested.** The Fenix 3 HR file fits every rule, but it is 34 seconds long with no GPS. A long race, or the Fenix 5S, may still write records a little outside session spans. Mitigation: the rules fall back to Garmin's time-span method, records outside every span are only dropped from charts (the archive keeps them), and task 9.1 checks a real file with the finished code before archive. If a real file breaks a rule, record a TDR and adjust the rule before the change is archived.
+- **A possible extra summary session.** If a device wrote one session spanning the whole race as well as the legs, D1 would give an extra activity. The Fenix 3 HR does not write one. Other devices are not tested.
 - **Forced rebuild.** Schema v4 makes every profile rebuild once on each Mac, and MCP access stops until it does. This is the project's normal path (ADR-014, ADR-017).
-- **More rows.** A triathlon gives five activities, two of them short transitions. Accepted (open question 1).
+- **More rows in storage, not in the list.** A triathlon is five activities in the database and through MCP, two of them short transitions. The list and calendar show one row (D9).
+- **Group time is not the sum of the sport totals.** The group row and calendar chip include transition time; the per-sport totals do not (D2). This is intended and matches Garmin Connect.
+- **A race cut by a filter.** A date or sport filter can leave some legs out; the group row then sums only the legs present, or the single leg shows with a badge (D9).
 - **Restore by leg restores the whole file.** Accepted: the file is the only thing a watch can take.
 
 ## Migration Plan
@@ -141,10 +184,12 @@ Each leg uses the same sport rules as a single-session file: grouping key from `
 2. The rebuild splits archived multisport files; single-session activities are unchanged.
 3. Rollback: an older app version refuses a v4 database (schema mismatch) and offers a rebuild, which recreates a v3 database from the same archive. The archive is never changed.
 
-## Open Questions for the Owner
+## Decisions by the Owner (2026-12-13)
 
-1. **Transitions.** Recommended: store and show them as "Transition" activities (D2). Alternatives: store them but hide them from the list, totals and calendar by default; or add their time to the next leg.
-2. **Records outside every leg.** Recommended: leave them out of every leg's charts and map (Garmin's rule; the archive keeps them). Alternative: attach them to the nearest leg.
-3. **Marking legs in the list and calendar.** Recommended: not now; the activity page shows the legs. Alternative: a small "Leg 2 of 5" badge on list rows and calendar chips.
-4. **Restoring one leg.** Recommended: restore the whole file once, and say so in the result text. Alternative: the restore list shows one row per file instead of per leg.
-5. **Rebuild screen wording.** Recommended: "Activity files stored" in the rows that add up, and "Activities stored" on its own line. Alternative: keep one "Activities stored" row counting files.
+The five open questions are closed.
+
+1. **Transitions.** Stored and shown inside their multisport activity; left out of totals, records, the sport filter and calendar totals (D2).
+2. **Records outside every leg.** Left out of every leg's charts and map (D1 step 4). The archive keeps them. The real file had none.
+3. **Marking legs.** One group row per multisport activity in the list and one chip in the calendar, named by kind; a lone leg gets a badge (D9).
+4. **Restoring one leg.** The whole file is restored once, and the result text says so (D7).
+5. **Rebuild screen wording.** "Activity files stored" in the rows that add up, and "Activities stored" on its own line (D5).

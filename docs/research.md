@@ -57,6 +57,21 @@ Toolchain on this Mac (verified): macOS 27.2.1 arm64, Node 26.12.1, Rust 1.99.1,
 - 71 have GPS, 185 have heart rate, 79 have altitude. Largest file: 4,204 records. One strength activity has no lap messages.
 - Plan changes from this test: sub-sport names, pace per 100 m for pool swims, distance 0 shown as a dash, and an activity without laps.
 
+### Real multisport file (2026-12-13, Fenix 3 HR, `@garmin/fitsdk` 21.223.0)
+
+A 34-second test recording with the watch's Triathlon profile, made indoors with no GPS fix. Read from the watch without changing it.
+
+- One file, decoded with no errors. The Activity message has `type = autoMultiSport` and `num_sessions = 5`.
+- Five sessions, in file order and start-time order: `swimming/openWater`, `transition/generic`, `cycling/generic`, `transition/generic`, `running/generic`. There is no extra session for the whole race.
+- Each session has `message_index` 0 to 4, `first_lap_index` equal to it and `num_laps = 1`. Five laps, one per session, each with the session's sport and `lap_trigger = sessionEnd`.
+- Each session starts at the second the one before it ends. `start_time + total_elapsed_time` gives the true end of every leg. The last session's `timestamp` is 19 seconds later than that: it is the time the activity was saved, not the end of the leg.
+- Ten `time_in_zone` messages: one for each lap and one for each session, matched by `reference_mesg` and `reference_index`.
+- Five `sport` messages, one per session, in the same order.
+- 16 records, all inside a session span. None fall in a gap, before the first leg or after the last.
+- Not covered by this file: positions and distance (no GPS fix), a long recording, several laps in one leg, and the Fenix 5S.
+
+This matches the splitting rule in the `add-multisport-activities` design. No rule had to change.
+
 ### Local-only check on the real backups (task 5.9)
 
 The two tests below repeat the checks above with the app's own decoder and save code. They read the newest backup of each watch: 72 activities for the Fenix 3 HR and 197 for the Fenix 5S. Without `ACTIVITY_VAULT_REAL_DATA_DIR` both tests skip, so CI stays green. Run them in this order, from the repo root:
