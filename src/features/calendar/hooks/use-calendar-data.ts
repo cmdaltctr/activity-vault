@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { CalendarActivityRow } from '../../../ipc/bindings/CalendarActivityRow';
 import type { CalendarEntry } from '../../../ipc/bindings/CalendarEntry';
 import type { CalendarYearDay } from '../../../ipc/bindings/CalendarYearDay';
+import type { SavedRouteSummary } from '../../../ipc/bindings/SavedRouteSummary';
 import type { SavedWorkoutTemplate } from '../../../ipc/bindings/SavedWorkoutTemplate';
 import type { SaveWorkoutTemplateInput } from '../../../ipc/bindings/SaveWorkoutTemplateInput';
 import type { SetCalendarEntryInput } from '../../../ipc/bindings/SetCalendarEntryInput';
@@ -19,6 +20,7 @@ import {
   setCalendarEntry,
 } from '../../../ipc/calendar';
 import { IpcError } from '../../../ipc/invoke';
+import { listSavedRoutes } from '../../../ipc/routes';
 import { parseIsoDate, periodRange, type CalendarViewMode } from '../lib/dates';
 
 const EMPTY_CALENDAR: TrainingCalendar = {
@@ -29,6 +31,8 @@ const EMPTY_CALENDAR: TrainingCalendar = {
 
 const calendarStoreKey = (profileId: string) =>
   ['profile', profileId, 'calendar', 'store'] as const;
+
+const savedRoutesKey = (profileId: string) => ['profile', profileId, 'routes', 'picker'] as const;
 
 const calendarActivitiesKey = (profileId: string, startDate: string, endDate: string) =>
   ['profile', profileId, 'calendar', 'activities', startDate, endDate] as const;
@@ -103,6 +107,8 @@ function useCalendarMutations(profileId: string): CalendarMutations {
 interface CalendarDataState extends CalendarMutations {
   calendar: TrainingCalendar;
   activities: CalendarActivityRow[];
+  /** Saved routes a schedule entry can link to; empty while loading or when they fail to load. */
+  routes: SavedRouteSummary[];
   yearDays: CalendarYearDay[];
   isLoading: boolean;
   error: Error | null;
@@ -137,12 +143,18 @@ export function useCalendarData(
     enabled: view === 'year',
   });
 
+  const routesQuery = useQuery({
+    queryKey: savedRoutesKey(profileId),
+    queryFn: listSavedRoutes,
+  });
+
   const mutations = useCalendarMutations(profileId);
   const periodQuery = view === 'year' ? yearQuery : activitiesQuery;
 
   return {
     calendar: storeQuery.data ?? EMPTY_CALENDAR,
     activities: activitiesQuery.data ?? [],
+    routes: routesQuery.data ?? [],
     yearDays: yearQuery.data ?? [],
     isLoading: storeQuery.isPending || periodQuery.isPending,
     error: storeQuery.error ?? periodQuery.error,

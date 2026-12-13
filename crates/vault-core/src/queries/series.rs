@@ -28,7 +28,7 @@ pub struct SeriesOptions {
 }
 
 /// The smallest box that holds every position of a route, in degrees.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct RouteBounds {

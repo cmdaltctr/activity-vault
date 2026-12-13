@@ -12,8 +12,10 @@ import type { SavedWorkoutTemplate } from '../../../ipc/bindings/SavedWorkoutTem
 import type { SaveWorkoutTemplateInput } from '../../../ipc/bindings/SaveWorkoutTemplateInput';
 import type { SetCalendarEntryInput } from '../../../ipc/bindings/SetCalendarEntryInput';
 import { sportName } from '../../../shared/lib/sports';
+import { useRouteChoice, type RouteChoice } from '../hooks/use-route-choice';
 import type { ScheduledCalendarItem } from '../lib/grid';
 import { QuickWorkoutDialog } from './QuickWorkoutDialog';
+import { RouteSelector } from './RouteSelector';
 
 interface ScheduleEntryDialogProps {
   templates: SavedWorkoutTemplate[];
@@ -54,6 +56,7 @@ function ScheduleFormFields({
   onTemplateChange,
   onDateChange,
   onCreateWorkout,
+  route,
 }: {
   templates: SavedWorkoutTemplate[];
   templateId: string;
@@ -61,6 +64,7 @@ function ScheduleFormFields({
   onTemplateChange: (value: string) => void;
   onDateChange: (value: ISODateString | undefined) => void;
   onCreateWorkout: () => void;
+  route: RouteChoice;
 }) {
   const options = templates.map((template) => ({
     value: template.id,
@@ -92,6 +96,7 @@ function ScheduleFormFields({
         width="100%"
         onChange={onDateChange}
       />
+      <RouteSelector routes={route.routes} value={route.value} onChange={route.onChange} />
     </>
   );
 }
@@ -109,6 +114,7 @@ function ScheduleDialogBody({
   onTemplateChange,
   onDateChange,
   onCreateWorkout,
+  route,
 }: {
   templates: SavedWorkoutTemplate[];
   templateId: string;
@@ -117,6 +123,7 @@ function ScheduleDialogBody({
   onTemplateChange: (value: string) => void;
   onDateChange: (value: ISODateString | undefined) => void;
   onCreateWorkout: () => void;
+  route: RouteChoice;
 }) {
   return (
     <VStack gap={4}>
@@ -128,12 +135,54 @@ function ScheduleDialogBody({
           onTemplateChange={onTemplateChange}
           onDateChange={onDateChange}
           onCreateWorkout={onCreateWorkout}
+          route={route}
         />
       ) : (
         <EmptyTemplatesNotice onCreateWorkout={onCreateWorkout} />
       )}
       {error !== null && <Banner status="error" collapsible={false} title={error} />}
     </VStack>
+  );
+}
+
+function startingTemplateId(
+  editingItem: ScheduledCalendarItem | undefined,
+  initialTemplateId: string | undefined,
+  templates: SavedWorkoutTemplate[],
+): string {
+  return editingItem?.template.id ?? initialTemplateId ?? templates[0]?.id ?? '';
+}
+
+function withCreatedTemplates(
+  templates: SavedWorkoutTemplate[],
+  created: SavedWorkoutTemplate[],
+): SavedWorkoutTemplate[] {
+  const knownIds = new Set(templates.map((t) => t.id));
+  return [...templates, ...created.filter((t) => !knownIds.has(t.id))];
+}
+
+function ScheduleFooter({
+  hasTemplates,
+  label,
+  canSave,
+  onClose,
+  onSave,
+}: {
+  hasTemplates: boolean;
+  label: string;
+  canSave: boolean;
+  onClose: () => void;
+  onSave: () => Promise<void>;
+}) {
+  return (
+    <LayoutFooter>
+      <HStack gap={2} hAlign="end">
+        <Button label="Cancel" onClick={onClose} />
+        {hasTemplates && (
+          <Button label={label} variant="primary" isDisabled={!canSave} clickAction={onSave} />
+        )}
+      </HStack>
+    </LayoutFooter>
   );
 }
 
@@ -148,19 +197,25 @@ export function ScheduleEntryDialog({
   onCreateTemplate,
   onClose,
 }: ScheduleEntryDialogProps) {
-  const [templateId, setTemplateId] = useState(
-    editingItem?.template.id ?? initialTemplateId ?? templates[0]?.id ?? '',
+  const [templateId, setTemplateId] = useState(() =>
+    startingTemplateId(editingItem, initialTemplateId, templates),
   );
   const [createdTemplates, setCreatedTemplates] = useState<SavedWorkoutTemplate[]>([]);
   const [isCreatingWorkout, setCreatingWorkout] = useState(false);
   const [date, setDate] = useState<ISODateString | undefined>(() =>
     toIsoDate(editingItem?.entry.date ?? initialDate),
   );
-
-  const allTemplates = useMemo(() => {
-    const knownIds = new Set(templates.map((t) => t.id));
-    return [...templates, ...createdTemplates.filter((t) => !knownIds.has(t.id))];
-  }, [templates, createdTemplates]);
+  const allTemplates = useMemo(
+    () => withCreatedTemplates(templates, createdTemplates),
+    [templates, createdTemplates],
+  );
+  // A new entry starts at the workout's default route, which the save copies when the picker is
+  // left alone; picking "No route" sends a clear (ADR-025). A reschedule keeps the entry's link.
+  const route = useRouteChoice(
+    editingItem === undefined
+      ? allTemplates.find((t) => t.id === templateId)?.routeId
+      : editingItem.entry.routeId,
+  );
 
   if (isCreatingWorkout) {
     return (
@@ -191,6 +246,7 @@ export function ScheduleEntryDialog({
       ...(editingItem === undefined ? {} : { id: editingItem.entry.id }),
       templateId,
       date,
+      ...route.fields,
     });
   }
 
@@ -222,23 +278,18 @@ export function ScheduleEntryDialog({
               onCreateWorkout={() => {
                 setCreatingWorkout(true);
               }}
+              route={route}
             />
           </LayoutContent>
         }
         footer={
-          <LayoutFooter>
-            <HStack gap={2} hAlign="end">
-              <Button label="Cancel" onClick={onClose} />
-              {hasTemplates && (
-                <Button
-                  label={submitLabel(isSaving, isEditing)}
-                  variant="primary"
-                  isDisabled={!canSave}
-                  clickAction={handleSave}
-                />
-              )}
-            </HStack>
-          </LayoutFooter>
+          <ScheduleFooter
+            hasTemplates={hasTemplates}
+            label={submitLabel(isSaving, isEditing)}
+            canSave={canSave}
+            onClose={onClose}
+            onSave={handleSave}
+          />
         }
       />
     </Dialog>

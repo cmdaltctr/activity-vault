@@ -141,7 +141,7 @@ impl AppState {
     }
 }
 
-fn open_profile_id(state: &AppState) -> Result<Uuid, CommandError> {
+pub(super) fn open_profile_id(state: &AppState) -> Result<Uuid, CommandError> {
     let sessions = state.lock_sessions()?;
     let open = sessions.open.as_ref().ok_or_else(super::no_open_profile)?;
     Ok(open.id)
@@ -172,7 +172,7 @@ fn mounted_watch(state: &AppState, unit_id: u32) -> Result<MountedWatch, Command
         .ok_or_else(|| Error::NotFound("Plug in your watch and try again.".into()).into())
 }
 
-fn now_unix_seconds() -> i64 {
+pub(super) fn now_unix_seconds() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))

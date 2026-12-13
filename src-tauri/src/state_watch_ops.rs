@@ -185,6 +185,17 @@ impl AppState {
         name: String,
         bytes: Vec<u8>,
     ) -> Result<WriteOutcome, CommandError> {
+        self.send_fit_batch_to_watch(unit_id, kind, vec![WriteFile { name, bytes }])
+    }
+
+    /// Writes encoded `.fit` buffers into `GARMIN/NEWFILES` as one batch: one free-space
+    /// check (batch + 2 MB) and one watch lease for all files (ADR-011, ADR-025).
+    pub fn send_fit_batch_to_watch(
+        &self,
+        unit_id: u32,
+        kind: WriteKind,
+        files: Vec<WriteFile>,
+    ) -> Result<WriteOutcome, CommandError> {
         let _work = self.guard.start_work()?;
         let profile_id = self.open_profile_id()?;
         self.ensure_owns_watch(profile_id, unit_id)?;
@@ -192,10 +203,7 @@ impl AppState {
         let watch = self.mounted_watch(unit_id)?;
         Ok(write_to_newfiles(
             &watch.volume,
-            &WriteBatch {
-                kind,
-                files: vec![WriteFile { name, bytes }],
-            },
+            &WriteBatch { kind, files },
         )?)
     }
 

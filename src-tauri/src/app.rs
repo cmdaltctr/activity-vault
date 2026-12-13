@@ -11,8 +11,8 @@ use vault_core::maps::storage::clean_leftover_pack_tmps;
 use vault_core::paths::VaultPaths;
 
 use crate::commands::{
-    calendar, garmin_json, icloud, import, logs, maps, profiles, queries, rebuild, updates, watch,
-    watch_ops,
+    calendar, garmin_json, icloud, import, logs, maps, profiles, queries, rebuild, routes, updates,
+    watch, watch_ops,
 };
 use crate::state::{AppState, PickKind};
 
@@ -51,7 +51,7 @@ pub fn run() -> tauri::Result<()> {
         .run(tauri::generate_context!())
 }
 
-/// Shows the import dialog. Runs on a blocking thread (the dialog's blocking API must not
+/// Shows the import or GPX dialog. Runs on a blocking thread (the dialog's blocking API must not
 /// run on the main thread).
 fn pick(app: &AppHandle, kind: PickKind) -> Option<PathBuf> {
     let dialog = app.dialog().file();
@@ -62,6 +62,10 @@ fn pick(app: &AppHandle, kind: PickKind) -> Option<PathBuf> {
         PickKind::Zip => dialog
             .set_title("Choose a zip file to import")
             .add_filter("Zip files", &["zip"])
+            .blocking_pick_file(),
+        PickKind::Gpx => dialog
+            .set_title("Choose a GPX file to import")
+            .add_filter("GPX files", &["gpx"])
             .blocking_pick_file(),
     };
     chosen.and_then(|path| path.into_path().ok())
@@ -87,6 +91,7 @@ pub fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         profiles::rename_profile,
         profiles::set_agent_access,
         profiles::set_agent_write_workouts,
+        profiles::set_agent_write_routes,
         profiles::set_fitness_details,
         profiles::open_profile,
         profiles::close_profile,
@@ -147,6 +152,7 @@ pub fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         watch_ops::restore_watch_activities,
         watch_ops::send_course_to_watch,
         watch_ops::send_workout_to_watch,
+        watch_ops::send_workout_with_course_to_watch,
         calendar::list_calendar_activities,
         calendar::get_calendar_year_days,
         calendar::get_training_calendar,
@@ -172,5 +178,13 @@ pub fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         maps::get_offline_map_style,
         maps::read_offline_map_tile,
         maps::read_offline_map_asset,
+        routes::list_saved_routes,
+        routes::get_saved_route,
+        routes::save_saved_route,
+        routes::update_saved_route_metadata,
+        routes::delete_saved_route,
+        routes::import_gpx_route,
+        routes::save_activity_as_route,
+        routes::snap_route_to_paths,
     ])
 }

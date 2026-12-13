@@ -126,6 +126,15 @@ export function AgentAccessSection({ profile, onChanged }: AgentAccessSectionPro
               ? {}
               : { status: { type: 'error', message: access.writeProblem } })}
           />
+          <Switch
+            label="Allow AI tools to plan and save routes"
+            description="Lets AI tools search places, plan routes and save or delete routes they created. Planning sends only the requested waypoints to FOSSGIS Valhalla and place names to Photon. Agents can never change GPX or activity routes."
+            value={access.canWriteRoutes}
+            onChange={access.setWriteRoutes}
+            {...(access.routeWriteProblem === null
+              ? {}
+              : { status: { type: 'error', message: access.routeWriteProblem } })}
+          />
           <Banner
             status="info"
             collapsible={false}

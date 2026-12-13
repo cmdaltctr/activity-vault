@@ -14,6 +14,7 @@ const OFF_PROFILE: Profile = {
   timeZone: 'Europe/London',
   agentAccess: 'off',
   agentWriteWorkouts: false,
+  agentWriteRoutes: false,
   sex: null,
   birthYear: null,
   watches: [],
@@ -123,7 +124,7 @@ test('shows the workout-write switch when AI integration is enabled and saves ch
 
   expect(container.textContent).toContain('Allow AI tools to manage workouts and calendar');
   const checkboxes = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
-  expect(checkboxes).toHaveLength(2);
+  expect(checkboxes).toHaveLength(3);
   const writeToggle = checkboxes[1];
   if (!writeToggle) throw new Error('workout-write switch did not render');
   expect(writeToggle.checked).toBe(false);
@@ -166,5 +167,77 @@ test('shows an error when saving workout-write access fails', async () => {
 
   expect(container.textContent).toContain('Could not save workout write access.');
   expect(writeToggle.checked).toBe(false);
+  expect(onChanged).not.toHaveBeenCalled();
+});
+
+test('shows the route-write switch only when AI integration is on and saves changes', async () => {
+  const sent: [string, unknown][] = [];
+  mockIPC((cmd, args) => {
+    sent.push([cmd, args]);
+    if (cmd === 'app_info') return { version: '0.1.0', executablePath: APP_PATH };
+    if (cmd === 'set_agent_write_routes') {
+      const { enabled } = args as { enabled: boolean };
+      return { ...STATS_PROFILE, agentWriteRoutes: enabled };
+    }
+    return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+  });
+
+  const off = await render(<AgentAccessSection profile={OFF_PROFILE} onChanged={vi.fn()} />);
+  await settle();
+  expect(off.container.textContent).not.toContain('Allow AI tools to plan and save routes');
+  off.unmount();
+
+  const onChanged = vi.fn();
+  const { container } = await render(
+    <AgentAccessSection profile={STATS_PROFILE} onChanged={onChanged} />,
+  );
+  await settle();
+
+  expect(container.textContent).toContain('Allow AI tools to plan and save routes');
+  expect(container.textContent).toContain('FOSSGIS Valhalla');
+  expect(container.textContent).toContain('Photon');
+  expect(container.textContent).toContain('never change GPX or activity routes');
+  const checkboxes = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+  expect(checkboxes).toHaveLength(3);
+  const routeToggle = checkboxes[2];
+  if (!routeToggle) throw new Error('route-write switch did not render');
+  expect(routeToggle.checked).toBe(false);
+
+  act(() => {
+    routeToggle.click();
+  });
+  await settle();
+
+  expect(sent).toContainEqual(['set_agent_write_routes', { id: STATS_PROFILE.id, enabled: true }]);
+  expect(onChanged).toHaveBeenCalledWith({ ...STATS_PROFILE, agentWriteRoutes: true });
+  expect(routeToggle.checked).toBe(true);
+});
+
+test('shows an error when saving route-write access fails', async () => {
+  mockIPC((cmd) => {
+    if (cmd === 'app_info') return { version: '0.1.0', executablePath: APP_PATH };
+    if (cmd === 'set_agent_write_routes') {
+      return throwValue({ kind: 'io', message: 'Could not save route write access.' });
+    }
+    return throwValue({ kind: 'internal', message: `unexpected ${cmd}` });
+  });
+
+  const onChanged = vi.fn();
+  const { container } = await render(
+    <AgentAccessSection profile={STATS_PROFILE} onChanged={onChanged} />,
+  );
+  await settle();
+
+  const routeToggle = [
+    ...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+  ][2];
+  if (!routeToggle) throw new Error('route-write switch did not render');
+  act(() => {
+    routeToggle.click();
+  });
+  await settle();
+
+  expect(container.textContent).toContain('Could not save route write access.');
+  expect(routeToggle.checked).toBe(false);
   expect(onChanged).not.toHaveBeenCalled();
 });

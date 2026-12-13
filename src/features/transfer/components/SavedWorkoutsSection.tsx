@@ -101,7 +101,7 @@ function SavedWorkoutRow({
 }) {
   const notes = template.notes.trim();
   return (
-    <HStack hAlign="between" vAlign="center" gap={3}>
+    <HStack hAlign="between" vAlign="center" gap={3} wrap="wrap">
       <VStack gap={1}>
         <Text weight="semibold">{template.name}</Text>
         <Text type="supporting" color="secondary" hasTabularNumbers>

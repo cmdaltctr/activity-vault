@@ -3,6 +3,11 @@ import type { SavedWorkoutBlock } from "./SavedWorkoutBlock";
 
 /**
  * Input for creating or updating a [`SavedWorkoutTemplate`].
+ *
+ * Route rule (ADR-025, the same as [`SetCalendarEntryInput`]): `route_id: None,
+ * clear_route: false` keeps the template's route on an update and sets none on create;
+ * `route_id: Some(id)` sets `id` (it must exist in `routes.json`); `clear_route: true`
+ * removes it; both together are refused.
  */
 export type SaveWorkoutTemplateInput = { 
 /**
@@ -24,4 +29,12 @@ notes: string,
 /**
  * Ordered workout blocks (1 to 20 FIT steps).
  */
-blocks: Array<SavedWorkoutBlock>, };
+blocks: Array<SavedWorkoutBlock>, 
+/**
+ * Saved route ID to set as the workout's default route.
+ */
+routeId?: string | null, 
+/**
+ * Remove the workout's default route.
+ */
+clearRoute: boolean, };

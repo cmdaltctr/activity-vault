@@ -42,6 +42,11 @@ pub struct Profile {
     /// `training-calendar.json`. Read on every MCP write tool call; defaults to `false`.
     #[serde(default)]
     pub agent_write_workouts: bool,
+    /// Whether an AI agent may search public places, plan routes through the online router,
+    /// and save or delete its own routes in `routes.json`. Read on every MCP route write
+    /// call; defaults to `false` and is reset to `false` by iCloud sync.
+    #[serde(default)]
+    pub agent_write_routes: bool,
     /// The person's sex. Used only to rate VO2 Max against Garmin's age and sex table; stays
     /// on this Mac and in the profile's iCloud backup; never sent to MCP agents. Unset by default.
     #[serde(default)]
@@ -174,6 +179,7 @@ mod tests {
             time_zone: "UTC".into(),
             agent_access: AgentAccess::Off,
             agent_write_workouts: false,
+            agent_write_routes: false,
             sex: None,
             birth_year: None,
             watches: Vec::new(),
@@ -269,6 +275,7 @@ mod tests {
                 "timeZone": "UTC",
                 "agentAccess": "off",
                 "agentWriteWorkouts": false,
+                "agentWriteRoutes": false,
                 "sex": null,
                 "birthYear": null,
                 "watches": [{ "unitId": 3_000_000_001_u32, "model": "fenix 3 HR", "autoBackup": false }],
@@ -287,6 +294,7 @@ mod tests {
         });
         let loaded = serde_json::from_value::<Profile>(legacy).unwrap();
         assert!(!loaded.agent_write_workouts);
+        assert!(!loaded.agent_write_routes);
         assert_eq!(loaded, p);
     }
 
@@ -296,6 +304,16 @@ mod tests {
         p.agent_write_workouts = true;
         let value = serde_json::to_value(&p).unwrap();
         assert_eq!(value["agentWriteWorkouts"], true);
+        assert_eq!(serde_json::from_value::<Profile>(value).unwrap(), p);
+    }
+
+    #[test]
+    fn agent_write_routes_round_trips_when_enabled() {
+        let mut p = profile("Alex");
+        p.agent_write_routes = true;
+        let value = serde_json::to_value(&p).unwrap();
+        assert_eq!(value["agentWriteRoutes"], true);
+        assert_eq!(value["agentWriteWorkouts"], false);
         assert_eq!(serde_json::from_value::<Profile>(value).unwrap(), p);
     }
 
@@ -317,6 +335,7 @@ mod tests {
         let text = r#"{"id":"0f8fad5b-d9cb-469f-a165-70867728950e","name":"A","colour":"blue","timeZone":"UTC","agentAccess":"off","watches":[]}"#;
         let p = serde_json::from_str::<Profile>(text).unwrap();
         assert!(!p.agent_write_workouts);
+        assert!(!p.agent_write_routes);
         assert_eq!(p.sex, None);
         assert_eq!(p.birth_year, None);
     }

@@ -1,6 +1,7 @@
 // Right-hand inspector drawer for a scheduled workout on the Calendar page:
 // lets the owner edit the scheduled date/template or remove the entry in place,
-// reads the full workout overview and step list, and jumps to Workouts to edit the template.
+// sends the workout (and its linked route as a course) to the watch, reads the full workout
+// overview and step list, and jumps to Workouts to edit the template.
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import type { ISODateString } from '@astryxdesign/core/Calendar';
@@ -12,8 +13,10 @@ import { Selector } from '@astryxdesign/core/Selector';
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { useState } from 'react';
 
+import type { Profile } from '../../../ipc/bindings/Profile';
 import type { SavedWorkoutTemplate } from '../../../ipc/bindings/SavedWorkoutTemplate';
 import type { SetCalendarEntryInput } from '../../../ipc/bindings/SetCalendarEntryInput';
+import type { WatchStatus } from '../../../ipc/bindings/WatchStatus';
 import { monthShort } from '../../../shared/lib/dates';
 import { sportName } from '../../../shared/lib/sports';
 import { SummaryRow } from '../../transfer/components/SummaryRow';
@@ -27,10 +30,18 @@ import {
   type WorkoutStep,
 } from '../../transfer/lib/workout';
 import { stepColour, stepSummary } from '../../transfer/lib/workout-summary';
+import { useCalendarRoutes } from '../hooks/calendar-routes';
+import { useRouteChoice } from '../hooks/use-route-choice';
 import { parseIsoDate, WEEKDAY_LABELS } from '../lib/dates';
 import type { ScheduledCalendarItem } from '../lib/grid';
+import { linkedRouteName } from '../lib/route-link';
+import { RouteChip } from './RouteChip';
+import { RouteSelector } from './RouteSelector';
+import { ScheduledWorkoutSend } from './ScheduledWorkoutSend';
 
 interface ScheduledWorkoutDrawerProps {
+  profile: Profile;
+  mountedWatches: WatchStatus[];
   item: ScheduledCalendarItem;
   templates: SavedWorkoutTemplate[];
   isSaving: boolean;
@@ -39,6 +50,17 @@ interface ScheduledWorkoutDrawerProps {
   onRemove: (entryId: string) => Promise<void>;
   onEditWorkout: (templateId: string) => void;
   onClose: () => void;
+}
+
+/** The linked route's chip, with no row at all when there is no link or the route is gone. */
+function LinkedRouteRow({ routeId }: { routeId: string | null | undefined }) {
+  const { routes } = useCalendarRoutes();
+  if (linkedRouteName(routes, routeId) === null) return null;
+  return (
+    <HStack>
+      <RouteChip routeId={routeId} />
+    </HStack>
+  );
 }
 
 function formatReadableDate(iso: string): string {
@@ -143,10 +165,11 @@ function canSaveSchedule(
   entry: ScheduledCalendarItem['entry'],
   templateId: string,
   validDate: ISODateString | null,
+  isRouteChanged: boolean,
   isSaving: boolean,
 ): boolean {
   if (isSaving || validDate === null || templateId.length === 0) return false;
-  return validDate !== entry.date || templateId !== entry.templateId;
+  return validDate !== entry.date || templateId !== entry.templateId || isRouteChanged;
 }
 
 function ScheduleSection({
@@ -173,7 +196,8 @@ function ScheduleSection({
   );
   const [dateError, setDateError] = useState<DateInputEntryError | null>(null);
   const validDate = resolveUpdatedDate(date, dateError);
-  const canSave = canSaveSchedule(item.entry, templateId, validDate, isSaving);
+  const route = useRouteChoice(item.entry.routeId);
+  const canSave = canSaveSchedule(item.entry, templateId, validDate, route.isChanged, isSaving);
   const templateOptions = templates.map((t) => ({
     value: t.id,
     label: `${t.name} (${sportName(t.sport)})`,
@@ -181,7 +205,7 @@ function ScheduleSection({
 
   async function handleSave() {
     if (validDate === null) return;
-    await onSave({ id: item.entry.id, templateId, date: validDate });
+    await onSave({ id: item.entry.id, templateId, date: validDate, ...route.fields });
   }
 
   return (
@@ -205,6 +229,7 @@ function ScheduleSection({
             onChange={onTemplateChange}
           />
         )}
+        <RouteSelector routes={route.routes} value={route.value} onChange={route.onChange} />
         <HStack gap={2} wrap="wrap">
           <Button
             label={isSaving ? 'Saving...' : 'Save schedule'}
@@ -228,6 +253,8 @@ function ScheduleSection({
 }
 
 export function ScheduledWorkoutDrawer({
+  profile,
+  mountedWatches,
   item,
   templates,
   isSaving,
@@ -266,6 +293,7 @@ export function ScheduledWorkoutDrawer({
         content={
           <LayoutContent>
             <VStack gap={4}>
+              <LinkedRouteRow routeId={item.entry.routeId} />
               <ScheduleSection
                 item={item}
                 templates={templates}
@@ -275,6 +303,12 @@ export function ScheduledWorkoutDrawer({
                 onTemplateChange={setTemplateId}
                 onSave={onSaveSchedule}
                 onRemove={onRemove}
+              />
+              <ScheduledWorkoutSend
+                profile={profile}
+                mountedWatches={mountedWatches}
+                template={activeTemplate}
+                routeId={item.entry.routeId}
               />
               <WorkoutDetailsPreview template={activeTemplate} />
             </VStack>

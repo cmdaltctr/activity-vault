@@ -84,6 +84,14 @@ pub enum Error {
     )]
     WritesNotAllowed,
 
+    /// An MCP route tool (place search, route planning, saving or deleting a route) was
+    /// called on a profile whose route write toggle is off.
+    #[error(
+        "Route planning and writes are turned off for this profile. \
+         Turn them on in Settings > AI integration."
+    )]
+    RouteWritesNotAllowed,
+
     /// `HOME` is missing, empty or not an absolute folder, so the data folder is unknown.
     #[error("The HOME folder is not set, so Activity Vault cannot find its data folder.")]
     HomeNotSet,
@@ -151,6 +159,7 @@ impl Error {
             Self::ProfileNotAvailable => "profile_not_available",
             Self::PositionsNotShared => "positions_not_shared",
             Self::WritesNotAllowed => "writes_not_allowed",
+            Self::RouteWritesNotAllowed => "route_writes_not_allowed",
             Self::HomeNotSet => "home_not_set",
             Self::UpdatePending => "update_pending",
             Self::UpdateCheckFailed => "update_check_failed",
@@ -220,6 +229,7 @@ mod tests {
             (Error::ProfileNotAvailable, "profile_not_available"),
             (Error::PositionsNotShared, "positions_not_shared"),
             (Error::WritesNotAllowed, "writes_not_allowed"),
+            (Error::RouteWritesNotAllowed, "route_writes_not_allowed"),
             (Error::HomeNotSet, "home_not_set"),
             (Error::UpdatePending, "update_pending"),
             (Error::UpdateCheckFailed, "update_check_failed"),
@@ -262,6 +272,11 @@ mod tests {
         assert_eq!(
             Error::WritesNotAllowed.to_string(),
             "Workout and calendar writes are turned off for this profile. \
+             Turn them on in Settings > AI integration."
+        );
+        assert_eq!(
+            Error::RouteWritesNotAllowed.to_string(),
+            "Route planning and writes are turned off for this profile. \
              Turn them on in Settings > AI integration."
         );
         // Spec activity-import "Watch access denied".

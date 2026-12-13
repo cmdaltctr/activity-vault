@@ -2,6 +2,12 @@
 
 /**
  * Input for creating or moving a [`CalendarEntry`].
+ *
+ * Route link rule (design D5, ADR-025): `route_id: None, clear_route: false` keeps the
+ * existing link on a move and, on create, copies the workout template's default route when
+ * that route still exists; `route_id: Some(id)` links `id` (it must exist in `routes.json`);
+ * `clear_route: true` removes the link (on create: no link, the default is not copied);
+ * both together are refused.
  */
 export type SetCalendarEntryInput = { 
 /**
@@ -15,4 +21,12 @@ templateId: string,
 /**
  * Local calendar date (`YYYY-MM-DD`).
  */
-date: string, };
+date: string, 
+/**
+ * Saved route ID to link.
+ */
+routeId?: string | null, 
+/**
+ * Remove the entry's route link.
+ */
+clearRoute: boolean, };

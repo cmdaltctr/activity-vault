@@ -94,6 +94,7 @@ mod tests {
             time_zone: "Europe/London".into(),
             agent_access: AgentAccess::Stats,
             agent_write_workouts: false,
+            agent_write_routes: false,
             sex: None,
             birth_year: None,
             watches: vec![Watch {

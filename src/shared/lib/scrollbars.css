@@ -1,0 +1,29 @@
+/* Thin, quiet scrollbars for every scroll area in the app, using Astryx tokens only.
+   WebKit (the Tauri webview on macOS) uses the ::-webkit-scrollbar rules; scrollbar-width
+   and scrollbar-color cover engines that support the standard properties. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+::-webkit-scrollbar {
+  width: var(--spacing-1);
+  height: var(--spacing-1);
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--color-border);
+  border-radius: var(--radius-full);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--color-text-secondary);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}

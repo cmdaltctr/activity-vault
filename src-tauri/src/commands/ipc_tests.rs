@@ -105,6 +105,53 @@ fn set_agent_write_workouts_toggles_persists_and_checks_profile_id() {
 }
 
 #[test]
+fn set_agent_write_routes_toggles_persists_and_checks_profile_id() {
+    let h = Harness::new();
+    let id = h.create("Alex");
+    assert_eq!(
+        h.ok("list_profiles", json!({}))[0]["agentWriteRoutes"],
+        false
+    );
+
+    let enabled = h.ok(
+        "set_agent_write_routes",
+        json!({ "id": id, "enabled": true }),
+    );
+    assert_eq!(enabled["id"], id);
+    assert_eq!(enabled["agentWriteRoutes"], true);
+    assert_eq!(
+        enabled["agentWriteWorkouts"], false,
+        "the toggles are separate"
+    );
+    assert_eq!(h.ok("list_profiles", json!({})), json!([enabled]));
+
+    let disabled = h.ok(
+        "set_agent_write_routes",
+        json!({ "id": id, "enabled": false }),
+    );
+    assert_eq!(disabled["id"], id);
+    assert_eq!(disabled["agentWriteRoutes"], false);
+    assert_eq!(h.ok("list_profiles", json!({})), json!([disabled]));
+
+    assert_error(
+        &h.err(
+            "set_agent_write_routes",
+            json!({ "id": "not-an-id", "enabled": true }),
+        ),
+        "invalid_input",
+        BAD_ID,
+    );
+    let unknown = Uuid::new_v4().hyphenated().to_string();
+    assert_eq!(
+        h.err(
+            "set_agent_write_routes",
+            json!({ "id": unknown, "enabled": true }),
+        )["kind"],
+        "not_found"
+    );
+}
+
+#[test]
 fn set_fitness_details_saves_clears_and_checks_the_birth_year() {
     let h = Harness::new();
     let id = h.create("Alex");
@@ -326,6 +373,10 @@ fn commands_refuse_a_profile_id_that_is_not_a_uuid() {
         ("set_agent_access", json!({ "id": bad, "level": "stats" })),
         (
             "set_agent_write_workouts",
+            json!({ "id": bad, "enabled": true }),
+        ),
+        (
+            "set_agent_write_routes",
             json!({ "id": bad, "enabled": true }),
         ),
         (

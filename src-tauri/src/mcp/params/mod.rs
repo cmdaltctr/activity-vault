@@ -3,6 +3,7 @@
 mod activities;
 mod calendar;
 mod health;
+mod routes;
 
 use vault_core::queries::HealthRange;
 
@@ -17,6 +18,7 @@ pub use health::{
     AbnormalHrInput, FitnessLibraryInput, HeartRateInput, HydrationInput, PersonalRecordsInput,
     SleepRangeInput, StepsInput, TrainingFitnessInput,
 };
+pub use routes::{ListRoutesInput, PlanRouteInput, RouteInput, SaveRouteInput, SearchPlacesInput};
 
 /// A range name as a [`HealthRange`], ignoring case and spaces around it.
 pub(super) fn parse_range(range: &str) -> Result<HealthRange, String> {

@@ -11,6 +11,7 @@ import {
   ownerOf,
   renameProfile,
   setAgentAccess,
+  setAgentWriteRoutes,
   setAgentWriteWorkouts,
   setFitnessDetails,
 } from './profiles';
@@ -49,6 +50,18 @@ const cases: WrapperCase[] = [
     'setAgentWriteWorkouts (off)',
     () => setAgentWriteWorkouts(ID, false),
     'set_agent_write_workouts',
+    { id: ID, enabled: false },
+  ],
+  [
+    'setAgentWriteRoutes (on)',
+    () => setAgentWriteRoutes(ID, true),
+    'set_agent_write_routes',
+    { id: ID, enabled: true },
+  ],
+  [
+    'setAgentWriteRoutes (off)',
+    () => setAgentWriteRoutes(ID, false),
+    'set_agent_write_routes',
     { id: ID, enabled: false },
   ],
   [

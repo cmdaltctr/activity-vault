@@ -23,6 +23,15 @@ function errorMessage(err: unknown): string {
   return 'Could not delete the saved workout.';
 }
 
+/** True when the profile has at least one saved workout (shares the list's cached query). */
+export function useHasSavedWorkouts(profileId: string): boolean {
+  const query = useQuery({
+    queryKey: ['profile', profileId, 'calendar', 'store'],
+    queryFn: getTrainingCalendar,
+  });
+  return (query.data?.templates.length ?? 0) > 0;
+}
+
 export function useSavedWorkouts(
   profileId: string,
   onDeleted?: (templateId: string) => void,

@@ -146,13 +146,17 @@ fn icloud_sync_resets_agent_permissions_on_push_and_pull() {
         .set_agent_access(prof_a.id, AgentAccess::StatsRoutes)
         .unwrap();
     store_a.set_agent_write_workouts(prof_a.id, true).unwrap();
+    store_a.set_agent_write_routes(prof_a.id, true).unwrap();
 
     sync_with_icloud(&paths_a).unwrap();
     let remote = store::load(&paths_a.icloud_vault_dir().join("profiles.json")).unwrap();
     assert_eq!(remote[0].agent_access, AgentAccess::Off);
     assert!(!remote[0].agent_write_workouts);
+    assert!(!remote[0].agent_write_routes);
+    // The local profile keeps its own permissions.
+    assert!(store_a.get(prof_a.id).unwrap().agent_write_routes);
 
-    // Pulling a remote profile that has both flags enabled resets both locally.
+    // Pulling a remote profile with every flag enabled resets them all locally.
     let dir_b = TempDir::new().unwrap();
     let paths_b = mk_paths(dir_b.path());
     fs::create_dir_all(paths_b.icloud_drive_dir()).unwrap();
@@ -164,6 +168,7 @@ fn icloud_sync_resets_agent_permissions_on_push_and_pull() {
         time_zone: "Europe/London".into(),
         agent_access: AgentAccess::Stats,
         agent_write_workouts: true,
+        agent_write_routes: true,
         sex: None,
         birth_year: None,
         watches: vec![],
@@ -179,6 +184,7 @@ fn icloud_sync_resets_agent_permissions_on_push_and_pull() {
     let pulled = store_b.get(remote_id).unwrap();
     assert_eq!(pulled.agent_access, AgentAccess::Off);
     assert!(!pulled.agent_write_workouts);
+    assert!(!pulled.agent_write_routes);
 }
 
 #[test]
@@ -195,6 +201,7 @@ fn corrupt_remote_archive_is_rejected_without_saving_locally() {
         time_zone: "Europe/London".into(),
         agent_access: AgentAccess::Off,
         agent_write_workouts: false,
+        agent_write_routes: false,
         sex: None,
         birth_year: None,
         watches: vec![],
@@ -226,6 +233,7 @@ fn remote_profile(paths: &VaultPaths) -> Uuid {
         time_zone: "Europe/London".into(),
         agent_access: AgentAccess::Off,
         agent_write_workouts: false,
+        agent_write_routes: false,
         sex: None,
         birth_year: None,
         watches: vec![],

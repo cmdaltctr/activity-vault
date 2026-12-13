@@ -12,7 +12,10 @@ import type { SaveWorkoutTemplateInput } from '../../../ipc/bindings/SaveWorkout
 import type { SetCalendarEntryInput } from '../../../ipc/bindings/SetCalendarEntryInput';
 import type { TrainingCalendar } from '../../../ipc/bindings/TrainingCalendar';
 import type { WatchStatus } from '../../../ipc/bindings/WatchStatus';
+import type { WorkoutHandoff } from '../../transfer/lib/handoff';
+import { CalendarRoutesContext } from '../hooks/calendar-routes';
 import { useCalendarData } from '../hooks/use-calendar-data';
+import { type ScheduleModalState, useCalendarOverlays } from '../hooks/use-calendar-overlays';
 import type { CalendarPosition } from '../hooks/use-calendar-position';
 import { parseIsoDate, shiftPeriod, todayLocalDate, type CalendarViewMode } from '../lib/dates';
 import {
@@ -41,12 +44,10 @@ interface CalendarPageProps {
   onPositionChange: (position: CalendarPosition) => void;
   onOpenActivity: (id: number) => void;
   onOpenWorkouts: (templateId?: string) => void;
-}
-
-interface ScheduleModalState {
-  date: string;
-  templateId?: string;
-  editingItem?: ScheduledCalendarItem;
+  /** Opens a saved route in the Routes view. */
+  onOpenRoute: (routeId: string) => void;
+  /** Opens the Routes builder for a new route, carrying an unsaved workout (ADR-025). */
+  onNewRoute?: ((handoff: WorkoutHandoff) => void) | undefined;
 }
 
 interface ActiveCalendarViewProps {
@@ -188,17 +189,6 @@ function CalendarModals({
   );
 }
 
-function findScheduledItem(
-  calendar: TrainingCalendar,
-  entryId: string | null,
-): ScheduledCalendarItem | null {
-  if (entryId === null) return null;
-  const entry = calendar.entries.find((e) => e.id === entryId);
-  if (entry === undefined) return null;
-  const template = calendar.templates.find((t) => t.id === entry.templateId);
-  return template === undefined ? null : { entry, template };
-}
-
 function CalendarBanners({
   loadError,
   mutationError,
@@ -232,6 +222,8 @@ export function CalendarPage({
   onPositionChange,
   onOpenActivity,
   onOpenWorkouts,
+  onOpenRoute,
+  onNewRoute,
 }: CalendarPageProps) {
   const today = todayLocalDate();
   const view: CalendarViewMode = position?.view ?? 'month';
@@ -244,167 +236,132 @@ export function CalendarPage({
   };
   const [showWeeklyTotals, setShowWeeklyTotals] = useState(true);
   const [monthSportFilter, setMonthSportFilter] = useState<string | null>(null);
-  const [scheduleModal, setScheduleModal] = useState<ScheduleModalState | null>(null);
-  const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
-  const [isSyncOpen, setIsSyncOpen] = useState(false);
-
   const data = useCalendarData(profile.id, view, anchor);
   const upcoming = useMemo(
     () => upcomingScheduledItems(data.calendar, today),
     [data.calendar, today],
   );
-  const selectedItem = useMemo(
-    () => findScheduledItem(data.calendar, selectedEntryId),
-    [data.calendar, selectedEntryId],
+  const overlays = useCalendarOverlays(data, onOpenWorkouts);
+  const { scheduleModal, selectedItem, openSchedule, openDrawer } = overlays;
+
+  const routesValue = useMemo(
+    () => ({ routes: data.routes, onOpenRoute, onNewRoute }),
+    [data.routes, onOpenRoute, onNewRoute],
   );
 
-  function openSchedule(modal: ScheduleModalState) {
-    data.clearMutationError();
-    setScheduleModal(modal);
-  }
-
-  function openDrawer(item: ScheduledCalendarItem) {
-    data.clearMutationError();
-    setSelectedEntryId(item.entry.id);
-  }
-
-  async function handleSaveEntry(input: SetCalendarEntryInput) {
-    const saved = await data.saveEntry(input);
-    if (saved !== null) setScheduleModal(null);
-  }
-
-  async function handleSaveDrawerEntry(input: SetCalendarEntryInput) {
-    const saved = await data.saveEntry(input);
-    if (saved !== null) setSelectedEntryId(null);
-  }
-
-  async function handleRemoveDrawerEntry(entryId: string) {
-    const removed = await data.removeEntry(entryId);
-    if (removed) setSelectedEntryId(null);
-  }
-
-  function handleEditWorkout(templateId: string) {
-    setSelectedEntryId(null);
-    onOpenWorkouts(templateId);
-  }
-
   return (
-    <Layout
-      height="fill"
-      header={
-        <LayoutHeader hasDivider padding={5}>
-          <CalendarHeader
-            anchor={anchor}
-            view={view}
-            onToday={() => {
-              setAnchor(today);
-            }}
-            onPrevious={() => {
-              setAnchor(shiftPeriod(anchor, view, -1));
-            }}
-            onNext={() => {
-              setAnchor(shiftPeriod(anchor, view, 1));
-            }}
-            onViewChange={setView}
-            onSchedule={() => {
-              openSchedule({ date: anchor });
-            }}
-            onSyncWatch={() => {
-              setIsSyncOpen(true);
-            }}
-          />
-        </LayoutHeader>
-      }
-      content={
-        <LayoutContent padding={6}>
-          <VStack gap={5}>
-            <CalendarBanners
-              loadError={data.error}
-              mutationError={data.mutationError}
-              isOverlayOpen={scheduleModal !== null || selectedItem !== null}
-            />
-            {data.isLoading ? (
-              <Spinner label="Loading calendar" />
-            ) : (
-              <>
-                <ActiveCalendarView
-                  view={view}
-                  anchor={anchor}
-                  today={today}
-                  activities={data.activities}
-                  yearDays={data.yearDays}
-                  calendar={data.calendar}
-                  showWeeklyTotals={showWeeklyTotals}
-                  sportFilter={monthSportFilter}
-                  onToggleWeeklyTotals={setShowWeeklyTotals}
-                  onSportFilterChange={setMonthSportFilter}
-                  onOpenActivity={onOpenActivity}
-                  onScheduleDate={(date) => {
-                    openSchedule({ date });
-                  }}
-                  onSelectEntry={openDrawer}
-                  onJumpFromYear={(date) => {
-                    onPositionChange({ view: 'month', anchor: date });
-                    setMonthSportFilter(null);
-                  }}
-                />
-                <UpcomingScheduledList
-                  upcoming={upcoming}
-                  templates={data.calendar.templates}
-                  isMutating={data.isMutating}
-                  onSelectEntry={openDrawer}
-                  onRescheduleEntry={(editingItem) => {
-                    openSchedule({ date: editingItem.entry.date, editingItem });
-                  }}
-                  onRemoveEntry={(id) => {
-                    void data.removeEntry(id);
-                  }}
-                  onScheduleTemplate={(templateId) => {
-                    openSchedule({ date: today, templateId });
-                  }}
-                  onDeleteTemplate={(id) => {
-                    void data.removeTemplate(id);
-                  }}
-                  onOpenWorkouts={onOpenWorkouts}
-                />
-              </>
-            )}
-          </VStack>
-          {selectedItem !== null && (
-            <ScheduledWorkoutDrawer
-              key={`${selectedItem.entry.id}:${selectedItem.entry.date}:${selectedItem.entry.templateId}`}
-              item={selectedItem}
-              templates={data.calendar.templates}
-              isSaving={data.isMutating}
-              error={data.mutationError}
-              onSaveSchedule={handleSaveDrawerEntry}
-              onRemove={handleRemoveDrawerEntry}
-              onEditWorkout={handleEditWorkout}
-              onClose={() => {
-                setSelectedEntryId(null);
+    <CalendarRoutesContext.Provider value={routesValue}>
+      <Layout
+        height="fill"
+        header={
+          <LayoutHeader hasDivider padding={5}>
+            <CalendarHeader
+              anchor={anchor}
+              view={view}
+              onToday={() => {
+                setAnchor(today);
               }}
+              onPrevious={() => {
+                setAnchor(shiftPeriod(anchor, view, -1));
+              }}
+              onNext={() => {
+                setAnchor(shiftPeriod(anchor, view, 1));
+              }}
+              onViewChange={setView}
+              onSchedule={() => {
+                openSchedule({ date: anchor });
+              }}
+              onSyncWatch={overlays.openSync}
             />
-          )}
-          <CalendarModals
-            profile={profile}
-            mountedWatches={mountedWatches}
-            calendar={data.calendar}
-            today={today}
-            scheduleModal={scheduleModal}
-            isSyncOpen={isSyncOpen}
-            isMutating={data.isMutating}
-            mutationError={data.mutationError}
-            onSaveEntry={handleSaveEntry}
-            onCreateTemplate={data.saveTemplate}
-            onCloseSchedule={() => {
-              setScheduleModal(null);
-            }}
-            onCloseSync={() => {
-              setIsSyncOpen(false);
-            }}
-          />
-        </LayoutContent>
-      }
-    />
+          </LayoutHeader>
+        }
+        content={
+          <LayoutContent padding={6}>
+            <VStack gap={5}>
+              <CalendarBanners
+                loadError={data.error}
+                mutationError={data.mutationError}
+                isOverlayOpen={scheduleModal !== null || selectedItem !== null}
+              />
+              {data.isLoading ? (
+                <Spinner label="Loading calendar" />
+              ) : (
+                <>
+                  <ActiveCalendarView
+                    view={view}
+                    anchor={anchor}
+                    today={today}
+                    activities={data.activities}
+                    yearDays={data.yearDays}
+                    calendar={data.calendar}
+                    showWeeklyTotals={showWeeklyTotals}
+                    sportFilter={monthSportFilter}
+                    onToggleWeeklyTotals={setShowWeeklyTotals}
+                    onSportFilterChange={setMonthSportFilter}
+                    onOpenActivity={onOpenActivity}
+                    onScheduleDate={(date) => {
+                      openSchedule({ date });
+                    }}
+                    onSelectEntry={openDrawer}
+                    onJumpFromYear={(date) => {
+                      onPositionChange({ view: 'month', anchor: date });
+                      setMonthSportFilter(null);
+                    }}
+                  />
+                  <UpcomingScheduledList
+                    upcoming={upcoming}
+                    templates={data.calendar.templates}
+                    isMutating={data.isMutating}
+                    onSelectEntry={openDrawer}
+                    onRescheduleEntry={(editingItem) => {
+                      openSchedule({ date: editingItem.entry.date, editingItem });
+                    }}
+                    onRemoveEntry={(id) => {
+                      void data.removeEntry(id);
+                    }}
+                    onScheduleTemplate={(templateId) => {
+                      openSchedule({ date: today, templateId });
+                    }}
+                    onDeleteTemplate={(id) => {
+                      void data.removeTemplate(id);
+                    }}
+                    onOpenWorkouts={onOpenWorkouts}
+                  />
+                </>
+              )}
+            </VStack>
+            {selectedItem !== null && (
+              <ScheduledWorkoutDrawer
+                key={`${selectedItem.entry.id}:${selectedItem.entry.date}:${selectedItem.entry.templateId}`}
+                profile={profile}
+                mountedWatches={mountedWatches}
+                item={selectedItem}
+                templates={data.calendar.templates}
+                isSaving={data.isMutating}
+                error={data.mutationError}
+                onSaveSchedule={overlays.saveDrawerEntry}
+                onRemove={overlays.removeDrawerEntry}
+                onEditWorkout={overlays.editWorkout}
+                onClose={overlays.closeDrawer}
+              />
+            )}
+            <CalendarModals
+              profile={profile}
+              mountedWatches={mountedWatches}
+              calendar={data.calendar}
+              today={today}
+              scheduleModal={scheduleModal}
+              isSyncOpen={overlays.isSyncOpen}
+              isMutating={data.isMutating}
+              mutationError={data.mutationError}
+              onSaveEntry={overlays.saveEntry}
+              onCreateTemplate={data.saveTemplate}
+              onCloseSchedule={overlays.closeSchedule}
+              onCloseSync={overlays.closeSync}
+            />
+          </LayoutContent>
+        }
+      />
+    </CalendarRoutesContext.Provider>
   );
 }

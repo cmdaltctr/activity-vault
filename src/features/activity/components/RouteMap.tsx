@@ -2,11 +2,9 @@
 // lib/route.ts and the layers in lib/map-layers.ts. jsdom has no WebGL, so this is checked
 // by hand in the real app.
 import { VStack } from '@astryxdesign/core/Layout';
-import workerSource from 'maplibre-gl/dist/maplibre-gl-worker.mjs?raw';
-import { type GeoJSONSource, MapLibreMap, addProtocol, setWorkerUrl } from 'maplibre-gl';
+import { type GeoJSONSource, MapLibreMap } from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
 
-import { getOfflineMapStyle, readOfflineMapAsset, readOfflineMapTile } from '../../../ipc/maps';
 import { resolveColour, sportColour } from '../../../shared/lib/tokens';
 import {
   type Appearance,
@@ -21,38 +19,8 @@ import {
   routeLayers,
   routeSources,
 } from '../lib/map-layers';
-import {
-  OFFLINE_MAP_PROTOCOL,
-  createOfflineMapProtocol,
-  resolveMapStyle,
-} from '../lib/offline-map';
-import {
-  blankStyle,
-  boundsOf,
-  cursorPoint,
-  type LngLat,
-  positionAt,
-  type Positions,
-} from '../lib/route';
-
-// MapLibre would load its worker from a file next to its own script. Vite does not copy
-// that file, and the CSP allows workers only from `blob:` (design D8), so the worker
-// source is bundled and handed to MapLibre as a blob URL.
-setWorkerUrl(URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' })));
-
-// Offline-first `av-map://` protocol backed by Tauri binary IPC (design D5, ADR-013).
-addProtocol(
-  OFFLINE_MAP_PROTOCOL,
-  createOfflineMapProtocol({
-    readTile: readOfflineMapTile,
-    readAsset: readOfflineMapAsset,
-  }),
-);
-
-const STYLES: Record<Appearance, string> = {
-  light: 'https://tiles.openfreemap.org/styles/positron',
-  dark: 'https://tiles.openfreemap.org/styles/dark',
-};
+import { attachStyleLifecycle, loadMapStyle } from '../lib/map-setup';
+import { boundsOf, cursorPoint, type LngLat, positionAt, type Positions } from '../lib/route';
 
 function mapColours(sportKey: string, mapAppearance: Appearance): MapColours {
   // Marker borders and the offline fallback match the chosen map tone even when the app
@@ -102,7 +70,7 @@ export function RouteMap({ coords, positions, sportKey, cursor, packsKey = '' }:
     let map: MapLibreMap | null = null;
     let unsubscribe: (() => void) | null = null;
 
-    void resolveMapStyle(mapAppearance, getOfflineMapStyle, STYLES[mapAppearance]).then((style) => {
+    void loadMapStyle(mapAppearance).then((style) => {
       if (cancelled) return;
       const instance = new MapLibreMap({
         container: element,
@@ -111,18 +79,8 @@ export function RouteMap({ coords, positions, sportKey, cursor, packsKey = '' }:
         fitBoundsOptions: { padding: 32, maxZoom: 16 },
       });
       map = instance;
-      let styleSettled = false;
-      instance.on('style.load', () => {
-        styleSettled = true;
-        addRoute(instance, coords, colours);
-      });
-      // An error before the style loads means the style itself failed (offline, server
-      // down): switch to the blank style, and the route draws on it. A later tile error
-      // leaves the loaded style in place.
-      instance.on('error', () => {
-        if (styleSettled) return;
-        styleSettled = true;
-        instance.setStyle(blankStyle(colours.background), { diff: false });
+      attachStyleLifecycle(instance, colours.background, (loaded) => {
+        addRoute(loaded, coords, colours);
       });
       unsubscribe = cursor.subscribe((index) => {
         const source = instance.getSource<GeoJSONSource>(CURSOR_SOURCE);

@@ -76,7 +76,7 @@ impl ProfileStore {
     /// Creates a profile and its folder `profiles/<uuid>/archive/`.
     ///
     /// The name is trimmed. `time_zone` is the local zone, `agent_access` is `off` and
-    /// `agent_write_workouts` is `false`.
+    /// `agent_write_workouts` and `agent_write_routes` are `false`.
     ///
     /// # Errors
     /// [`Error::InvalidInput`] when the name is empty, too long or already used (ignoring
@@ -95,6 +95,7 @@ impl ProfileStore {
             time_zone: (self.local_zone)(),
             agent_access: AgentAccess::Off,
             agent_write_workouts: false,
+            agent_write_routes: false,
             sex: None,
             birth_year: None,
             watches: Vec::new(),
@@ -149,6 +150,19 @@ impl ProfileStore {
         self.update(|profiles| {
             let index = position(profiles, id)?;
             profiles[index].agent_write_workouts = enabled;
+            Ok(profiles[index].clone())
+        })
+    }
+
+    /// Sets whether an AI agent may search places, plan routes and save or delete its own
+    /// routes for this profile.
+    ///
+    /// # Errors
+    /// [`Error::NotFound`] for an unknown ID; [`Error::Io`] when the write fails.
+    pub fn set_agent_write_routes(&self, id: Uuid, enabled: bool) -> Result<Profile> {
+        self.update(|profiles| {
+            let index = position(profiles, id)?;
+            profiles[index].agent_write_routes = enabled;
             Ok(profiles[index].clone())
         })
     }

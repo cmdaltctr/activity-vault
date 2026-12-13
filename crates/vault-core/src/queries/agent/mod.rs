@@ -3,7 +3,7 @@
 //! [`AgentVault`] is the whole agent surface. The MCP tools in `src-tauri` only parse
 //! input, call one method here and turn the result into JSON. Each method:
 //!
-//! 1. Reads the profile's access level (and workout-write toggle for writes) from
+//! 1. Reads the profile's access level (and the workout or route write toggle for writes) from
 //!    `profiles.json` (never cached, so a change in the app applies at once). `off`, an
 //!    unknown ID or a malformed ID all give [`Error::ProfileNotAvailable`], so an agent
 //!    cannot tell a hidden profile from a missing one.
@@ -15,6 +15,7 @@
 mod calendar;
 mod health;
 mod library;
+mod routes;
 mod sql;
 
 use std::time::Duration;
@@ -27,6 +28,10 @@ pub use calendar::{
     DeletedWorkoutOutcome, ScheduleWorkoutAction, TrainingCalendarView, UnscheduledOutcome,
 };
 pub use library::{FitnessLibrary, FitnessLibrarySection};
+pub use routes::{
+    AgentPlannedRoute, AgentSaveRouteInput, DEFAULT_PLANNED_ROUTE_NAME, DeletedRouteOutcome,
+    PlanRouteRequest,
+};
 pub use sql::{SQL_MAX_ROWS, SQL_TIME_LIMIT, SqlResult};
 
 use super::{
@@ -52,6 +57,9 @@ pub struct SharedProfile {
     pub access: AgentAccess,
     /// Whether this profile allows AI agents to create, edit, delete or schedule workouts.
     pub can_write_workouts: bool,
+    /// Whether this profile allows AI agents to search places, plan routes and save or
+    /// delete their own routes.
+    pub can_write_routes: bool,
 }
 
 /// The agent's view of the vault. Holds no connection and no cached settings.
@@ -100,6 +108,7 @@ impl AgentVault {
                 name: p.name,
                 access: p.agent_access,
                 can_write_workouts: p.agent_write_workouts,
+                can_write_routes: p.agent_write_routes,
             })
             .collect())
     }

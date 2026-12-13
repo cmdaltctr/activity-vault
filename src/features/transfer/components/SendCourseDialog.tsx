@@ -1,4 +1,5 @@
-// Modal dialog to name and send an activity's GPS route as a course to GARMIN/NEWFILES.
+// Modal dialog to name and send a course to GARMIN/NEWFILES: either an activity's GPS track or
+// a saved route (add-saved-routes-and-routing, design D4/D8).
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
@@ -9,22 +10,72 @@ import { useMemo, useState } from 'react';
 
 import type { ActivityDetail } from '../../../ipc/bindings/ActivityDetail';
 import type { Profile } from '../../../ipc/bindings/Profile';
+import type { SavedRoute } from '../../../ipc/bindings/SavedRoute';
 import type { Series } from '../../../ipc/bindings/Series';
 import type { WatchStatus } from '../../../ipc/bindings/WatchStatus';
 import { sendCourseToWatch } from '../../../ipc/watch-ops';
 import { WatchTargetSelect } from '../../watch/components/WatchTargetSelect';
 import type { WatchTargetState } from '../../watch/hooks/use-watch-target';
 import { useWatchTransfer } from '../hooks/use-watch-transfer';
-import { encodeCourse, MAX_COURSE_POINTS } from '../lib/course';
+import {
+  type CoursePointInput,
+  courseInputFromSavedRoute,
+  encodeCourse,
+  MAX_COURSE_POINTS,
+} from '../lib/course';
 import { validateWatchName } from '../lib/name';
 import { extractCoursePoints, initialCourseName } from '../lib/workout-form';
 
-interface SendCourseDialogProps {
+/** What the course is made from: a recorded activity or a saved route, never both. */
+type CourseSource =
+  | { detail: ActivityDetail; series: Series; route?: undefined }
+  | { route: SavedRoute; detail?: undefined; series?: undefined };
+
+type SendCourseDialogProps = CourseSource & {
   profile: Profile;
   mountedWatches: WatchStatus[];
-  detail: ActivityDetail;
-  series: Series;
   onClose: () => void;
+};
+
+interface PreparedCourse {
+  initialName: string;
+  pointCount: number;
+  /** Encodes the course FIT file under a validated watch name. */
+  encode: (name: string) => Uint8Array;
+}
+
+function prepareActivityCourse(detail: ActivityDetail, points: CoursePointInput[]): PreparedCourse {
+  const totalTimeS = detail.movingTime ?? detail.elapsedTime ?? points.at(-1)?.timeS ?? 0;
+  return {
+    initialName: initialCourseName(detail.sport),
+    pointCount: points.length,
+    encode: (name) =>
+      encodeCourse({
+        name,
+        sport: detail.sport,
+        startTimeUtc: detail.startTimeUtc,
+        totalDistanceM: detail.distance,
+        totalTimeS,
+        points,
+      }),
+  };
+}
+
+function prepareRouteCourse(route: SavedRoute): PreparedCourse {
+  return {
+    initialName: route.name,
+    pointCount: route.points.length,
+    encode: (name) => encodeCourse(courseInputFromSavedRoute(route, name)),
+  };
+}
+
+function usePreparedCourse(source: CourseSource): PreparedCourse {
+  const { detail, series, route } = source;
+  const points = useMemo(() => (series === undefined ? [] : extractCoursePoints(series)), [series]);
+  return useMemo(
+    () => (route === undefined ? prepareActivityCourse(detail, points) : prepareRouteCourse(route)),
+    [detail, points, route],
+  );
 }
 
 function WatchAvailabilityNotice({ target }: { target: WatchTargetState }) {
@@ -112,34 +163,30 @@ function DialogBody({
 export function SendCourseDialog({
   profile,
   mountedWatches,
-  detail,
-  series,
   onClose,
+  ...source
 }: SendCourseDialogProps) {
-  const [name, setName] = useState(() => initialCourseName(detail.sport));
+  const course = usePreparedCourse(source);
+  const [name, setName] = useState(course.initialName);
   const transfer = useWatchTransfer(profile.watches, mountedWatches);
-  const points = useMemo(() => extractCoursePoints(series), [series]);
   const nameCheck = validateWatchName(name);
   const canSend =
-    transfer.target.isMounted && nameCheck.ok && points.length > 0 && !transfer.sending;
+    transfer.target.isMounted && nameCheck.ok && course.pointCount > 0 && !transfer.sending;
 
   async function handleSend() {
-    if (!transfer.target.isMounted || !nameCheck.ok || points.length === 0 || transfer.sending) {
+    if (
+      !transfer.target.isMounted ||
+      !nameCheck.ok ||
+      course.pointCount === 0 ||
+      transfer.sending
+    ) {
       return;
     }
     const courseName = nameCheck.value;
-    const totalTimeS = detail.movingTime ?? detail.elapsedTime ?? points.at(-1)?.timeS ?? 0;
-    await transfer.runSend((unitId) => {
-      const bytes = encodeCourse({
-        name: courseName,
-        sport: detail.sport,
-        startTimeUtc: detail.startTimeUtc,
-        totalDistanceM: detail.distance,
-        totalTimeS,
-        points,
-      });
-      return sendCourseToWatch(unitId, courseName, bytes);
-    }, 'Could not send course to watch.');
+    await transfer.runSend(
+      (unitId) => sendCourseToWatch(unitId, courseName, course.encode(courseName)),
+      'Could not send course to watch.',
+    );
   }
 
   return (
@@ -160,7 +207,7 @@ export function SendCourseDialog({
                 target={transfer.target}
                 name={name}
                 nameError={nameCheck.ok ? null : nameCheck.reason}
-                pointCount={points.length}
+                pointCount={course.pointCount}
                 problem={transfer.problem}
                 outcomeWatchName={
                   transfer.outcome === null ? null : (transfer.outcome.written[0]?.watchName ?? '')

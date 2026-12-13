@@ -12,6 +12,7 @@ import type { SavedWorkoutTemplate } from '../../../ipc/bindings/SavedWorkoutTem
 import { TrashIcon } from '../../../shared/lib/icons';
 import { badgeVariant, sport } from '../../../shared/lib/sports';
 import type { ScheduledCalendarItem } from '../lib/grid';
+import { RouteChip } from './RouteChip';
 
 interface UpcomingScheduledListProps {
   upcoming: ScheduledCalendarItem[];
@@ -63,6 +64,7 @@ function UpcomingCard({
                         {item.entry.date}
                       </Text>
                       <Badge label={meta.name} variant={badgeVariant(meta.colour)} />
+                      <RouteChip routeId={item.entry.routeId} />
                     </HStack>
                   }
                   endContent={

@@ -9,6 +9,7 @@ dependencies = [
  "flate2",
  "reqwest",
  "rmcp",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",

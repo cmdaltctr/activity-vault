@@ -54,6 +54,8 @@ export interface WorkoutEditorState {
   problem: string | null;
   /** The workout ready for Save or Send, or `null` while anything is invalid. */
   validInput: WorkoutInput | null;
+  /** The fields as they are, valid or not (carried to the Routes builder and back). */
+  draft: WorkoutInput;
   actions: WorkoutEditorActions;
 }
 
@@ -124,6 +126,7 @@ export function useWorkoutEditor(initialInput?: WorkoutInput): WorkoutEditorStat
     nameError: nameCheck.ok ? null : nameCheck.reason,
     problem,
     validInput,
+    draft: { name: editor.name, sport: editor.sport, notes: editor.notes, blocks },
     actions,
   };
 }

@@ -74,6 +74,19 @@ fn every_tool_is_not_available(agent: &AgentVault, profile: &str) {
     assert!(not_available(
         agent.training_calendar(profile, None, None, false)
     ));
+    every_write_and_route_tool_is_not_available(agent, profile);
+}
+
+/// The calendar write tools and every saved-route tool for
+/// [`every_tool_is_not_available`].
+fn every_write_and_route_tool_is_not_available(agent: &AgentVault, profile: &str) {
+    assert!(not_available(agent.list_routes(profile)));
+    assert!(not_available(agent.get_route(profile, "route-1")));
+    assert!(not_available(agent.check_route_write_allowed(profile)));
+    assert!(not_available(
+        agent.save_route(profile, super::AgentSaveRouteInput::default())
+    ));
+    assert!(not_available(agent.delete_route(profile, "route-1")));
     assert!(not_available(agent.save_workout(
         profile,
         sample_workout("Tempo Run", "running", "")
@@ -85,6 +98,8 @@ fn every_tool_is_not_available(agent: &AgentVault, profile: &str) {
             id: None,
             template_id: "template-1".into(),
             date: "2026-06-01".into(),
+            route_id: None,
+            clear_route: false,
         }),
     )));
     assert!(not_available(agent.schedule_workout(
@@ -92,6 +107,8 @@ fn every_tool_is_not_available(agent: &AgentVault, profile: &str) {
         ScheduleWorkoutAction::Batch {
             template_id: "template-1".into(),
             dates: vec!["2026-06-01".into()],
+            route_id: None,
+            clear_route: false,
         },
     )));
     assert!(not_available(
@@ -128,6 +145,7 @@ fn list_profiles_shows_only_shared_profiles_with_level_and_write_flag_without_pi
     vault.profile("B", AgentAccess::Off);
     let c = vault.profile("C", AgentAccess::StatsRoutes);
     vault.enable_workout_writes(c);
+    vault.store.set_agent_write_routes(a, true).unwrap();
     vault
         .store
         .set_fitness_details(c, Some(Sex::Female), Some(1990))
@@ -140,12 +158,14 @@ fn list_profiles_shows_only_shared_profiles_with_level_and_write_flag_without_pi
             name: "A".into(),
             access: AgentAccess::Stats,
             can_write_workouts: false,
+            can_write_routes: true,
         },
         SharedProfile {
             id: c.to_string(),
             name: "C".into(),
             access: AgentAccess::StatsRoutes,
             can_write_workouts: true,
+            can_write_routes: false,
         },
     ];
     assert_eq!(listed, expected);
@@ -153,6 +173,8 @@ fn list_profiles_shows_only_shared_profiles_with_level_and_write_flag_without_pi
     let json = serde_json::to_value(&listed).unwrap();
     assert_eq!(json[0]["canWriteWorkouts"], false);
     assert_eq!(json[1]["canWriteWorkouts"], true);
+    assert_eq!(json[0]["canWriteRoutes"], true);
+    assert_eq!(json[1]["canWriteRoutes"], false);
     for item in json.as_array().unwrap() {
         let obj = item.as_object().unwrap();
         assert!(!obj.contains_key("sex"));

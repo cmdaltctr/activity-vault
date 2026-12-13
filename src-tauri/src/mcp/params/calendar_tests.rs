@@ -18,7 +18,16 @@ fn calendar_input_schemas_expose_expected_fields() {
     );
     assert_eq!(
         property_names::<SaveWorkoutInput>(),
-        ["blocks", "id", "name", "notes", "profile_id", "sport"]
+        [
+            "blocks",
+            "clear_route",
+            "id",
+            "name",
+            "notes",
+            "profile_id",
+            "route_id",
+            "sport"
+        ]
     );
     assert_eq!(
         property_names::<DeleteWorkoutInput>(),
@@ -26,7 +35,15 @@ fn calendar_input_schemas_expose_expected_fields() {
     );
     assert_eq!(
         property_names::<ScheduleWorkoutInput>(),
-        ["date", "dates", "entry_id", "profile_id", "template_id"]
+        [
+            "clear_route",
+            "date",
+            "dates",
+            "entry_id",
+            "profile_id",
+            "route_id",
+            "template_id"
+        ]
     );
     assert_eq!(
         property_names::<UnscheduleWorkoutInput>(),
@@ -153,16 +170,45 @@ fn save_workout_input_deserialises_v2_blocks_and_defaults_notes() {
     assert_eq!(core.sport, "running");
     assert_eq!(core.notes, "");
     assert_eq!(core.blocks, expected_v2_blocks());
+    assert_eq!((core.route_id, core.clear_route), (None, false));
 }
 
 #[test]
-fn schedule_workout_input_handles_single_move_batch_and_rejects_mixed() {
+fn save_workout_input_passes_the_route_choice_through() {
+    let mut payload = full_v2_workout_payload();
+    payload["id"] = json!("tpl-1");
+    payload["route_id"] = json!("r1");
+    let linked: SaveWorkoutInput = serde_json::from_value(payload.clone()).unwrap();
+    let core = linked.into_core();
+    assert_eq!(core.id.as_deref(), Some("tpl-1"));
+    assert_eq!(
+        (core.route_id.as_deref(), core.clear_route),
+        (Some("r1"), false)
+    );
+
+    payload["route_id"] = serde_json::Value::Null;
+    payload["clear_route"] = json!(true);
+    let cleared: SaveWorkoutInput = serde_json::from_value(payload.clone()).unwrap();
+    let core = cleared.into_core();
+    assert_eq!((core.route_id, core.clear_route), (None, true));
+
+    payload["routeId"] = json!("r1");
+    assert!(
+        serde_json::from_value::<SaveWorkoutInput>(payload).is_err(),
+        "camelCase routeId must not be silently dropped"
+    );
+}
+
+#[test]
+fn schedule_workout_input_handles_single_move_and_batch() {
     let single = ScheduleWorkoutInput {
         profile_id: "p".into(),
         template_id: "t1".into(),
         entry_id: None,
         date: Some("2026-06-10".into()),
         dates: None,
+        route_id: None,
+        clear_route: false,
     };
     assert_eq!(
         single.into_action(),
@@ -170,6 +216,8 @@ fn schedule_workout_input_handles_single_move_batch_and_rejects_mixed() {
             id: None,
             template_id: "t1".into(),
             date: "2026-06-10".into(),
+            route_id: None,
+            clear_route: false,
         }))
     );
 
@@ -179,6 +227,8 @@ fn schedule_workout_input_handles_single_move_batch_and_rejects_mixed() {
         entry_id: Some("e1".into()),
         date: Some("2026-06-11".into()),
         dates: None,
+        route_id: None,
+        clear_route: false,
     };
     assert_eq!(
         moved.into_action(),
@@ -186,6 +236,8 @@ fn schedule_workout_input_handles_single_move_batch_and_rejects_mixed() {
             id: Some("e1".into()),
             template_id: "t1".into(),
             date: "2026-06-11".into(),
+            route_id: None,
+            clear_route: false,
         }))
     );
 
@@ -195,15 +247,22 @@ fn schedule_workout_input_handles_single_move_batch_and_rejects_mixed() {
         entry_id: None,
         date: None,
         dates: Some(vec!["2026-06-10".into(), "2026-06-12".into()]),
+        route_id: None,
+        clear_route: false,
     };
     assert_eq!(
         batch.into_action(),
         Ok(ScheduleWorkoutAction::Batch {
             template_id: "t1".into(),
             dates: vec!["2026-06-10".into(), "2026-06-12".into()],
+            route_id: None,
+            clear_route: false,
         })
     );
+}
 
+#[test]
+fn schedule_workout_input_rejects_mixed_or_missing_dates() {
     for bad in [
         ScheduleWorkoutInput {
             profile_id: "p".into(),
@@ -211,6 +270,8 @@ fn schedule_workout_input_handles_single_move_batch_and_rejects_mixed() {
             entry_id: None,
             date: None,
             dates: None,
+            route_id: None,
+            clear_route: false,
         },
         ScheduleWorkoutInput {
             profile_id: "p".into(),
@@ -218,6 +279,8 @@ fn schedule_workout_input_handles_single_move_batch_and_rejects_mixed() {
             entry_id: Some("e1".into()),
             date: None,
             dates: None,
+            route_id: None,
+            clear_route: false,
         },
         ScheduleWorkoutInput {
             profile_id: "p".into(),
@@ -225,6 +288,8 @@ fn schedule_workout_input_handles_single_move_batch_and_rejects_mixed() {
             entry_id: None,
             date: Some("2026-06-10".into()),
             dates: Some(vec!["2026-06-11".into()]),
+            route_id: None,
+            clear_route: false,
         },
         ScheduleWorkoutInput {
             profile_id: "p".into(),
@@ -232,10 +297,84 @@ fn schedule_workout_input_handles_single_move_batch_and_rejects_mixed() {
             entry_id: Some("e1".into()),
             date: None,
             dates: Some(vec!["2026-06-11".into()]),
+            route_id: None,
+            clear_route: false,
         },
     ] {
         assert!(bad.into_action().unwrap_err().contains("Do not mix them"));
     }
+}
+
+#[test]
+fn schedule_workout_input_links_moves_and_clears_routes() {
+    let input = |entry_id: Option<&str>, dates: bool, route_id: Option<&str>, clear_route| {
+        ScheduleWorkoutInput {
+            profile_id: "p".into(),
+            template_id: "t1".into(),
+            entry_id: entry_id.map(Into::into),
+            date: (!dates).then(|| "2026-06-10".into()),
+            dates: dates.then(|| vec!["2026-06-10".into(), "2026-06-12".into()]),
+            route_id: route_id.map(Into::into),
+            clear_route,
+        }
+    };
+    assert_eq!(
+        input(None, false, Some("r1"), false).into_action(),
+        Ok(ScheduleWorkoutAction::Single(SetCalendarEntryInput {
+            id: None,
+            template_id: "t1".into(),
+            date: "2026-06-10".into(),
+            route_id: Some("r1".into()),
+            clear_route: false,
+        }))
+    );
+    assert_eq!(
+        input(Some("e1"), false, None, true).into_action(),
+        Ok(ScheduleWorkoutAction::Single(SetCalendarEntryInput {
+            id: Some("e1".into()),
+            template_id: "t1".into(),
+            date: "2026-06-10".into(),
+            route_id: None,
+            clear_route: true,
+        }))
+    );
+    assert_eq!(
+        input(None, true, Some("r1"), false).into_action(),
+        Ok(ScheduleWorkoutAction::Batch {
+            template_id: "t1".into(),
+            dates: vec!["2026-06-10".into(), "2026-06-12".into()],
+            route_id: Some("r1".into()),
+            clear_route: false,
+        })
+    );
+    // A batch with clear_route skips the workout's default route (ADR-025).
+    assert_eq!(
+        input(None, true, None, true).into_action(),
+        Ok(ScheduleWorkoutAction::Batch {
+            template_id: "t1".into(),
+            dates: vec!["2026-06-10".into(), "2026-06-12".into()],
+            route_id: None,
+            clear_route: true,
+        })
+    );
+    for dates in [false, true] {
+        assert_eq!(
+            input(None, dates, Some("r1"), true).into_action(),
+            Err("Give either `route_id` or `clear_route: true`, not both.".to_owned())
+        );
+    }
+    let parsed: ScheduleWorkoutInput = serde_json::from_value(json!({
+        "profile_id": "p", "template_id": "t", "date": "2026-06-01"
+    }))
+    .unwrap();
+    assert_eq!((parsed.route_id, parsed.clear_route), (None, false));
+    assert!(
+        serde_json::from_value::<ScheduleWorkoutInput>(json!({
+            "profile_id": "p", "template_id": "t", "date": "2026-06-01", "routeId": "r1"
+        }))
+        .is_err(),
+        "camelCase routeId must not be silently dropped"
+    );
 }
 
 #[test]

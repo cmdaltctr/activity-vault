@@ -33,7 +33,8 @@ pub enum WriteKind {
     ActivityRestore,
     /// A course `.fit` file exported from an activity.
     Course,
-    /// A structured workout `.fit` file built in the UI.
+    /// A structured workout `.fit` file built in the UI, optionally with its linked route's
+    /// course `.fit` file in the same batch (ADR-025).
     Workout,
     /// A `FIT_TYPE_7` training schedule `.fit` file and its paired workout `.fit` files.
     Schedule,

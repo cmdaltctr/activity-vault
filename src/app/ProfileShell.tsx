@@ -20,6 +20,7 @@ import { type ImportRunner, useImportRunner } from '../features/import/hooks/use
 import { WatchMoveDialog } from '../features/profiles/components/WatchMoveDialog';
 import { useWatchMove } from '../features/profiles/hooks/use-watch-move';
 import { PersonalRecordsPage } from '../features/records/components/PersonalRecordsPage';
+import { RoutesPage } from '../features/routes/components/RoutesPage';
 import { AgentAccessSection } from '../features/settings/components/AgentAccessSection';
 import { FitnessDetailsSection } from '../features/settings/components/FitnessDetailsSection';
 import { AppearanceSection } from '../features/settings/components/AppearanceSection';
@@ -34,6 +35,7 @@ import { StepsPage } from '../features/steps/components/StepsPage';
 import { TotalsPage } from '../features/totals/components/TotalsPage';
 import { TrainingFitnessPage } from '../features/training-fitness/components/TrainingFitnessPage';
 import { WorkoutsPage } from '../features/transfer/components/WorkoutsPage';
+import type { WorkoutHandoff } from '../features/transfer/lib/handoff';
 import { UpdateNotice } from '../features/updates/components/UpdateNotice';
 import { UpdatesSection } from '../features/updates/components/UpdatesSection';
 import { WatchBackupsSection } from '../features/watch/components/WatchBackupsSection';
@@ -100,13 +102,94 @@ function SettingsView({
   );
 }
 
-function Page(props: PageProps) {
-  const { app, profile, mountedWatches, onImport } = props;
+/** Opens the Routes builder for a workout's new route, and comes back to Workouts (ADR-025). */
+function newRouteFor(navigate: AppState['navigate']) {
+  return (handoff: WorkoutHandoff) => {
+    navigate({ name: 'routes', forWorkout: handoff });
+  };
+}
+
+/** Returns from the Routes builder to the workout it was opened for, if any. */
+function backToWorkout(navigate: AppState['navigate'], handoff: WorkoutHandoff | undefined) {
+  if (handoff === undefined) return undefined;
+  return (routeId: string | null) => {
+    navigate({
+      name: 'workouts',
+      ...(handoff.templateId === undefined ? {} : { templateId: handoff.templateId }),
+      resume: { draft: handoff.draft, ...(routeId === null ? {} : { routeId }) },
+    });
+  };
+}
+
+function calendarView(props: PageProps): ReactNode {
+  const { app, profile, mountedWatches } = props;
+  const { navigate } = app;
+  return (
+    <CalendarPage
+      profile={profile}
+      mountedWatches={mountedWatches}
+      position={props.calendarPosition}
+      onPositionChange={props.onCalendarPositionChange}
+      onOpenActivity={(id) => {
+        navigate({ name: 'activity', id, backTo: 'calendar' });
+      }}
+      onOpenRoute={(routeId) => {
+        navigate({ name: 'routes', routeId });
+      }}
+      onNewRoute={newRouteFor(navigate)}
+      onOpenWorkouts={(templateId) => {
+        navigate(
+          templateId === undefined ? { name: 'workouts' } : { name: 'workouts', templateId },
+        );
+      }}
+    />
+  );
+}
+
+function workoutsView(props: PageProps): ReactNode {
+  const { app, profile, mountedWatches } = props;
   const { view, navigate } = app;
+  return (
+    <WorkoutsPage
+      profile={profile}
+      mountedWatches={mountedWatches}
+      initialTemplateId={view.name === 'workouts' ? view.templateId : undefined}
+      resume={view.name === 'workouts' ? view.resume : undefined}
+      onOpenCalendar={() => {
+        navigate({ name: 'calendar' });
+      }}
+      onNewRoute={newRouteFor(navigate)}
+    />
+  );
+}
+
+/** The Routes page's own view fields, or none when another page is open. */
+function routesState(view: View): { routeId?: string | undefined; forWorkout?: WorkoutHandoff } {
+  return view.name === 'routes' ? view : {};
+}
+
+function routesView(props: PageProps): ReactNode {
+  const { app, profile, mountedWatches } = props;
+  const { routeId, forWorkout } = routesState(app.view);
+  return (
+    <RoutesPage
+      key={routeId ?? (forWorkout === undefined ? '' : 'for-workout')}
+      profile={profile}
+      mountedWatches={mountedWatches}
+      initialRouteId={routeId}
+      forWorkout={forWorkout}
+      onWorkoutRouteDone={backToWorkout(app.navigate, forWorkout)}
+    />
+  );
+}
+
+function simpleViewsOf(props: PageProps): Partial<Record<View['name'], ReactNode>> {
+  const { app, profile } = props;
+  const { navigate } = app;
   const openActivity = (id: number, backTo: 'list' | 'records' | 'calendar') => {
     navigate({ name: 'activity', id, backTo });
   };
-  const simpleViews: Partial<Record<View['name'], ReactNode>> = {
+  return {
     totals: <TotalsPage profileId={profile.id} />,
     records: (
       <PersonalRecordsPage
@@ -116,22 +199,7 @@ function Page(props: PageProps) {
         }}
       />
     ),
-    calendar: (
-      <CalendarPage
-        profile={profile}
-        mountedWatches={mountedWatches}
-        position={props.calendarPosition}
-        onPositionChange={props.onCalendarPositionChange}
-        onOpenActivity={(id) => {
-          openActivity(id, 'calendar');
-        }}
-        onOpenWorkouts={(templateId) => {
-          navigate(
-            templateId === undefined ? { name: 'workouts' } : { name: 'workouts', templateId },
-          );
-        }}
-      />
-    ),
+    calendar: calendarView(props),
     'heart-rate': <HeartRatePage profileId={profile.id} />,
     steps: <StepsPage profileId={profile.id} />,
     sleep: <SleepPage profileId={profile.id} />,
@@ -141,17 +209,18 @@ function Page(props: PageProps) {
         person={{ sex: profile.sex, birthYear: profile.birthYear }}
       />
     ),
-    workouts: (
-      <WorkoutsPage
-        profile={profile}
-        mountedWatches={mountedWatches}
-        initialTemplateId={view.name === 'workouts' ? view.templateId : undefined}
-        onOpenCalendar={() => {
-          navigate({ name: 'calendar' });
-        }}
-      />
-    ),
+    workouts: workoutsView(props),
+    routes: routesView(props),
     settings: <SettingsView {...props} />,
+  };
+}
+
+function Page(props: PageProps) {
+  const { app, profile, mountedWatches, onImport } = props;
+  const { view, navigate } = app;
+  const simpleViews = simpleViewsOf(props);
+  const openActivity = (id: number, backTo: 'list' | 'records' | 'calendar') => {
+    navigate({ name: 'activity', id, backTo });
   };
   if (view.name === 'activity') {
     return (
@@ -162,6 +231,9 @@ function Page(props: PageProps) {
         mountedWatches={mountedWatches}
         onBack={() => {
           navigate({ name: view.backTo ?? 'list' });
+        }}
+        onOpenRoute={(routeId) => {
+          navigate({ name: 'routes', routeId });
         }}
       />
     );

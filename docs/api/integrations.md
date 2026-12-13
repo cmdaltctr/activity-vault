@@ -4,7 +4,7 @@ Every system outside this repo that the app reads from, writes to or talks to.
 Update this file in the same PR as the code (`AGENTS.md` section 6).
 "Verified" means checked on 2026-12-05. Unchecked facts are marked UNVERIFIED.
 
-The app makes network calls only for map viewing and opt-in offline map downloads (OpenFreeMap), opt-in place searches (Photon) and update checks and downloads (GitHub Releases). Data leaves the Mac only through opt-in MCP agent access per profile or opt-in iCloud Drive sync (ADR-012).
+The app makes network calls only for map viewing and opt-in offline map downloads (OpenFreeMap), opt-in place searches (Photon), opt-in route snapping (FOSSGIS Valhalla) and update checks and downloads (GitHub Releases). Data leaves the Mac only through opt-in MCP agent access per profile or opt-in iCloud Drive sync (ADR-012).
 
 | System                                                            | Direction                         | Network           |
 | ----------------------------------------------------------------- | --------------------------------- | ----------------- |
@@ -12,6 +12,8 @@ The app makes network calls only for map viewing and opt-in offline map download
 | [FIT SDK](#fit-sdk)                                               | Library in the UI                 | No                |
 | [OpenFreeMap](#openfreemap)                                       | Read                              | Yes               |
 | [Photon geocoder](#photon-geocoder)                               | Read (opt-in place search)        | Yes               |
+| [FOSSGIS Valhalla](#fossgis-valhalla)                             | Read (opt-in route snapping)      | Yes               |
+| [GPX files](#gpx-files)                                           | Read a user-chosen `.gpx` file    | No                |
 | [Garmin Connect export](#garmin-connect-export)                   | Read a user-chosen folder or zip  | No                |
 | [GitHub Releases](#github-releases)                               | Read (app), write (CI)            | Yes               |
 | [iCloud Drive (opt-in sync)](#icloud-drive-opt-in-sync)           | Read and write (`Activity Vault`) | Managed by macOS  |
@@ -40,6 +42,7 @@ The app makes network calls only for map viewing and opt-in offline map download
   - Full watch snapshots wait 10 seconds after mount before copying `GARMIN/`, verify checksums against a `SHA256SUMS` manifest, and re-copy a changed file once (without modifying the watch).
   - Explicit user actions (system restore from a verified same-model snapshot, experimental activity restore, course transfer, workout transfer, training calendar schedule sync) write only into flat `GARMIN/NEWFILES` (created if missing, matched ignoring case) via `vault-core`'s single `write_to_newfiles` function.
   - Writes never overwrite, rename, delete, follow symlinks, or create sub-folders, and require free space for the whole batch plus 2 MB before writing any byte. System restore stops if a file of the same name is already waiting in `NEWFILES`; courses, workouts, schedules (`WriteKind::Schedule`), and restored activities receive fresh 8-character `[A-Z0-9]{8}.FIT` names.
+  - **Workout with its route ([ADR-025](../adr/025-workout-default-routes.md)):** "Send workout and route" writes the `FIT_TYPE_5` workout file and the route's `FIT_TYPE_6` course file in one `write_to_newfiles` batch (`WriteKind::Workout`, `send_workout_with_course_to_watch`) under `UpdateGuard` and the watch job queue. One free-space check covers both files plus 2 MB, so both files are written or neither is. Training calendar sync never adds course files, because a course has no stable identity on the watch and repeated syncs would duplicate it.
   - **Training calendar (`FIT_TYPE_7`) capability check, read-only merge, and safe eject ([ADR-018](../adr/018-fit-type-7-schedule-writes-via-newfiles.md), [TDR-011](../tdr/011-fenix-training-calendar-fit-type-7.md)):**
     - Before enabling calendar sync, `vault-core` parses `GARMIN/GarminDevice.xml` `<DataType>` blocks and allows sync only when `FIT_TYPE_7` declares an `<InputToUnit>` targeting `GARMIN/NEWFILES` (matched ignoring case; verified on Fenix 3 HR; Fenix 5S live check waived per TDR-011). Watches without this declaration are refused cleanly before writing any byte.
     - Before writing, `vault-core` reads any existing `GARMIN/SCHEDULE/SCHEDULE.FIT` read-only (matched ignoring case, bytes passed to the UI via `ipc::Response`) without modifying the watch. TypeScript decodes existing `scheduleMesgs` (`@garmin/fitsdk` `21.223.0`) and merges non-conflicting external entries with upcoming local entries, deduplicated by `(serialNumber, timeCreated, scheduledTime)`. If `SCHEDULE.FIT` is missing or holds zero schedule messages, sync uses profile entries only. If an existing file fails to decode, the UI warns the owner before writing rather than silently dropping external entries.
@@ -89,19 +92,36 @@ default-src 'self'; connect-src ipc: http://ipc.localhost https://tiles.openfree
 ```
 
 - `ipc:` and `http://ipc.localhost` are needed for Tauri v2 commands (Tauri CSP docs).
-- MapLibre needs `blob:` workers and `blob:`/`data:` images (design D8). MapLibre 6 would load its worker from `maplibre-gl-worker.mjs` next to its own script, which Vite does not copy and `worker-src blob:` would block. So `RouteMap.tsx` bundles the worker source (`?raw` import) and passes it to `setWorkerUrl` as a `blob:` URL. Rendered tiles verified in the built app on 2026-12-06; Wi-Fi-off check remains in task 8.3.
+- MapLibre needs `blob:` workers and `blob:`/`data:` images (design D8). MapLibre 6 would load its worker from `maplibre-gl-worker.mjs` next to its own script, which Vite does not copy and `worker-src blob:` would block. So `src/features/activity/lib/map-setup.ts` (shared by `RouteMap.tsx` and the Routes page preview map) bundles the worker source (`?raw` import) and passes it to `setWorkerUrl` as a `blob:` URL. Rendered tiles verified in the built app on 2026-12-06; Wi-Fi-off check remains in task 8.3.
 - No remote scripts or fonts. Fonts are bundled files, covered by `default-src 'self'`. Tauri adds hashes for its own scripts at build time.
 - `style-src 'unsafe-inline'` is needed because Astryx adds `<style>` elements at runtime with no nonce option. See TDR-002.
 - Capabilities: the `main` window has an empty permission list. The UI calls no plugin and no core JavaScript API; folder and zip picking runs in Rust.
-- The updater, Photon place search and offline map pack downloads run in Rust, so GitHub, `photon.komoot.io` and `btrfs.openfreemap.com` need no CSP entries.
+- The updater, Photon place search, Valhalla routing and offline map pack downloads run in Rust, so GitHub, `photon.komoot.io`, `valhalla1.openstreetmap.de` and `btrfs.openfreemap.com` need no CSP entries.
 
 ## Photon geocoder
 
 - **Endpoint:** `https://photon.komoot.io/api/?q=<query>&limit=6` (verified 2026-12-06).
-- **Client:** Rust backend (`src-tauri/src/maps/search.rs`, `reqwest` `0.13.5`), throttled to at most 1 request per second with a descriptive `User-Agent`. Decision: [ADR-013](../adr/013-bounded-offline-map-packs.md).
+- **Client:** Rust backend (`src-tauri/src/maps/search.rs`, `reqwest` `0.13.5`), throttled to at most 1 request per second across the app and every `--mcp` process (file-backed throttle `<data>/net/photon.throttle`, `src-tauri/src/net_throttle.rs`) with a descriptive `User-Agent`. Decision: [ADR-013](../adr/013-bounded-offline-map-packs.md).
 - **Terms:** free public OpenStreetMap geocoder operated by Komoot, no API key or account, fair-use rate limits (exact burst limit UNVERIFIED).
-- **Data sent:** only the place name typed by the user in Settings > Offline maps. Activity GPS tracks, profile names and watch serials are never sent.
+- **Data sent:** only the place name typed by the user (Settings > Offline maps, the Routes builder) or the public query text of MCP `search_places` (needs `agentWriteRoutes`). Activity GPS tracks, saved routes, profile names and watch serials are never sent.
+- **Response used:** name, region, country, point, and `extent` as `bounds` when Photon returns one (`null` otherwise).
 - **Failure behaviour:** offline errors, HTTP 429 rate limits, invalid responses and empty matches surface as clear plain-English messages without crashing or stalling. Activity-area map downloads work without Photon using local route bounds.
+
+## FOSSGIS Valhalla
+
+- **Endpoint:** `POST https://valhalla1.openstreetmap.de/route` (Valhalla `3.9.3`, probed 2026-12-12, [TDR-019](../tdr/019-valhalla-routing-and-planned-course-watch-check.md)). Decision: [ADR-023](../adr/023-saved-routes-valhalla-routing-and-mcp-boundary.md), automatic snapping [ADR-024](../adr/024-opt-in-follow-roads-auto-snap.md).
+- **Client:** Rust backend (`src-tauri/src/routes/valhalla.rs`, shared `reqwest` client and `User-Agent`, plus `X-Client-Id: activity-vault.desktop`). Request building and parsing live in `crates/vault-core/src/routes/valhalla.rs`. Throttled to at least 1.1 s between calls across the app and every `--mcp` process (`<data>/net/valhalla.throttle`).
+- **Request:** 2 to 10 waypoints (first and last `break`, the rest `via`), `pedestrian` costing for walking, running and hiking (`max_hiking_difficulty: 3` for hiking) or `bicycle` for cycling, `use_hills` 0.0 / 0.5 / 1.0, `elevation_interval: 30`, `directions_type: "none"`.
+- **Terms:** free community server run by FOSSGIS e.V., no key or account, fair use, no SLA. Data © OpenStreetMap contributors (ODbL); the Routes builder shows the attribution and a privacy note before snapping.
+- **Limits (live):** at most 10 locations per request (error 150); pedestrian paths up to 100 km (error 154).
+- **Data sent:** only waypoints and routing options, and only when the owner clicks "Snap to paths", when the owner has switched on "Follow roads" in the route builder (a request about 0.8 s after the last change; the switch is off by default and is not saved, [ADR-024](../adr/024-opt-in-follow-roads-auto-snap.md)) or when an authorised agent calls `plan_route`. Never profile names, watch serials or recorded activities.
+- **Failure behaviour:** timeouts, offline errors, 4xx, 429 and 5xx map to fixed plain-English messages. The upstream body, which can echo coordinates, is never shown or logged. Placed waypoints stay in the builder. Missing or no-data elevation (`null`, `-32768`) gives a route without altitude instead of an error.
+
+## GPX files
+
+- **Source:** a `.gpx` file the owner picks in a Rust file dialog (`PickKind::Gpx`); the UI never sends a path.
+- **Parsing:** `crates/vault-core/src/routes/gpx.rs` with `roxmltree` `0.21`. Tracks (`trk/trkseg/trkpt`) first, then routes (`rte/rtept`). Files over 10 MB, DTDs, malformed XML and fewer than 2 valid points are refused.
+- **Storage:** parsed points go to `profiles/<uuid>/routes.json`. The original GPX file is not archived.
 
 ## Garmin Connect export
 
@@ -154,6 +174,6 @@ default-src 'self'; connect-src ipc: http://ipc.localhost https://tiles.openfree
 ## iCloud Drive (opt-in sync)
 
 - **Folder:** `~/Library/Mobile Documents/com~apple~CloudDocs/Activity Vault/`, branded with `icon.icns` via macOS `NSWorkspace`.
-- **Synced items:** `profiles.json` (newly pulled profiles keep `agentAccess: "off"`), SHA-256 archive `.fit` and `.json` files, and verified watch snapshots (`ADR-012`). Live SQLite databases (`activities.db`, `-wal`, `-shm`) are never synced.
+- **Synced items:** `profiles.json` (a profile newly pushed or pulled has `agentAccess` reset to `off` and `agentWriteWorkouts` and `agentWriteRoutes` reset to `false`), SHA-256 archive `.fit` and `.json` files, and verified watch snapshots (`ADR-012`). Live SQLite databases (`activities.db`, `-wal`, `-shm`) are never synced.
 - **Terms:** subject to the user's Apple iCloud Drive account and storage limits. The app performs local file I/O; macOS handles cloud transfer.
 - **Failure behaviour:** if iCloud Drive is unavailable or signed out, sync fails with `not_found` and leaves local files untouched. Corrupt remote files fail SHA-256 checks without overwriting local data; cloud-only `.icloud` placeholder files are skipped cleanly.

@@ -33,6 +33,8 @@ fn run_input(name: &str) -> SaveWorkoutTemplateInput {
             duration: SavedWorkoutDuration::Time { seconds: 600 },
             target: SavedWorkoutTarget::Open,
         })],
+        route_id: None,
+        clear_route: false,
     }
 }
 
@@ -342,6 +344,8 @@ fn run_concurrent_create_round(
                         id: None,
                         template_id: template_ids[1].clone(),
                         date: format!("2026-03-{:02}", idx + 1),
+                        route_id: None,
+                        clear_route: false,
                     },
                 )?;
                 entry_ids.push(single.id);

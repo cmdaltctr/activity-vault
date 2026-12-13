@@ -5,7 +5,9 @@ mod guard;
 mod install_location;
 mod maps;
 mod mcp;
+mod net_throttle;
 mod restart;
+mod routes;
 mod state;
 mod watch_queue;
 
