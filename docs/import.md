@@ -73,9 +73,10 @@ Garmin Connect JSON files (`kind: "json"` in `newFiles`) take one step instead: 
 
 ## Watch banner: `detect_watches()`
 
-The UI calls it on profile open and every 3 seconds. It returns one `WatchStatus` per mounted watch: `unitId`, `model`, `ownerId` and `newFiles`.
+The UI calls it on profile open and every 3 seconds. It returns one `WatchStatus` per mounted watch: `unitId`, `model`, `ownerId`, `newFiles` and `newMonitoringFiles`.
 
-- `newFiles` counts activity files the open profile has not seen with any status. `0` means "Up to date".
+- `newFiles` counts files in the activity and monitoring folders that the open profile has not seen with any status. `0` means "Up to date".
+- `newMonitoringFiles` is the part of `newFiles` in the monitoring folder (daily steps and heart rate, which the watch writes by itself). The banner calls these "daily tracking files", never activities.
 - To keep the poll cheap, Rust keeps each file's hash in memory, keyed by path, size and modified time. A file is read again only when one of these changes.
 - The poll never writes to the watch or to the database.
 

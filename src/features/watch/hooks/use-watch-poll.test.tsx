@@ -8,7 +8,13 @@ import { throwValue } from '../../../ipc/test-helpers';
 import { render } from '../../../test/render';
 import { POLL_MS, useWatchPoll, type WatchPoll } from './use-watch-poll';
 
-const FENIX: WatchStatus = { unitId: 1, model: 'fenix 3 HR', ownerId: 'me', newFiles: 4 };
+const FENIX: WatchStatus = {
+  unitId: 1,
+  model: 'fenix 3 HR',
+  ownerId: 'me',
+  newFiles: 4,
+  newMonitoringFiles: 0,
+};
 const DENIED = {
   kind: 'volume_access_denied',
   message: 'macOS denied access to the watch. Allow "Removable Volumes" in System Settings.',

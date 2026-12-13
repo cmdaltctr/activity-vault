@@ -37,6 +37,7 @@ const MOUNTED: WatchStatus = {
   model: 'fenix 3 HR',
   ownerId: PROFILE.id,
   newFiles: 0,
+  newMonitoringFiles: 0,
 };
 
 function makeTemplate(index: number): SavedWorkoutTemplate {

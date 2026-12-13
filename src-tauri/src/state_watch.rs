@@ -32,8 +32,13 @@ impl AppState {
                 mounted_ids.push(watch.unit_id);
                 let files = watch_fit_files(&watch.activity_dir)?;
                 let hashes = cache.hashes(&files)?;
+                // `watch_fit_files` lists the activity folder first, then monitoring.
+                let activities = files
+                    .iter()
+                    .filter(|file| file.parent() == Some(watch.activity_dir.as_path()))
+                    .count();
                 listed.extend(files);
-                found.push((watch, hashes));
+                found.push((watch, hashes, activities));
             }
             cache.keep_only(&listed);
         }
@@ -41,13 +46,16 @@ impl AppState {
             .sync_mounted(&mounted_ids, Instant::now())?;
         found
             .into_iter()
-            .map(|(watch, hashes)| {
+            .map(|(watch, hashes, activities)| {
                 let owner = self.store.owner_of(watch.unit_id)?;
+                let monitoring = hashes.get(activities..).unwrap_or_default();
+                let new_monitoring_files = self.with_open(|conn| count_unseen(conn, monitoring))?;
                 Ok(WatchStatus {
                     unit_id: watch.unit_id,
                     model: watch.model,
                     owner_id: owner.map(|id| id.hyphenated().to_string()),
                     new_files: self.with_open(|conn| count_unseen(conn, &hashes))?,
+                    new_monitoring_files,
                 })
             })
             .collect()

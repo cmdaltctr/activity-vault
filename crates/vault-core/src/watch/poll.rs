@@ -31,8 +31,12 @@ pub struct WatchStatus {
     pub model: String,
     /// The ID of the profile that owns the watch, or `null` when no profile owns it.
     pub owner_id: Option<String>,
-    /// Activity files the open profile has not seen with any status. 0 means "Up to date".
+    /// Files in the activity and monitoring folders that the open profile has not seen with
+    /// any status. 0 means "Up to date".
     pub new_files: u32,
+    /// How many of `new_files` are in the monitoring folder (daily steps and heart rate),
+    /// so the banner does not call them activities.
+    pub new_monitoring_files: u32,
 }
 
 /// What the cache knows about one file.

@@ -10,7 +10,13 @@ import { type WatchImport, useWatchImport, type WatchImportRunner } from './use-
 import { POLL_MS } from './use-watch-poll';
 
 const ME = 'me';
-const OWN: WatchStatus = { unitId: 1, model: 'fenix 3 HR', ownerId: ME, newFiles: 4 };
+const OWN: WatchStatus = {
+  unitId: 1,
+  model: 'fenix 3 HR',
+  ownerId: ME,
+  newFiles: 4,
+  newMonitoringFiles: 0,
+};
 const FREE: WatchStatus = { ...OWN, unitId: 2, ownerId: null };
 const ALEXS: WatchStatus = { ...OWN, unitId: 3, ownerId: 'alex' };
 

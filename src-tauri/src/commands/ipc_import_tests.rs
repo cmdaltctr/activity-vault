@@ -222,6 +222,35 @@ fn watch_volume(h: &Harness) -> PathBuf {
 }
 
 #[test]
+fn the_watch_poll_counts_daily_tracking_files_apart_from_activities() {
+    let h = with_watch();
+    let monitor = watch_volume(&h).join("GARMIN").join("MONITOR");
+    fs::create_dir_all(&monitor).unwrap();
+    fs::write(monitor.join("M1.FIT"), b"daily steps").unwrap();
+    let a = h.create("A");
+    h.ok("open_profile", json!({ "id": a }));
+    let polled = h.ok("detect_watches", json!({}));
+    assert_eq!(polled[0]["newFiles"], 3);
+    assert_eq!(polled[0]["newMonitoringFiles"], 1);
+
+    // Once the activities are seen, only the daily tracking file is left.
+    let plan = start(&h, json!({ "kind": "watch", "unitId": UNIT }));
+    let sid = session(&plan);
+    for file in plan["newFiles"].as_array().unwrap() {
+        if file["name"] != "M1.FIT" {
+            h.ok(
+                "skip_import_file",
+                json!({ "sessionId": sid, "index": file["index"], "status": "not_activity" }),
+            );
+        }
+    }
+    h.ok("end_import", json!({ "sessionId": sid }));
+    let polled = h.ok("detect_watches", json!({}));
+    assert_eq!(polled[0]["newFiles"], 1);
+    assert_eq!(polled[0]["newMonitoringFiles"], 1);
+}
+
+#[test]
 fn the_watch_poll_counts_new_files_and_a_watch_import_links_the_watch() {
     let h = with_watch();
     assert_error(
@@ -231,7 +260,7 @@ fn the_watch_poll_counts_new_files_and_a_watch_import_links_the_watch() {
     );
     let a = h.create("A");
     h.ok("open_profile", json!({ "id": a }));
-    let banner = json!([{ "unitId": UNIT, "model": "fenix 3 HR", "ownerId": null, "newFiles": 2 }]);
+    let banner = json!([{ "unitId": UNIT, "model": "fenix 3 HR", "ownerId": null, "newFiles": 2, "newMonitoringFiles": 0 }]);
     assert_eq!(h.ok("detect_watches", json!({})), banner);
 
     let plan = start(&h, json!({ "kind": "watch", "unitId": UNIT }));
@@ -247,7 +276,7 @@ fn the_watch_poll_counts_new_files_and_a_watch_import_links_the_watch() {
         json!({ "sessionId": sid, "index": 1, "status": "not_activity" }),
     );
     h.ok("end_import", json!({ "sessionId": sid }));
-    let banner = json!([{ "unitId": UNIT, "model": "fenix 3 HR", "ownerId": a, "newFiles": 0 }]);
+    let banner = json!([{ "unitId": UNIT, "model": "fenix 3 HR", "ownerId": a, "newFiles": 0, "newMonitoringFiles": 0 }]);
     assert_eq!(h.ok("detect_watches", json!({})), banner);
 
     let b = h.create("B");
